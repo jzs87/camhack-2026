@@ -131,6 +131,7 @@ def test_devserver_end_to_end(svc):
         assert len(get("/api/ships")) == 4      # the Qatari ship at Hormuz is outside the model
         assert get("/api/recommendations?mmsi=1")["mmsi"] == 1
         assert get("/api/routes")["suez"] == "restricted"
+        assert get("/api/route_notes")["suez"]["note"].startswith("Restricted")
         req = urllib.request.Request(base + "/api/routes", data=json.dumps({"suez": "open"}).encode(),
                                      headers={"Content-Type": "application/json"}, method="POST")
         assert json.loads(urllib.request.urlopen(req).read())["suez"] == "open"

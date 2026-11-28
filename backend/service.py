@@ -376,6 +376,12 @@ class Service:
     def get_route_states(self) -> dict:
         return dict(self.route_states)
 
+    def route_notes(self) -> dict:
+        """What each chokepoint's current state means, in one line, plus its source."""
+        return {c: {"state": self.route_states.get(c, R.OPEN), "note": n,
+                    "source": R.state_source(c, self.route_states.get(c, R.OPEN))}
+                for c, n in R.state_notes(self.route_states).items()}
+
     def set_route_states(self, changes: dict) -> dict:
         merged = {**self.route_states, **(changes or {})}
         self.route_states = R.normalise_states(merged)   # raises ValueError on bad input

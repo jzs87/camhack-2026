@@ -44,6 +44,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, svc.ships())
         if path == "/api/routes":
             return self._send(200, svc.get_route_states())
+        if path == "/api/route_notes":
+            return self._send(200, svc.route_notes())
         if path == "/api/prices":
             return self._send(200, svc.price_status())
         if path == "/api/replay":

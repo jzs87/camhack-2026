@@ -30,12 +30,34 @@ def test_closing_a_chokepoint_removes_its_routes():
     assert not panama.available and panama.closed_by == ["panama"] and panama.netback is None
 
 
-def test_restricted_costs_more_and_takes_longer():
+def test_restricted_suez_adds_war_risk_cover_each_way():
     o_open = next(o for o in evaluate("us_gulf", DAY, {}, flat()) if o.route == "Suez")
     o_res = next(o for o in evaluate("us_gulf", DAY, {"suez": "restricted"}, flat()) if o.route == "Suez")
-    assert o_res.days > o_open.days
-    assert o_res.voyage_cost_usd > o_open.voyage_cost_usd
+    assert o_res.days == o_open.days                    # still open to traffic: no queue
+    extra = o_res.voyage_cost_usd - o_open.voyage_cost_usd
+    assert abs(extra - 2 * 0.005 * R.HULL_VALUE_USD) < 1   # laden and ballast crossings
     assert o_res.netback < o_open.netback
+
+
+def test_restricted_hormuz_cover_paid_once_per_round_trip():
+    o_open = next(o for o in evaluate("qatar", DAY, {}, flat()) if o.route == "Direct")
+    o_res = next(o for o in evaluate("qatar", DAY, {"hormuz": "restricted"}, flat()) if o.route == "Direct")
+    extra = o_res.voyage_cost_usd - o_open.voyage_cost_usd
+    assert abs(extra - 0.075 * R.HULL_VALUE_USD) < 1
+
+
+def test_every_chokepoint_state_has_a_note():
+    for c in R.CHOKEPOINTS:
+        for st in R.STATES:
+            note = R.state_notes({c: st})[c].lower()
+            assert note.startswith("partly restricted" if st == R.PARTIAL else st)
+
+
+def test_partial_sits_between_open_and_restricted():
+    for route in ("Panama", "Suez"):
+        nb = {st: next(o for o in evaluate("us_gulf", DAY, {route.lower(): st}, flat()) if o.route == route).netback
+              for st in (R.OPEN, R.PARTIAL, R.RESTRICTED)}
+        assert nb[R.OPEN] > nb[R.PARTIAL] > nb[R.RESTRICTED], (route, nb)
 
 
 def test_hormuz_closure_shuts_every_qatari_route():
