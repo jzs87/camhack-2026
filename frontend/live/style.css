@@ -312,7 +312,7 @@ button.lbl.choke:disabled { cursor: progress; opacity: .6; }
 .mk-ship.est { background: rgba(10,24,33,.6); border: 1.5px dashed var(--c); box-shadow: none; }
 .mk-ring { flex: none; width: 16px; height: 16px; margin: 0 1px; border: 2px solid var(--ink); border-radius: 50%; }
 .mk-line { flex: none; width: 20px; height: 0; border-top: 3px solid var(--disagree); }
-.mk-line.dashed { border-top-style: dashed; }
+.mk-line.dashed { border-top-style: dotted; border-top-width: 4px; }
 .mk-line.best { border-color: var(--best-route); border-top-width: 4px; }
-.mk-line.current { border-top: 3px dashed var(--disagree); }
+.mk-line.current { height: 4px; border: 0; background: repeating-linear-gradient(90deg, var(--disagree) 0 8px, transparent 8px 13px); }
 .stage[data-view="globe"] .mapkey { bottom: 40px; }
