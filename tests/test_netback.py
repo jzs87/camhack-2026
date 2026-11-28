@@ -67,7 +67,8 @@ def test_missing_forward_month_is_flagged_as_an_estimate():
 def test_recommendations_match_the_contract_shape():
     recs = recommendations("us_gulf", DAY, {"suez": "closed"}, flat())
     assert set(recs[0]) == {"dest", "route", "netback", "days", "arrival",
-                            "profit", "profit_usd", "us_gas_cost", "voyage_cost_usd"}
+                            "profit", "profit_usd", "us_gas_cost", "voyage_cost_usd",
+                            "financing_usd", "speed_kn"}
     assert recs[0]["profit_usd"] == round(recs[0]["profit"] * 3_600_000)
     assert all(r["route"] != "Suez" for r in recs)
 
@@ -112,3 +113,16 @@ def test_fuel_is_only_charged_on_the_ballast_leg():
     no_fuel = {o.route: o.voyage_cost_usd for o in evaluate("us_gulf", DAY, {}, flat(),
                                                             Params(return_leg=False, fuel_per_day=0))}
     assert one_way == no_fuel   # laden leg burns boil-off, not bought fuel
+
+
+def test_expensive_ships_sail_faster_and_ballast_slow_steams():
+    from engine.netback import ballast_speed
+    normal = evaluate("us_gulf", DAY, {}, flat())[0]
+    pricey = evaluate("us_gulf", DAY, {}, flat(), Params(charter_per_day=200_000))[0]
+    assert pricey.speed_kn > normal.speed_kn
+    assert ballast_speed(Params()) < Params().speed_kn   # $31k/day charter, $25k/day fuel: ~14.9 kn
+
+
+def test_longer_voyages_pay_more_financing():
+    by = {o.route: o for o in evaluate("us_gulf", DAY, {}, flat())}
+    assert by["Cape"].financing_usd > by["Direct"].financing_usd > 0

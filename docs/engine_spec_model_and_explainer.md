@@ -207,3 +207,8 @@ Only if both checkpoints are hit on time.
 - Never invent a number. If a value is estimated or illustrative, label it in the data (`"estimate": true`) so the UI can show it.
 - Keep a `source_url` on every historical data point or table.
 - Commit to the shared GitHub repo often. Keep API keys and `*.sqlite` out of git.
+
+### Realism layers (28 Nov)
+- **Speed choice.** Each route is priced at speeds 14-19.5 kn and the most valuable one is kept (`speed_kn`). Engine fuel per day scales with speed cubed. Laden, natural boil-off covers propulsion at 17.5 kn; faster burns extra cargo (forced boil-off). Ballast speed minimises charter + fuel: v = 17.5 x (charter / (2 x fuel))^(1/3), about 14.9 kn at today's rates; at $200k/day charter ships race at 19.5 kn.
+- **Cost of capital.** Sale proceeds arrive `days` after loading; `financing_usd` = revenue x 4.5%/yr x days / 365 (illustrative rate). Penalises long routes.
+- **Flip risk** (`flip_risk` in /api/recommendations): chance the other destination pays more by arrival, if the JKM-TTF spread moves as it has month to month over the last 3 years (real JKM months only), volatility scaled by sqrt(voyage months). Normal approximation; labelled estimated.

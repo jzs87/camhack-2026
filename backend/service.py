@@ -17,6 +17,7 @@ from __future__ import annotations
 import copy
 import csv
 import json
+import math
 import os
 import sqlite3
 import statistics
@@ -245,7 +246,40 @@ class Service:
     def recommendations(self, mmsi: int) -> dict:
         return {"mmsi": mmsi,
                 "netbacks": recommendations(ORIGIN, self.today, self.route_states,
-                                            self.prices, self.params)}
+                                            self.prices, self.params),
+                "flip_risk": self.flip_risk()}
+
+    def spread_volatility(self) -> float | None:
+        """Std dev of the month-on-month change in JKM - TTF ($/MMBtu), last 36 months of real data."""
+        mp = self.monthly_prices
+        if mp is None:
+            return None
+        months = [m for m in mp.months() if m <= month_key(self.today) and not mp.rows[m]["jkm"].estimate][-37:]
+        spread = {m: mp.rows[m]["jkm"].price - mp.rows[m]["ttf"].price for m in months}
+        changes = [spread[b] - spread[a] for a, b in zip(months, months[1:])
+                   if (int(b[:4]) * 12 + int(b[5:])) - (int(a[:4]) * 12 + int(a[5:])) == 1]
+        return statistics.stdev(changes) if len(changes) >= 6 else None
+
+    def flip_risk(self) -> dict | None:
+        """Chance the other destination ends up paying more by the time the cargo arrives,
+        if the Europe-Asia spread keeps moving as it has over the last three years
+        (normal approximation, volatility scaled by the square root of voyage time)."""
+        sigma = self.spread_volatility()
+        opts = self._options()
+        b, by = best(opts), best_by_dest(opts)
+        other = next((d for d in by if b and d != b.dest), None)
+        if sigma is None or not b or other is None:
+            return None
+        gap = b.netback - by[other].netback
+        months = by[other].days / 30.4
+        z = gap / (sigma * months ** 0.5) if sigma > 0 and months > 0 else float("inf")
+        prob = 0.5 * (1 + math.erf(-z / 2 ** 0.5))
+        return {"best": b.dest, "other": other, "gap": round(gap, 3),
+                "gap_usd": round(gap * self.params.cargo_mmbtu),
+                "days": by[other].days, "spread_vol_month": round(sigma, 3),
+                "probability": round(prob, 3), "estimated": True,
+                "method": ("Monthly changes in the JKM-TTF spread over the last 3 years, scaled to the "
+                           "voyage length; chance the spread moves more than today's profit gap")}
 
     # ---------- /api/routes, /api/route_lines ----------
 
