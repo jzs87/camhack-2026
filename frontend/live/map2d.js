@@ -208,7 +208,13 @@ const Flat = (() => {
         L.polyline(o.wp, { ...style, interactive: false }).addTo(focusLayer);
         return o.wp;
       };
-      if (bestId) draw(bestId, { color: colors.best, weight: 5, opacity: 1 });
+      if (bestId) {
+        const wp = draw(bestId, { color: colors.best, weight: 5, opacity: 1 });
+        if (wp) {
+          const n = labelCount(wp);
+          for (let k = 0; k < n; k++) [(k + 0.22) / n, (k + 0.78) / n].forEach(f => addLabel(focusLayer, bestId, wp, f, 'BEST ROUTE', { cls: 'best', focus: true }));
+        }
+      }
       if (curId && curId !== bestId) {
         const wp = draw(curId, { color: colors.current, weight: 4, opacity: 1, dashArray: '10 8' });
         if (wp) {

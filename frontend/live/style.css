@@ -138,6 +138,7 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
   font: 600 10px var(--f-display); letter-spacing: .12em; color: var(--route); background: var(--globe-sea); border-radius: 3px; }
 .route-lbl.faded span { opacity: .45; }
 .route-lbl.hl span { color: var(--bg); background: var(--route); }
+.route-lbl.best span { color: var(--best-route); background: var(--globe-sea); border: 1px solid var(--best-route); }
 .route-lbl.cur span { color: var(--disagree); background: var(--globe-sea); border: 1px solid var(--disagree); }
 
 /* ship list */
