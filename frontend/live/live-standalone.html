@@ -473,6 +473,30 @@ body.mode-2022 #err, body.mode-2022 .leaflet-control-zoom { display: none; }
 .intro-cols b { color: var(--ink); }
 .aboutbtn { margin-left: auto; font: 600 14px var(--f-display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; align-self: center; }
 .aboutbtn + .modetoggle { margin-left: 10px; }
+
+/* ---------- details on click (simplified screen) ---------- */
+.sy-more, .more, .h-how, .h-more { margin-top: 8px; }
+.sy-more > summary, .more > summary, .h-how > summary, .h-more > summary, .moresec > summary, .cnote > summary {
+  cursor: pointer; list-style: none; font: 600 14px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--eu); }
+.sy-more > summary::before, .more > summary::before, .h-how > summary::before, .h-more > summary::before, .moresec > summary::before { content: "▸ "; }
+.sy-more[open] > summary::before, .more[open] > summary::before, .h-how[open] > summary::before, .h-more[open] > summary::before, .moresec[open] > summary::before { content: "▾ "; }
+.sy-more > summary::-webkit-details-marker, .more > summary::-webkit-details-marker, .h-how > summary::-webkit-details-marker, .h-more > summary::-webkit-details-marker, .moresec > summary::-webkit-details-marker, .cnote > summary::-webkit-details-marker { display: none; }
+.sy-more[open] > summary, .more[open] > summary { margin-bottom: 8px; }
+.sy-who h3 { margin: 6px 0 4px; font: 700 14px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
+.cnote > summary { font: 500 12px var(--f-body); letter-spacing: 0; text-transform: none; color: var(--muted); margin-top: 3px; }
+.cnote[open] > summary { color: var(--ink); }
+details.cnote { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.moresec > summary { color: var(--muted); }
+.charter { margin: 4px 0 8px; font-size: 14px; color: var(--ink); padding: 6px 10px; border-left: 3px solid var(--as); background: rgba(240,178,71,.08); border-radius: 0 6px 6px 0; }
+.h-how > summary { font-size: 13px; }
+.h-how .h-read { margin-top: 4px; }
+.h-more > summary { font-size: 13px; color: var(--muted); }
+
+.why .reasons li { cursor: pointer; }
+.why .reasons li .signal { display: none; }
+.why .reasons li.open .signal { display: block; }
+.why .reasons li .factor::after { content: " ▸"; color: var(--faint); font-size: 11px; }
+.why .reasons li.open .factor::after { content: " ▾"; }
 </style>
 </head>
 <body>
@@ -529,11 +553,11 @@ body.mode-2022 #err, body.mode-2022 .leaflet-control-zoom { display: none; }
         <h2>LNG ships in the model <small id="shipsCount"></small></h2>
         <ul class="ships" id="shipsUs"></ul>
       </section>
-      <section class="sec">
-        <h2>Routes from the US Gulf</h2>
+      <details class="sec moresec">
+        <summary>Routes from the US Gulf</summary>
         <table class="routes"><thead><tr><th>To</th><th>Route</th><th class="r">nm</th><th>Status</th></tr></thead><tbody id="routesUs"></tbody></table>
-      </section>
-      <section class="sec legend">
+      </details>
+      <section class="sec legend" hidden>
         <div><i class="sdot agree"></i>Model agrees</div>
         <div><i class="sdot disagree"></i>Model disagrees</div>
         <div><i class="sdot undecided"></i>No destination yet, or outside the model</div>
@@ -1749,7 +1773,7 @@ const API = (() => {
     return `<div class="why">
       <h3>Why the difference?</h3>
       <p class="why-head"><span class="big">${money(gapUsd)}</span> more profit at <b class="${destCls(best)}">${esc(best)}</b>${gapUsd < 250e3 ? ': almost a tie' : ''}</p>
-      <p class="why-sub">The ship is heading for <b class="${destCls(mine)}">${esc(mine || 'elsewhere')}</b>. ${adds ? `Here is how the ${money(gapUsd)} splits between the reasons:` : 'Possible reasons, biggest first:'}</p>
+      <p class="why-sub">The ship is heading for <b class="${destCls(mine)}">${esc(mine || 'elsewhere')}</b>. ${adds ? `Here is how the ${money(gapUsd)} splits between the reasons. Click one for details.` : 'Possible reasons, biggest first. Click one for details.'}</p>
       ${stack}
       <ol class="reasons">${bars.map(r => {
         const v = usd(r), neg = v < 0;
@@ -1808,14 +1832,22 @@ const API = (() => {
     const d = recs.diversion;
     if (!choices && d && d.divert && d.gain_usd != null)
       out.push(`<p class="xline"><b>Turn now?</b> Switching to <b class="${destCls(d.best_dest)}">${esc(d.best_dest)}</b>${d.best_route && d.best_route !== 'Direct' ? ' via ' + esc(d.best_route) : ''} from here: <b class="pos">+${money(d.gain_usd)}</b> <span class="muted">(remaining voyage only; estimate)</span></p>`);
-    const f = recs.flip_risk;
-    if (f && f.probability != null)
-      out.push(`<p class="xline"><b>Flip risk:</b> ${Math.round(f.probability * 100)}% chance <b class="${destCls(f.other)}">${esc(f.other)}</b> pays more than <b class="${destCls(f.best)}">${esc(f.best)}</b> by arrival <span class="muted">(estimate${f.method ? ': ' + esc(f.method) : ''})</span></p>`);
     return out.length ? `<div class="extras">${out.join('')}</div>` : '';
+  }
+  function flipLine(s) {
+    const f = recs && recs.mmsi === s.mmsi ? recs.flip_risk : null;
+    return f && f.probability != null
+      ? `<p class="xline"><b>Flip risk:</b> ${Math.round(f.probability * 100)}% chance <b class="${destCls(f.other)}">${esc(f.other)}</b> pays more than <b class="${destCls(f.best)}">${esc(f.best)}</b> by arrival <span class="muted">(estimate${f.method ? ': ' + esc(f.method) : ''})</span></p>` : '';
   }
 
   /* ---------- selected ship: netbacks ---------- */
   const fmtDate = iso => { const d = new Date(iso + 'T00:00:00Z'); return isNaN(d) ? esc(iso) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); };
+
+  // reasons on the "why" card open their explanation on click
+  document.getElementById('shipSec').addEventListener('click', e => {
+    const li = e.target.closest('.why .reasons li');
+    if (li && !e.target.closest('a')) li.classList.toggle('open');
+  });
 
   function renderShipPanel() {
     const sec = document.getElementById('shipSec');
@@ -1868,18 +1900,24 @@ const API = (() => {
       <dl class="facts">
         <div><dt>Heading for</dt><dd class="${destCls(s.guessed_dest)}">${esc(s.guessed_dest || 'unknown')}</dd></div>
         <div><dt>Model's pick</dt><dd class="${destCls(s.best_dest)}">${esc(s.best_dest || '—')}</dd></div>
+      </dl>
+      ${s.contract ? `<p class="charter">On charter to <b>${esc(s.contract.charterer.split(' (')[0])}</b>, who chooses where the cargo goes, often to its own buyers.</p>` : ''}
+      ${extras(s)}
+      ${whyCard(s, why, money)}
+      <details class="more"><summary>More about this ship</summary>
+      ${table}
+      <dl class="facts">
         <div><dt>Where</dt><dd>${esc(where(s))}</dd></div>
         <div class="wide"><dt>Cargo</dt><dd>${recs && recs.mmsi === s.mmsi && recs.cargo
           ? `about ${Math.round(recs.cargo.m3 / 1000)},000 m³ <span class="muted">(${esc(recs.cargo.estimated ? 'estimated from ship size: ' + recs.cargo.class : 'standard size: ship size not known')})</span>`
           : s.cargo_m3 ? `about ${Math.round(s.cargo_m3 / 1000)},000 m³` : '—'}</dd></div>
-        ${s.contract ? `<div class="wide"><dt>Charter</dt><dd><b>${esc(s.contract.charterer)}</b>. ${esc(s.contract.about)}. <a href="${esc(s.contract.source)}" target="_blank" rel="noopener">source</a><br><span class="muted">The charterer chooses where the cargo goes, often to its own buyers, whatever prices say.</span></dd></div>` : ''}
+        ${s.contract ? `<div class="wide"><dt>Charter</dt><dd><b>${esc(s.contract.charterer)}</b>. ${esc(s.contract.about)}. <a href="${esc(s.contract.source)}" target="_blank" rel="noopener">source</a></dd></div>` : ''}
         <div class="wide"><dt>Position</dt><dd>${isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}. Since then we think it has moved ${esc(movedText(s))} along its route: the dotted line runs from its last real position (hollow circle) to the ship` : 'Reported by AIS'}</dd></div>
       </dl>
-      ${extras(s)}
-      ${whyCard(s, why, money)}
-      ${table}
+      ${flipLine(s)}
       <p class="aisdest"><span>Destination typed by the crew (AIS)</span> ${esc(s.declared_dest || 'blank')}
-        <small>We read where it's heading from this, plus its course.</small></p>`;
+        <small>We read where it's heading from this, plus its course.</small></p>
+      </details>`;
     document.getElementById('shipClose').addEventListener('click', () => select(null));
     const tb = sec.querySelector('table.nb tbody');
     if (tb) {
@@ -1933,7 +1971,7 @@ const API = (() => {
       return `<div class="chokewrap"><button type="button" class="choke ${st}" data-id="${c.id}" ${busy ? 'disabled' : ''}
         title="Click to make it ${STATE_LABEL[NEXT_STATE[st]]}" aria-label="${esc(c.name)}: ${STATE_LABEL[st]}. Click to make it ${STATE_LABEL[NEXT_STATE[st]]}.">
         <span>${esc(c.name)}</span><span class="state ${st}">${STATE_LABEL[st]}</span></button>
-        ${n && n.note ? `<p class="cnote">${esc(n.note)}${n.source ? ` <a href="${esc(n.source)}" target="_blank" rel="noopener">source</a>` : ''}</p>` : ''}</div>`;
+        ${n && n.note ? `<details class="cnote"><summary>What does this mean?</summary>${esc(n.note)}${n.source ? ` <a href="${esc(n.source)}" target="_blank" rel="noopener">source</a>` : ''}</details>` : ''}</div>`;
     }).join('');
   }
 
@@ -2024,6 +2062,7 @@ const API = (() => {
         ${seg(h[s.pick], pc, s.pick)}${seg(h[s.other], oc + ' wrong', s.other)}${seg(h.other, 'oth', 'other places')}${seg(h.undecided, 'und', 'no destination yet')}
       </div>
       <p class="sy-cap">The ${total} ships we can see: <b class="${pc}">${h[s.pick]} to ${esc(s.pick)}</b> · <b class="wrongtxt">${h[s.other]} to ${esc(s.other)}</b>${h.other ? ` · ${h.other} elsewhere` : ''}${h.undecided ? ` · ${h.undecided} no destination yet` : ''}</p>` : ''}
+      <details class="sy-more"><summary>Why it matters</summary>
       <p class="sy-flip">${esc(s.pick)} stays the better market unless ${s.pick === 'Europe' ? 'TTF falls' : 'JKM falls'} about <b>$${s.gap_usd_mmbtu.toFixed(2)}/MMBtu</b> against ${s.pick === 'Europe' ? 'JKM' : 'TTF'}.</p>
       ${wrong ? `<p class="sy-wrong"><b>${wrong} ${pl(wrong, 'ship is', 'ships are')} sailing to the lower-paying market.</b> Turning ${pl(wrong, 'it', 'them')} round would earn about <b>${money(s.wrong_way_gain_usd)}</b> more.</p>` : `<p class="sy-wrong ok">Every ship with a destination is heading where the money is.</p>`}
       <ul class="sy-facts">
@@ -2039,8 +2078,9 @@ const API = (() => {
         </div>
         ${lag.corr_model != null && lag.corr_price_gap != null ? `<p class="sy-small">It also tracks real flows better than the plain price gap does: correlation <b>${lag.corr_model.toFixed(2)}</b> vs ${lag.corr_price_gap.toFixed(2)}, ${lag.months} ${pl(lag.months, 'month', 'months')} ahead. Shipping costs, routes and voyage time are what make the difference.</p>` : ''}
       </div>` : ''}
-      <details class="sy-who"><summary>Who this helps</summary>
+      <div class="sy-who"><h3>Who this helps</h3>
         <p><b>Traders</b> see which cargoes to turn round and what each turn is worth. <b>Analysts</b> see shifts in supply weeks before the official data. <b>Governments</b> see how much supply follows price and how much is locked in, ahead of a winter crisis.</p>
+      </div>
       </details>`;
     el.hidden = false;
   }
@@ -2061,9 +2101,9 @@ const API = (() => {
     const key = document.getElementById('mapkey'); if (!key) return;
     const btn = key.querySelector('.mk-toggle');
     const set = open => { key.classList.toggle('closed', !open); btn.setAttribute('aria-expanded', String(open)); btn.textContent = open ? 'Key ▾' : 'Key ▸'; };
-    let open = true; try { open = localStorage.getItem('mapkey') !== 'closed'; } catch { }
+    let open = false; try { open = localStorage.getItem('mapkey2') === 'open'; } catch { }
     set(open);
-    btn.addEventListener('click', () => { open = !open; set(open); try { localStorage.setItem('mapkey', open ? 'open' : 'closed'); } catch { } });
+    btn.addEventListener('click', () => { open = !open; set(open); try { localStorage.setItem('mapkey2', open ? 'open' : 'closed'); } catch { } });
   })();
 
   /* ---------- boot ---------- */
@@ -2240,7 +2280,7 @@ const API = (() => {
     layers.counts = {};
     [['eu', 0.55], ['as', 0.5], ['oth', 0.62]].forEach(([k, f]) => { layers.counts[k] = pin(along(routes[k], f), 'count ' + k, '<span></span>'); });
     layers.callouts = Object.entries(EVENTS).map(([month, e]) => ({ month, m: pin(e.at, 'callout', `<div class="h-call">${esc(label(month))}: ${esc(e.text)}</div>`) }));
-    map.fitBounds([[-6, -224], [60, 12]], { paddingTopLeft: [20, 150], paddingBottomRight: [20, 350] });
+    map.fitBounds([[-6, -224], [60, 12]], { paddingTopLeft: [20, 150], paddingBottomRight: [20, 290] });
 
     canvas = document.createElement('canvas');
     canvas.className = 'h-canvas';
@@ -2398,8 +2438,10 @@ const API = (() => {
           <span class="h-key"><i class="eu"></i>Europe <i class="as"></i>Asia <i class="red"></i>Asia, while Europe paid more <i class="oth"></i>Other places (mostly Latin America, no price in the model) <span class="muted">· on the map, 1 dot ≈ ${PER} cargoes</span></span>
         </div>
         <div id="hChart"></div>
+        <details class="h-how"><summary>How to read this chart</summary>
         <p class="h-read"><b>How to read it:</b> from Feb 2022, whenever Europe paid more (blue in the top row), every US cargo should have gone to Europe. The <b class="red">red</b> slices went to Asia anyway, and the bottom row is the extra profit they missed.</p>
         <p class="h-read"><b>Why is it never 100%?</b> Many cargoes are sold months ahead to buyers in Asia who need the gas at home, and ships are booked before prices move. So only part of the fleet can switch when prices change, and that lag is what our tool shows.</p>
+        </details>
       </div>`;
     document.getElementById('hPlay').addEventListener('click', () => (playing ? pause() : play()));
     const box = document.getElementById('hChart');
@@ -2482,8 +2524,10 @@ const API = (() => {
       </div>` : ''}
       <p class="h-story">${ev.gap_opened ? `The model switched to <b class="eu">Europe</b> in <b>${label(ev.gap_opened)}</b>${EVENTS[ev.gap_opened] ? ', the month Russia invaded Ukraine' : ''}.` : ''}
         ${lot ? ` For the next months Europe paid far more, yet about ${Math.round(lot.avg_share_elsewhere * 100)}% of US cargoes kept going elsewhere, mostly on long-term contracts and earlier deals.` : ''}</p>
+      <details class="h-more"><summary>What about other places, and how is it worked out?</summary>
       <div class="h-note2"><b>What about other places?</b> About 8% of US cargoes in 2022 went somewhere else, mostly Latin America (Brazil, Chile, Argentina, Mexico) and a few Middle East and African buyers. They buy through private tenders, so there is no public price to compare. We show them in grey on the map and leave them out of the total, so the $9.3bn is a cautious figure.</div>
       <p class="fine">How it's worked out: each month, for cargoes that went to Asia while the model said Europe, the profit gap per MMBtu × a standard cargo × the number of those cargoes. Unpriced destinations are left out. Prices are monthly averages in $/MMBtu. All figures are estimates.</p>
+      </details>
       ${(ev.sources || []).length ? `<p class="fine">Data: ${ev.sources.map(s => esc(s)).join(' · ')}</p>` : ''}`;
   }
 })();

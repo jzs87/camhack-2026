@@ -214,7 +214,7 @@
     return `<div class="why">
       <h3>Why the difference?</h3>
       <p class="why-head"><span class="big">${money(gapUsd)}</span> more profit at <b class="${destCls(best)}">${esc(best)}</b>${gapUsd < 250e3 ? ': almost a tie' : ''}</p>
-      <p class="why-sub">The ship is heading for <b class="${destCls(mine)}">${esc(mine || 'elsewhere')}</b>. ${adds ? `Here is how the ${money(gapUsd)} splits between the reasons:` : 'Possible reasons, biggest first:'}</p>
+      <p class="why-sub">The ship is heading for <b class="${destCls(mine)}">${esc(mine || 'elsewhere')}</b>. ${adds ? `Here is how the ${money(gapUsd)} splits between the reasons. Click one for details.` : 'Possible reasons, biggest first. Click one for details.'}</p>
       ${stack}
       <ol class="reasons">${bars.map(r => {
         const v = usd(r), neg = v < 0;
@@ -273,14 +273,22 @@
     const d = recs.diversion;
     if (!choices && d && d.divert && d.gain_usd != null)
       out.push(`<p class="xline"><b>Turn now?</b> Switching to <b class="${destCls(d.best_dest)}">${esc(d.best_dest)}</b>${d.best_route && d.best_route !== 'Direct' ? ' via ' + esc(d.best_route) : ''} from here: <b class="pos">+${money(d.gain_usd)}</b> <span class="muted">(remaining voyage only; estimate)</span></p>`);
-    const f = recs.flip_risk;
-    if (f && f.probability != null)
-      out.push(`<p class="xline"><b>Flip risk:</b> ${Math.round(f.probability * 100)}% chance <b class="${destCls(f.other)}">${esc(f.other)}</b> pays more than <b class="${destCls(f.best)}">${esc(f.best)}</b> by arrival <span class="muted">(estimate${f.method ? ': ' + esc(f.method) : ''})</span></p>`);
     return out.length ? `<div class="extras">${out.join('')}</div>` : '';
+  }
+  function flipLine(s) {
+    const f = recs && recs.mmsi === s.mmsi ? recs.flip_risk : null;
+    return f && f.probability != null
+      ? `<p class="xline"><b>Flip risk:</b> ${Math.round(f.probability * 100)}% chance <b class="${destCls(f.other)}">${esc(f.other)}</b> pays more than <b class="${destCls(f.best)}">${esc(f.best)}</b> by arrival <span class="muted">(estimate${f.method ? ': ' + esc(f.method) : ''})</span></p>` : '';
   }
 
   /* ---------- selected ship: netbacks ---------- */
   const fmtDate = iso => { const d = new Date(iso + 'T00:00:00Z'); return isNaN(d) ? esc(iso) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); };
+
+  // reasons on the "why" card open their explanation on click
+  document.getElementById('shipSec').addEventListener('click', e => {
+    const li = e.target.closest('.why .reasons li');
+    if (li && !e.target.closest('a')) li.classList.toggle('open');
+  });
 
   function renderShipPanel() {
     const sec = document.getElementById('shipSec');
@@ -333,18 +341,24 @@
       <dl class="facts">
         <div><dt>Heading for</dt><dd class="${destCls(s.guessed_dest)}">${esc(s.guessed_dest || 'unknown')}</dd></div>
         <div><dt>Model's pick</dt><dd class="${destCls(s.best_dest)}">${esc(s.best_dest || '—')}</dd></div>
+      </dl>
+      ${s.contract ? `<p class="charter">On charter to <b>${esc(s.contract.charterer.split(' (')[0])}</b>, who chooses where the cargo goes, often to its own buyers.</p>` : ''}
+      ${extras(s)}
+      ${whyCard(s, why, money)}
+      <details class="more"><summary>More about this ship</summary>
+      ${table}
+      <dl class="facts">
         <div><dt>Where</dt><dd>${esc(where(s))}</dd></div>
         <div class="wide"><dt>Cargo</dt><dd>${recs && recs.mmsi === s.mmsi && recs.cargo
           ? `about ${Math.round(recs.cargo.m3 / 1000)},000 m³ <span class="muted">(${esc(recs.cargo.estimated ? 'estimated from ship size: ' + recs.cargo.class : 'standard size: ship size not known')})</span>`
           : s.cargo_m3 ? `about ${Math.round(s.cargo_m3 / 1000)},000 m³` : '—'}</dd></div>
-        ${s.contract ? `<div class="wide"><dt>Charter</dt><dd><b>${esc(s.contract.charterer)}</b>. ${esc(s.contract.about)}. <a href="${esc(s.contract.source)}" target="_blank" rel="noopener">source</a><br><span class="muted">The charterer chooses where the cargo goes, often to its own buyers, whatever prices say.</span></dd></div>` : ''}
+        ${s.contract ? `<div class="wide"><dt>Charter</dt><dd><b>${esc(s.contract.charterer)}</b>. ${esc(s.contract.about)}. <a href="${esc(s.contract.source)}" target="_blank" rel="noopener">source</a></dd></div>` : ''}
         <div class="wide"><dt>Position</dt><dd>${isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}. Since then we think it has moved ${esc(movedText(s))} along its route: the dotted line runs from its last real position (hollow circle) to the ship` : 'Reported by AIS'}</dd></div>
       </dl>
-      ${extras(s)}
-      ${whyCard(s, why, money)}
-      ${table}
+      ${flipLine(s)}
       <p class="aisdest"><span>Destination typed by the crew (AIS)</span> ${esc(s.declared_dest || 'blank')}
-        <small>We read where it's heading from this, plus its course.</small></p>`;
+        <small>We read where it's heading from this, plus its course.</small></p>
+      </details>`;
     document.getElementById('shipClose').addEventListener('click', () => select(null));
     const tb = sec.querySelector('table.nb tbody');
     if (tb) {
@@ -398,7 +412,7 @@
       return `<div class="chokewrap"><button type="button" class="choke ${st}" data-id="${c.id}" ${busy ? 'disabled' : ''}
         title="Click to make it ${STATE_LABEL[NEXT_STATE[st]]}" aria-label="${esc(c.name)}: ${STATE_LABEL[st]}. Click to make it ${STATE_LABEL[NEXT_STATE[st]]}.">
         <span>${esc(c.name)}</span><span class="state ${st}">${STATE_LABEL[st]}</span></button>
-        ${n && n.note ? `<p class="cnote">${esc(n.note)}${n.source ? ` <a href="${esc(n.source)}" target="_blank" rel="noopener">source</a>` : ''}</p>` : ''}</div>`;
+        ${n && n.note ? `<details class="cnote"><summary>What does this mean?</summary>${esc(n.note)}${n.source ? ` <a href="${esc(n.source)}" target="_blank" rel="noopener">source</a>` : ''}</details>` : ''}</div>`;
     }).join('');
   }
 
@@ -489,6 +503,7 @@
         ${seg(h[s.pick], pc, s.pick)}${seg(h[s.other], oc + ' wrong', s.other)}${seg(h.other, 'oth', 'other places')}${seg(h.undecided, 'und', 'no destination yet')}
       </div>
       <p class="sy-cap">The ${total} ships we can see: <b class="${pc}">${h[s.pick]} to ${esc(s.pick)}</b> · <b class="wrongtxt">${h[s.other]} to ${esc(s.other)}</b>${h.other ? ` · ${h.other} elsewhere` : ''}${h.undecided ? ` · ${h.undecided} no destination yet` : ''}</p>` : ''}
+      <details class="sy-more"><summary>Why it matters</summary>
       <p class="sy-flip">${esc(s.pick)} stays the better market unless ${s.pick === 'Europe' ? 'TTF falls' : 'JKM falls'} about <b>$${s.gap_usd_mmbtu.toFixed(2)}/MMBtu</b> against ${s.pick === 'Europe' ? 'JKM' : 'TTF'}.</p>
       ${wrong ? `<p class="sy-wrong"><b>${wrong} ${pl(wrong, 'ship is', 'ships are')} sailing to the lower-paying market.</b> Turning ${pl(wrong, 'it', 'them')} round would earn about <b>${money(s.wrong_way_gain_usd)}</b> more.</p>` : `<p class="sy-wrong ok">Every ship with a destination is heading where the money is.</p>`}
       <ul class="sy-facts">
@@ -504,8 +519,9 @@
         </div>
         ${lag.corr_model != null && lag.corr_price_gap != null ? `<p class="sy-small">It also tracks real flows better than the plain price gap does: correlation <b>${lag.corr_model.toFixed(2)}</b> vs ${lag.corr_price_gap.toFixed(2)}, ${lag.months} ${pl(lag.months, 'month', 'months')} ahead. Shipping costs, routes and voyage time are what make the difference.</p>` : ''}
       </div>` : ''}
-      <details class="sy-who"><summary>Who this helps</summary>
+      <div class="sy-who"><h3>Who this helps</h3>
         <p><b>Traders</b> see which cargoes to turn round and what each turn is worth. <b>Analysts</b> see shifts in supply weeks before the official data. <b>Governments</b> see how much supply follows price and how much is locked in, ahead of a winter crisis.</p>
+      </div>
       </details>`;
     el.hidden = false;
   }
@@ -526,9 +542,9 @@
     const key = document.getElementById('mapkey'); if (!key) return;
     const btn = key.querySelector('.mk-toggle');
     const set = open => { key.classList.toggle('closed', !open); btn.setAttribute('aria-expanded', String(open)); btn.textContent = open ? 'Key ▾' : 'Key ▸'; };
-    let open = true; try { open = localStorage.getItem('mapkey') !== 'closed'; } catch { }
+    let open = false; try { open = localStorage.getItem('mapkey2') === 'open'; } catch { }
     set(open);
-    btn.addEventListener('click', () => { open = !open; set(open); try { localStorage.setItem('mapkey', open ? 'open' : 'closed'); } catch { } });
+    btn.addEventListener('click', () => { open = !open; set(open); try { localStorage.setItem('mapkey2', open ? 'open' : 'closed'); } catch { } });
   })();
 
   /* ---------- boot ---------- */

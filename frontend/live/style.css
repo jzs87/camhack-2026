@@ -462,3 +462,27 @@ body.mode-2022 #err, body.mode-2022 .leaflet-control-zoom { display: none; }
 .intro-cols b { color: var(--ink); }
 .aboutbtn { margin-left: auto; font: 600 14px var(--f-display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; align-self: center; }
 .aboutbtn + .modetoggle { margin-left: 10px; }
+
+/* ---------- details on click (simplified screen) ---------- */
+.sy-more, .more, .h-how, .h-more { margin-top: 8px; }
+.sy-more > summary, .more > summary, .h-how > summary, .h-more > summary, .moresec > summary, .cnote > summary {
+  cursor: pointer; list-style: none; font: 600 14px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--eu); }
+.sy-more > summary::before, .more > summary::before, .h-how > summary::before, .h-more > summary::before, .moresec > summary::before { content: "▸ "; }
+.sy-more[open] > summary::before, .more[open] > summary::before, .h-how[open] > summary::before, .h-more[open] > summary::before, .moresec[open] > summary::before { content: "▾ "; }
+.sy-more > summary::-webkit-details-marker, .more > summary::-webkit-details-marker, .h-how > summary::-webkit-details-marker, .h-more > summary::-webkit-details-marker, .moresec > summary::-webkit-details-marker, .cnote > summary::-webkit-details-marker { display: none; }
+.sy-more[open] > summary, .more[open] > summary { margin-bottom: 8px; }
+.sy-who h3 { margin: 6px 0 4px; font: 700 14px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
+.cnote > summary { font: 500 12px var(--f-body); letter-spacing: 0; text-transform: none; color: var(--muted); margin-top: 3px; }
+.cnote[open] > summary { color: var(--ink); }
+details.cnote { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.moresec > summary { color: var(--muted); }
+.charter { margin: 4px 0 8px; font-size: 14px; color: var(--ink); padding: 6px 10px; border-left: 3px solid var(--as); background: rgba(240,178,71,.08); border-radius: 0 6px 6px 0; }
+.h-how > summary { font-size: 13px; }
+.h-how .h-read { margin-top: 4px; }
+.h-more > summary { font-size: 13px; color: var(--muted); }
+
+.why .reasons li { cursor: pointer; }
+.why .reasons li .signal { display: none; }
+.why .reasons li.open .signal { display: block; }
+.why .reasons li .factor::after { content: " ▸"; color: var(--faint); font-size: 11px; }
+.why .reasons li.open .factor::after { content: " ▾"; }
