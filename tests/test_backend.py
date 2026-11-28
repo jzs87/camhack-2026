@@ -1,7 +1,7 @@
 import json
 import threading
 import urllib.request
-from datetime import date
+from datetime import date, datetime, timezone
 from http.server import ThreadingHTTPServer
 
 import pytest
@@ -64,11 +64,14 @@ def svc(tmp_path):
     rec.handle_message(static(5, "CANAL GAS", "KR PTK"), db)
     db.commit()
     db.close()
-    return Service(tmp_path / "ais.sqlite", today=DAY)
+    s = Service(tmp_path / "ais.sqlite", today=DAY)
+    s._now = datetime(2026, 11, 28, 12, 10, tzinfo=timezone.utc)   # reports are 10 minutes old
+    return s
 
 
 SHIP_KEYS = {"mmsi", "name", "lat", "lon", "heading", "declared_dest", "guessed_dest",
-             "best_dest", "disagrees", "likely_lng", "updated", "trail", "region", "divert_gain_usd"}
+             "best_dest", "disagrees", "likely_lng", "updated", "trail", "region", "divert_gain_usd",
+             "position", "last_seen", "est_track"}
 
 
 def test_ships_match_contract(svc):
@@ -317,3 +320,21 @@ def test_throttle_keeps_one_position_per_ship_per_interval(tmp_path):
     for _ in range(5):
         rec.handle_message(pos(40, 25.0, -80.0, 15.0, 90, "FAST GAS"), db, throttle_s=30)
     assert db.execute("SELECT COUNT(*) FROM positions WHERE mmsi=40").fetchone()[0] == 1
+
+
+def test_ship_out_of_range_gets_an_estimated_position(tmp_path):
+    db = rec.open_db(tmp_path / "ais.sqlite")
+    for i in range(3):   # leaving through the Florida Straits at 17 kn, heading for Rotterdam
+        rec.handle_message(pos(50, 24.3, -81.5, 17.0, 80, "ATLANTIC GAS"), db)
+    rec.handle_message(static(50, "ATLANTIC GAS", "NL RTM"), db)
+    db.commit()
+    s = Service(tmp_path / "ais.sqlite", today=DAY)
+    s._now = datetime(2026, 11, 28, 12, 10, tzinfo=timezone.utc)
+    fresh = next(x for x in s.ships() if x["mmsi"] == 50)
+    assert fresh["position"] == "reported" and fresh["lat"] == 24.3
+    s._now = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)      # 24 h later: ~408 nm on
+    later = next(x for x in s.ships() if x["mmsi"] == 50)
+    assert later["position"] == "estimated" and later["last_seen"]["lat"] == 24.3
+    assert later["lat"] > 26 and later["est_track"][0] == [24.3, -81.5]
+    from engine.diversion import haversine_nm
+    assert 300 < haversine_nm((24.3, -81.5), (later["lat"], later["lon"])) <= 420

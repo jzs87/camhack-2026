@@ -25,7 +25,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from engine import routes as R
-from engine.diversion import diversion
+from engine.deadreckon import estimate
+from engine.diversion import at_sea, diversion
 from engine.events import build_event
 from engine.netback import Params, best, best_by_dest, evaluate, out_of_sync, recommendations
 from engine.prices import MonthlyPrices, SnapshotPrices, month_key, ttf_eur_mwh_to_usd_mmbtu
@@ -104,6 +105,7 @@ class Service:
         self.extra_dbs: list[Path] = []      # second recorder (mid-voyage areas), see from_env
         self.data_dir = Path(data_dir)
         self._today = today
+        self._now: datetime | None = None      # tests pin the clock
         self.params = params or Params()
         self.base_prices = load_prices(self.data_dir)
         # Near-live prices: a LivePrices object (tests pass one with a fake fetcher), True to
@@ -203,9 +205,42 @@ class Service:
         for path in [self.db_path, *self.extra_dbs]:
             for r in self._ship_rows_from(path):
                 old = merged.get(r["mmsi"])
-                if old is None or (r.get("last_ts") or "") > (old.get("last_ts") or ""):
+                if old is None:
                     merged[r["mmsi"]] = r
-        return list(merged.values())
+                    continue
+                first, last = sorted((old, r), key=lambda x: x.get("last_ts") or "")
+                last["trail"] = (first.get("trail") or []) + (last.get("trail") or [])
+                for k, v in first.items():          # keep static data (destination, size) if missing
+                    if last.get(k) is None:
+                        last[k] = v
+                merged[r["mmsi"]] = last
+        rows = list(merged.values())
+        for r in rows:
+            self._estimate_position(r)
+        return rows
+
+    def now(self) -> datetime:
+        return self._now or datetime.now(timezone.utc)
+
+    def _estimate_position(self, r: dict) -> None:
+        """Out of AIS range and under way: move the ship along its route (dead reckoning).
+        Keeps the last real report in last_seen; lat/lon become the estimate."""
+        r["position"], r["last_seen"], r["est_track"] = "reported", None, None
+        try:
+            seen = datetime.fromisoformat((r.get("last_ts") or "")[:19].replace(" ", "T")).replace(tzinfo=timezone.utc)
+        except ValueError:
+            return
+        if r.get("region") == "hormuz" or not at_sea(ORIGIN, (r.get("lat"), r.get("lon"))):
+            return
+        hours = (self.now() - seen).total_seconds() / 3600
+        est = estimate(ORIGIN, (r["lat"], r["lon"]), r.get("sog"), hours, self._guess(r), self.route_states)
+        if est is None:
+            return
+        r["last_seen"] = {"lat": r["lat"], "lon": r["lon"], "at": r.get("last_ts")}
+        r["lat"], r["lon"] = est["lat"], est["lon"]
+        r["position"] = "estimated"
+        r["est_track"] = est["track"]
+        r["est_hours"] = est["hours"]
 
     def _ship_rows_from(self, path: Path) -> list[dict]:
         if not Path(path).exists():
@@ -271,6 +306,10 @@ class Service:
                 "likely_lng": r["label"] == "LIKELY",
                 "updated": r.get("last_ts"),
                 "trail": r["trail"],
+                # "estimated" = out of AIS range, moved along its route at its last speed
+                "position": r.get("position", "reported"),
+                "last_seen": r.get("last_seen"),
+                "est_track": r.get("est_track"),
                 "region": region,   # us_gulf | panama | hormuz | florida | yucatan | gibraltar | channel | cape
             })
         out.sort(key=lambda s: (not s["likely_lng"], not s["disagrees"], s["name"] or ""))
