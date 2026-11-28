@@ -21,9 +21,12 @@ import math
 import os
 import sqlite3
 import statistics
+import threading
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from engine import cargo as CG
 from engine import routes as R
 from engine.deadreckon import estimate
 from engine.diversion import at_sea, diversion
@@ -108,6 +111,7 @@ class Service:
         self.data_dir = Path(data_dir)
         self._today = today
         self._now: datetime | None = None      # tests pin the clock
+        self._tl = threading.local()           # per-request override: one ship's cargo size
         self.params = params or Params()
         self.base_prices = load_prices(self.data_dir)
         # Near-live prices: a LivePrices object (tests pass one with a fake fetcher), True to
@@ -184,6 +188,36 @@ class Service:
         return self._today or datetime.now(timezone.utc).date()
 
     # ---------- model ----------
+
+    # ---------- per-ship cargo size ----------
+    @property
+    def params(self) -> Params:
+        return getattr(self._tl, "params", None) or self._params
+
+    @params.setter
+    def params(self, value: Params) -> None:
+        self._params = value
+
+    def cargo(self, r: dict | None) -> dict:
+        """This ship's estimated cargo from its AIS size, or the standard cargo when unknown."""
+        std = self._params.cargo_mmbtu
+        c = CG.capacity(r.get("length"), r.get("beam")) if r else None
+        if c is None:
+            return {"mmbtu": std, "m3": CG.REFERENCE_M3, "class": None, "estimated": False,
+                    "note": "Standard cargo: this ship's size isn't known"}
+        return {"mmbtu": CG.cargo_mmbtu(r.get("length"), r.get("beam"), std), "m3": c["m3"],
+                "class": c["class"], "estimated": True,
+                "length_m": r.get("length"), "beam_m": r.get("beam"),
+                "note": f"Estimated from ship size ({r.get('length'):.0f} m long): {c['class']}"}
+
+    @contextmanager
+    def _for_ship(self, r: dict | None):
+        """Price everything inside on this ship's own cargo size (thread-safe)."""
+        self._tl.params = self._params.with_(cargo_mmbtu=self.cargo(r)["mmbtu"])
+        try:
+            yield
+        finally:
+            self._tl.params = None
 
     def _options(self, states=None, params=None, prices=None):
         return evaluate(ORIGIN, self.today, states or self.route_states,
@@ -300,7 +334,9 @@ class Service:
                 continue     # only ships the model prices are shown (James, 28 Nov)
             # At sea: judge the ship on what's still ahead of it (sunk costs ignored), not on
             # the decision at loading.
-            div = self._diversion(r, guessed) if in_model else None
+            with self._for_ship(r):
+                div = self._diversion(r, guessed) if in_model else None
+            cg = self.cargo(r)
             ship_best = div["best_dest"] if div else (best_dest if in_model else None)
             out.append({
                 "mmsi": r["mmsi"],
@@ -314,6 +350,7 @@ class Service:
                 # Only Europe/Asia are priced, so only those can disagree with the model.
                 "disagrees": in_model and guessed in ("Europe", "Asia") and guessed != ship_best,
                 "divert_gain_usd": div["gain_usd"] if div and div["divert"] else None,
+                "cargo_mmbtu": cg["mmbtu"], "cargo_m3": cg["m3"], "cargo_estimated": cg["estimated"],
                 "likely_lng": r["label"] == "LIKELY",
                 "updated": r.get("last_ts"),
                 "trail": r["trail"],
@@ -333,12 +370,14 @@ class Service:
 
     def recommendations(self, mmsi: int) -> dict:
         ship = self._ship(mmsi)
-        div = self._diversion(ship, self._guess(ship)) if ship and self._in_model(ship) else None
-        return {"mmsi": mmsi,
-                "netbacks": recommendations(ORIGIN, self.today, self.route_states,
-                                            self.prices, self.params),
-                "flip_risk": self.flip_risk(),
-                "diversion": div}
+        with self._for_ship(ship):
+            div = self._diversion(ship, self._guess(ship)) if ship and self._in_model(ship) else None
+            return {"mmsi": mmsi,
+                    "netbacks": recommendations(ORIGIN, self.today, self.route_states,
+                                                self.prices, self.params),
+                    "flip_risk": self.flip_risk(),
+                    "diversion": div,
+                    "cargo": self.cargo(ship)}
 
     def _diversion(self, r: dict, heading_to: str | None) -> dict | None:
         return diversion(ORIGIN, (r.get("lat"), r.get("lon")), heading_to, self.today,
@@ -406,6 +445,10 @@ class Service:
 
     def explain(self, mmsi: int) -> dict:
         ship = self._ship(mmsi)
+        with self._for_ship(ship):
+            return self._explain(mmsi, ship)
+
+    def _explain(self, mmsi: int, ship: dict | None) -> dict:
         declared = ship.get("destination") if ship else None
         actual = self._guess(ship) if ship else None
         opts = self._options()
@@ -450,7 +493,9 @@ class Service:
                            if oos else "Today's and arrival-date prices pick the same market")
         shut = [c for c, s in self.route_states.items() if s != R.OPEN]
         signals["routes"] = ("Route constraints",
-                             ("Not fully open: " + ", ".join(f"{c} ({self.route_states[c]})" for c in shut))
+                             ("Not fully open: " + ", ".join(f"{c} ({self.route_states[c]})" for c in shut)
+                              + ". These were in place before it sailed, so they don't explain its choice: "
+                                "they change what each trip costs, which shifts the gap")
                              if shut else "All chokepoints open")
         if median is not None:
             signals["freight"] = ("Shipping cost and time",
