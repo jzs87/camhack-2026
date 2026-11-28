@@ -64,6 +64,7 @@
 
   const root = document.getElementById('history');
   const side = document.getElementById('historySide');
+  let speed = 1;                 // playback speed multiplier (0.5x to 4x), kept across years
   let ev = null, t = 0, playing = false, last = null, raf = 0, shownMonth = -1;
   let routes = null, dots = [], layers = null, canvas = null, prevView = 'globe';
 
@@ -232,7 +233,7 @@
     if (!playing) return;
     if (last != null) {
       const g = gapIdx(), slow = g >= 0 && t > g - 0.4 && t < g + 1.3;   // slow down as the gap opens
-      t += (now - last) / 1000 / SEC_PER_MONTH * (slow ? 0.45 : 1);
+      t += (now - last) / 1000 / SEC_PER_MONTH * (slow ? 0.45 : 1) * speed;
     }
     last = now;
     if (t >= n()) { t = n(); playing = false; update(); return; }
@@ -337,6 +338,7 @@
       <div class="h-strip">
         <div class="h-ctrl">
           <button type="button" class="h-play" id="hPlay"></button>
+          <span class="h-speed" role="group" aria-label="Playback speed">${[0.5, 1, 2, 4].map(v => `<button type="button" data-speed="${v}" aria-pressed="${v === speed}">${v === 0.5 ? '½' : v}×</button>`).join('')}</span>
           <span class="h-key"><i class="eu"></i>Europe <i class="as"></i>Asia <i class="red"></i>${C.other}, while ${C.target} paid more <i class="oth"></i>Other places (no price in the model) <span class="muted">· on the map, 1 dot ≈ ${PER} cargoes</span></span>
         </div>
         <div id="hChart"></div>
@@ -346,6 +348,11 @@
         </details>
       </div>`;
     document.getElementById('hPlay').addEventListener('click', () => (playing ? pause() : play()));
+    root.querySelector('.h-speed').addEventListener('click', e => {
+      const b = e.target.closest('button[data-speed]'); if (!b) return;
+      speed = +b.dataset.speed;
+      root.querySelectorAll('.h-speed button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    });
     const box = document.getElementById('hChart');
     let drag = false;
     const toT = e => { const r = box.getBoundingClientRect(); return ((e.clientX - r.left) / r.width * W - LM) / cw(); };

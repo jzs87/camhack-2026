@@ -667,3 +667,7 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
 .sync .intro-x:hover { border-color: var(--ink); }
 .sync .g-mute { right: 56px; top: 16px; }
 .g-turn small { margin-left: 6px; font-size: 11px; opacity: .65; letter-spacing: 0; }
+.h-speed { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.h-speed button { font: 600 13px var(--f-display); color: var(--muted); background: transparent; border: 0; padding: 6px 10px; cursor: pointer; }
+.h-speed button + button { border-left: 1px solid var(--line); }
+.h-speed button[aria-pressed="true"] { color: var(--bg); background: var(--ink); }
