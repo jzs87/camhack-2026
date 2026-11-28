@@ -264,6 +264,8 @@ class Service:
             con.close()
 
     def _guess(self, r: dict) -> str | None:
+        if rec.heading_to_lng_port(r.get("destination")):
+            return None      # going (back) to a US or Qatari export terminal to load: no cargo yet
         return guess_dest(r.get("destination")) or guess_from_course(
             r.get("lat"), r.get("lon"), r.get("cog"), r.get("sog")) or REGION_HEADING.get(r.get("region"))
 

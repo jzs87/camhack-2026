@@ -338,3 +338,17 @@ def test_ship_out_of_range_gets_an_estimated_position(tmp_path):
     assert later["lat"] > 26 and later["est_track"][0] == [24.3, -81.5]
     from engine.diversion import haversine_nm
     assert 300 < haversine_nm((24.3, -81.5), (later["lat"], later["lon"])) <= 420
+
+
+def test_ship_sailing_back_to_load_is_not_counted_as_heading_to_europe(tmp_path, svc):
+    extra = rec.open_db(tmp_path / "voyage2.sqlite")
+    for i in range(3):
+        extra.execute("INSERT INTO positions VALUES (?,?,?,?,?,?,?,?)",
+                      (60, f"2026-11-28T12:0{i}:00", 50.0, -2.0, 15.0, 250.0, 0, "ORION TEST"))
+    back = static(60, "ORION TEST", "SABINE PASS")
+    back["Message"]["ShipStaticData"]["MaximumStaticDraught"] = 9.5
+    rec.handle_message(back, extra)
+    extra.commit()
+    svc.extra_dbs = [tmp_path / "voyage2.sqlite"]
+    ship = next(s for s in svc.ships() if s["mmsi"] == 60)
+    assert ship["guessed_dest"] is None and ship["best_dest"] is None and ship["position"] == "reported"
