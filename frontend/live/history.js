@@ -131,7 +131,7 @@
     layers.counts = {};
     [['eu', 0.55], ['as', 0.5], ['oth', 0.62]].forEach(([k, f]) => { layers.counts[k] = pin(along(routes[k], f), 'count ' + k, '<span></span>'); });
     layers.callouts = Object.entries(EVENTS).map(([month, e]) => ({ month, m: pin(e.at, 'callout', `<div class="h-call">${esc(label(month))}: ${esc(e.text)}</div>`) }));
-    map.fitBounds([[-6, -224], [60, 12]], { paddingTopLeft: [20, 150], paddingBottomRight: [20, 350] });
+    map.fitBounds([[-6, -224], [60, 12]], { paddingTopLeft: [20, 150], paddingBottomRight: [20, 290] });
 
     canvas = document.createElement('canvas');
     canvas.className = 'h-canvas';
@@ -289,8 +289,10 @@
           <span class="h-key"><i class="eu"></i>Europe <i class="as"></i>Asia <i class="red"></i>Asia, while Europe paid more <i class="oth"></i>Other places (mostly Latin America, no price in the model) <span class="muted">· on the map, 1 dot ≈ ${PER} cargoes</span></span>
         </div>
         <div id="hChart"></div>
+        <details class="h-how"><summary>How to read this chart</summary>
         <p class="h-read"><b>How to read it:</b> from Feb 2022, whenever Europe paid more (blue in the top row), every US cargo should have gone to Europe. The <b class="red">red</b> slices went to Asia anyway, and the bottom row is the extra profit they missed.</p>
         <p class="h-read"><b>Why is it never 100%?</b> Many cargoes are sold months ahead to buyers in Asia who need the gas at home, and ships are booked before prices move. So only part of the fleet can switch when prices change, and that lag is what our tool shows.</p>
+        </details>
       </div>`;
     document.getElementById('hPlay').addEventListener('click', () => (playing ? pause() : play()));
     const box = document.getElementById('hChart');
@@ -373,8 +375,10 @@
       </div>` : ''}
       <p class="h-story">${ev.gap_opened ? `The model switched to <b class="eu">Europe</b> in <b>${label(ev.gap_opened)}</b>${EVENTS[ev.gap_opened] ? ', the month Russia invaded Ukraine' : ''}.` : ''}
         ${lot ? ` For the next months Europe paid far more, yet about ${Math.round(lot.avg_share_elsewhere * 100)}% of US cargoes kept going elsewhere, mostly on long-term contracts and earlier deals.` : ''}</p>
+      <details class="h-more"><summary>What about other places, and how is it worked out?</summary>
       <div class="h-note2"><b>What about other places?</b> About 8% of US cargoes in 2022 went somewhere else, mostly Latin America (Brazil, Chile, Argentina, Mexico) and a few Middle East and African buyers. They buy through private tenders, so there is no public price to compare. We show them in grey on the map and leave them out of the total, so the $9.3bn is a cautious figure.</div>
       <p class="fine">How it's worked out: each month, for cargoes that went to Asia while the model said Europe, the profit gap per MMBtu × a standard cargo × the number of those cargoes. Unpriced destinations are left out. Prices are monthly averages in $/MMBtu. All figures are estimates.</p>
+      </details>
       ${(ev.sources || []).length ? `<p class="fine">Data: ${ev.sources.map(s => esc(s)).join(' · ')}</p>` : ''}`;
   }
 })();
