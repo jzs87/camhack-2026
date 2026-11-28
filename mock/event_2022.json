@@ -1,327 +1,374 @@
 {
-  "id": "2022",
-  "title": "2022 European energy crisis",
-  "months": [
-    {
-      "month": "2021-01",
-      "hh": 3.0,
-      "ttf": 6.0,
-      "jkm": 8.0,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.3,
-        "Asia": 0.5,
-        "Other": 0.2
-      }
-    },
-    {
-      "month": "2021-02",
-      "hh": 3.2,
-      "ttf": 7.7,
-      "jkm": 9.3,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.3,
-        "Asia": 0.5,
-        "Other": 0.2
-      }
-    },
-    {
-      "month": "2021-03",
-      "hh": 3.3,
-      "ttf": 9.5,
-      "jkm": 10.6,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.3,
-        "Asia": 0.5,
-        "Other": 0.2
-      }
-    },
-    {
-      "month": "2021-04",
-      "hh": 3.5,
-      "ttf": 11.2,
-      "jkm": 11.9,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.3,
-        "Asia": 0.5,
-        "Other": 0.2
-      }
-    },
-    {
-      "month": "2021-05",
-      "hh": 3.7,
-      "ttf": 13.0,
-      "jkm": 13.2,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.3,
-        "Asia": 0.5,
-        "Other": 0.2
-      }
-    },
-    {
-      "month": "2021-06",
-      "hh": 3.9,
-      "ttf": 14.7,
-      "jkm": 14.5,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.3,
-        "Asia": 0.5,
-        "Other": 0.2
-      }
-    },
-    {
-      "month": "2021-07",
-      "hh": 4.0,
-      "ttf": 16.4,
-      "jkm": 15.8,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.3,
-        "Asia": 0.5,
-        "Other": 0.2
-      }
-    },
-    {
-      "month": "2021-08",
-      "hh": 4.2,
-      "ttf": 18.2,
-      "jkm": 17.1,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.3,
-        "Asia": 0.5,
-        "Other": 0.2
-      }
-    },
-    {
-      "month": "2021-09",
-      "hh": 4.4,
-      "ttf": 19.9,
-      "jkm": 18.4,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.3,
-        "Asia": 0.5,
-        "Other": 0.2
-      }
-    },
-    {
-      "month": "2021-10",
-      "hh": 4.6,
-      "ttf": 21.7,
-      "jkm": 19.7,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.3,
-        "Asia": 0.5,
-        "Other": 0.2
-      }
-    },
-    {
-      "month": "2021-11",
-      "hh": 4.7,
-      "ttf": 23.4,
-      "jkm": 21.0,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.3,
-        "Asia": 0.5,
-        "Other": 0.2
-      }
-    },
-    {
-      "month": "2021-12",
-      "hh": 4.9,
-      "ttf": 25.1,
-      "jkm": 22.3,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.3,
-        "Asia": 0.5,
-        "Other": 0.2
-      }
-    },
-    {
-      "month": "2022-01",
-      "hh": 5.1,
-      "ttf": 26.9,
-      "jkm": 23.7,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.3,
-        "Asia": 0.5,
-        "Other": 0.2
-      }
-    },
-    {
-      "month": "2022-02",
-      "hh": 5.3,
-      "ttf": 28.6,
-      "jkm": 25.0,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.3,
-        "Asia": 0.5,
-        "Other": 0.2
-      }
-    },
-    {
-      "month": "2022-03",
-      "hh": 5.4,
-      "ttf": 30.3,
-      "jkm": 26.3,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.39,
-        "Asia": 0.42,
-        "Other": 0.19
-      }
-    },
-    {
-      "month": "2022-04",
-      "hh": 5.6,
-      "ttf": 32.1,
-      "jkm": 27.6,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.47,
-        "Asia": 0.35,
-        "Other": 0.18
-      }
-    },
-    {
-      "month": "2022-05",
-      "hh": 5.8,
-      "ttf": 33.8,
-      "jkm": 28.9,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.56,
-        "Asia": 0.28,
-        "Other": 0.16
-      }
-    },
-    {
-      "month": "2022-06",
-      "hh": 6.0,
-      "ttf": 35.6,
-      "jkm": 30.2,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.65,
-        "Asia": 0.2,
-        "Other": 0.15
-      }
-    },
-    {
-      "month": "2022-07",
-      "hh": 6.1,
-      "ttf": 37.3,
-      "jkm": 31.5,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.65,
-        "Asia": 0.2,
-        "Other": 0.15
-      }
-    },
-    {
-      "month": "2022-08",
-      "hh": 6.3,
-      "ttf": 39.0,
-      "jkm": 32.8,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.65,
-        "Asia": 0.2,
-        "Other": 0.15
-      }
-    },
-    {
-      "month": "2022-09",
-      "hh": 6.5,
-      "ttf": 40.8,
-      "jkm": 34.1,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.65,
-        "Asia": 0.2,
-        "Other": 0.15
-      }
-    },
-    {
-      "month": "2022-10",
-      "hh": 6.7,
-      "ttf": 42.5,
-      "jkm": 35.4,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.65,
-        "Asia": 0.2,
-        "Other": 0.15
-      }
-    },
-    {
-      "month": "2022-11",
-      "hh": 6.8,
-      "ttf": 44.3,
-      "jkm": 36.7,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.65,
-        "Asia": 0.2,
-        "Other": 0.15
-      }
-    },
-    {
-      "month": "2022-12",
-      "hh": 7.0,
-      "ttf": 46.0,
-      "jkm": 38.0,
-      "jkm_estimated": true,
-      "flows": {
-        "Europe": 0.65,
-        "Asia": 0.2,
-        "Other": 0.15
-      }
-    }
-  ],
-  "routes_by_date": [
-    {
-      "date": "2021-01-01",
-      "panama": "open",
-      "suez": "open",
-      "hormuz": "open"
-    }
-  ],
-  "gap_opened": "2022-01",
-  "flows_shifted": "2022-04",
-  "lag_months": 3,
-  "tracks": null,
-  "why": {
-    "lag_months": 3,
-    "gap": 2.4,
-    "gap_total_usd": 1200000000,
-    "estimated": true,
-    "reasons": [
-      {
-        "factor": "Contracts",
-        "effect_months": 2,
-        "effect": 1.6,
-        "signal": "Spot share of US cargoes was 30% that month"
-      },
-      {
-        "factor": "Decision lag",
-        "effect_months": 1,
-        "effect": 0.8,
-        "signal": "Cargoes sold 1 to 3 months before loading"
-      }
-    ],
-    "summary": "Possible reasons: ..."
+ "id": "2022",
+ "title": "2022 European energy crisis",
+ "months": [
+  {
+   "month": "2021-06",
+   "hh": 3.232,
+   "ttf": 10.301,
+   "jkm": 13.11,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.1488,
+    "Asia": 0.6066,
+    "Egypt": 0.0,
+    "Other": 0.2446
+   },
+   "model_best": "Asia",
+   "cargoes": 81,
+   "gap_eu_asia": -6.956,
+   "left_usd": 0
+  },
+  {
+   "month": "2021-07",
+   "hh": 3.804,
+   "ttf": 12.509,
+   "jkm": 14.755,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.1933,
+    "Asia": 0.5236,
+    "Egypt": 0.0,
+    "Other": 0.2831
+   },
+   "model_best": "Asia",
+   "cargoes": 90,
+   "gap_eu_asia": -16.966,
+   "left_usd": 0
+  },
+  {
+   "month": "2021-08",
+   "hh": 4.049,
+   "ttf": 15.427,
+   "jkm": 18.22,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.1865,
+    "Asia": 0.5476,
+    "Egypt": 0.0,
+    "Other": 0.2659
+   },
+   "model_best": "Asia",
+   "cargoes": 90,
+   "gap_eu_asia": -15.05,
+   "left_usd": 0
+  },
+  {
+   "month": "2021-09",
+   "hh": 5.111,
+   "ttf": 22.84,
+   "jkm": 31.095,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.3016,
+    "Asia": 0.471,
+    "Egypt": 0.0,
+    "Other": 0.2274
+   },
+   "model_best": "Asia",
+   "cargoes": 85,
+   "gap_eu_asia": -11.365,
+   "left_usd": 0
+  },
+  {
+   "month": "2021-10",
+   "hh": 5.478,
+   "ttf": 31.053,
+   "jkm": 30.0,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.336,
+    "Asia": 0.4533,
+    "Egypt": 0.0,
+    "Other": 0.2108
+   },
+   "model_best": "Asia",
+   "cargoes": 88,
+   "gap_eu_asia": -4.353,
+   "left_usd": 0
+  },
+  {
+   "month": "2021-11",
+   "hh": 5.018,
+   "ttf": 27.623,
+   "jkm": 35.945,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.4873,
+    "Asia": 0.4569,
+    "Egypt": 0.0,
+    "Other": 0.0558
+   },
+   "model_best": "Asia",
+   "cargoes": 95,
+   "gap_eu_asia": -2.433,
+   "left_usd": 0
+  },
+  {
+   "month": "2021-12",
+   "hh": 3.733,
+   "ttf": 38.027,
+   "jkm": 30.495,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.6196,
+    "Asia": 0.2783,
+    "Egypt": 0.0,
+    "Other": 0.1021
+   },
+   "model_best": "Europe",
+   "cargoes": 102,
+   "gap_eu_asia": 11.188,
+   "left_usd": 0
+  },
+  {
+   "month": "2022-01",
+   "hh": 4.332,
+   "ttf": 28.261,
+   "jkm": 24.71,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.7431,
+    "Asia": 0.1695,
+    "Egypt": 0.0,
+    "Other": 0.0873
+   },
+   "model_best": "Asia",
+   "cargoes": 102,
+   "gap_eu_asia": -5.533,
+   "left_usd": 0
+  },
+  {
+   "month": "2022-02",
+   "hh": 4.658,
+   "ttf": 27.23,
+   "jkm": 27.95,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.7317,
+    "Asia": 0.2082,
+    "Egypt": 0.0,
+    "Other": 0.0601
+   },
+   "model_best": "Europe",
+   "cargoes": 90,
+   "gap_eu_asia": 7.221,
+   "left_usd": 487105553
+  },
+  {
+   "month": "2022-03",
+   "hh": 4.884,
+   "ttf": 42.393,
+   "jkm": 35.435,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.7547,
+    "Asia": 0.2124,
+    "Egypt": 0.0,
+    "Other": 0.0329
+   },
+   "model_best": "Europe",
+   "cargoes": 106,
+   "gap_eu_asia": 17.944,
+   "left_usd": 1454394217
+  },
+  {
+   "month": "2022-04",
+   "hh": 6.531,
+   "ttf": 32.203,
+   "jkm": 24.53,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.7168,
+    "Asia": 0.1942,
+    "Egypt": 0.0,
+    "Other": 0.089
+   },
+   "model_best": "Asia",
+   "cargoes": 103,
+   "gap_eu_asia": -4.698,
+   "left_usd": 0
+  },
+  {
+   "month": "2022-05",
+   "hh": 8.137,
+   "ttf": 29.17,
+   "jkm": 24.075,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.6093,
+    "Asia": 0.2035,
+    "Egypt": 0.0,
+    "Other": 0.1872
+   },
+   "model_best": "Asia",
+   "cargoes": 102,
+   "gap_eu_asia": -11.066,
+   "left_usd": 0
+  },
+  {
+   "month": "2022-06",
+   "hh": 7.674,
+   "ttf": 33.557,
+   "jkm": 38.66,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.5685,
+    "Asia": 0.2721,
+    "Egypt": 0.0,
+    "Other": 0.1593
+   },
+   "model_best": "Asia",
+   "cargoes": 87,
+   "gap_eu_asia": -17.838,
+   "left_usd": 0
+  },
+  {
+   "month": "2022-07",
+   "hh": 7.256,
+   "ttf": 51.329,
+   "jkm": 42.225,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.6125,
+    "Asia": 0.276,
+    "Egypt": 0.0,
+    "Other": 0.1115
+   },
+   "model_best": "Asia",
+   "cargoes": 93,
+   "gap_eu_asia": -1.871,
+   "left_usd": 0
+  },
+  {
+   "month": "2022-08",
+   "hh": 8.785,
+   "ttf": 70.046,
+   "jkm": 53.95,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.6222,
+    "Asia": 0.3007,
+    "Egypt": 0.0,
+    "Other": 0.0771
+   },
+   "model_best": "Europe",
+   "cargoes": 90,
+   "gap_eu_asia": 31.415,
+   "left_usd": 3060662922
+  },
+  {
+   "month": "2022-09",
+   "hh": 7.763,
+   "ttf": 59.105,
+   "jkm": 38.725,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.7452,
+    "Asia": 0.2083,
+    "Egypt": 0.0,
+    "Other": 0.0465
+   },
+   "model_best": "Europe",
+   "cargoes": 88,
+   "gap_eu_asia": 26.91,
+   "left_usd": 1775775830
+  },
+  {
+   "month": "2022-10",
+   "hh": 5.62,
+   "ttf": 39.023,
+   "jkm": 27.535,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.6467,
+    "Asia": 0.3084,
+    "Egypt": 0.0,
+    "Other": 0.0449
+   },
+   "model_best": "Europe",
+   "cargoes": 88,
+   "gap_eu_asia": 6.076,
+   "left_usd": 593632005
+  },
+  {
+   "month": "2022-11",
+   "hh": 5.277,
+   "ttf": 35.722,
+   "jkm": 33.31,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.7557,
+    "Asia": 0.2316,
+    "Egypt": 0.0,
+    "Other": 0.0127
+   },
+   "model_best": "Europe",
+   "cargoes": 88,
+   "gap_eu_asia": 6.511,
+   "left_usd": 477717800
+  },
+  {
+   "month": "2022-12",
+   "hh": 5.503,
+   "ttf": 36.045,
+   "jkm": 29.515,
+   "jkm_estimated": false,
+   "flows": {
+    "Europe": 0.746,
+    "Asia": 0.2321,
+    "Egypt": 0.0,
+    "Other": 0.0219
+   },
+   "model_best": "Europe",
+   "cargoes": 101,
+   "gap_eu_asia": 17.04,
+   "left_usd": 1438032182
   }
+ ],
+ "routes_by_date": [
+  {
+   "date": "2021-06-01",
+   "panama": "open",
+   "suez": "open",
+   "hormuz": "open"
+  }
+ ],
+ "gap_opened": "2022-02",
+ "flows_shifted": "2022-02",
+ "lag_months": 0,
+ "target": "Europe",
+ "flow_midpoint": 0.5298,
+ "tracks": null,
+ "why": {
+  "lag_months": 0,
+  "gap": 1.6,
+  "gap_total_usd": 518400000,
+  "estimated": true,
+  "reasons": [],
+  "summary": "Possible reasons: the model switched to Europe in 2022-02, and US cargoes followed the same month. Meanwhile cargoes earned about $1.60/MMBtu less than the model's pick. From 2022-02 to 2022-12, about 24% of US cargoes still went elsewhere while Europe paid $16.16/MMBtu more: roughly $9.3 billion left on the table.",
+  "left_on_table": {
+   "from": "2022-02",
+   "to": "2022-12",
+   "months": 7,
+   "usd": 9287320509,
+   "cargoes_elsewhere": 158,
+   "avg_gap": 16.16,
+   "avg_share_elsewhere": 0.243,
+   "by_month": {
+    "2022-02": 487105553,
+    "2022-03": 1454394217,
+    "2022-08": 3060662922,
+    "2022-09": 1775775830,
+    "2022-10": 593632005,
+    "2022-11": 477717800,
+    "2022-12": 1438032182
+   },
+   "estimated": true
+  }
+ },
+ "method": "Model run monthly on average prices; arrival prices are realised averages (perfect foresight). Lag split by a stated rule; all figures are estimates.",
+ "sources": [
+  "https://www.eia.gov/todayinenergy/detail.php?id=55920"
+ ]
 }

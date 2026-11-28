@@ -247,6 +247,7 @@ def left_on_table(rows: list[dict], gap_opened: str, target: str, params: Params
     """From gap_opened on, in months the model picked `target`: what cargoes sent to other priced
     markets gave up versus `target`, in $. Unpriced destinations (Egypt, Other) are left out."""
     usd, cargoes_elsewhere, gaps, shares_elsewhere, months = 0.0, 0.0, [], [], []
+    by_month: dict[str, int] = {}
     for r in rows:
         if r["month"] < gap_opened or r["model_best"] != target or not r["flows"] or not r.get("cargoes"):
             continue
@@ -262,6 +263,7 @@ def left_on_table(rows: list[dict], gap_opened: str, target: str, params: Params
             share_else += share
             gaps.append(nb[target] - v)
         usd += month_usd
+        by_month[r["month"]] = round(month_usd)
         cargoes_elsewhere += share_else * r["cargoes"]
         shares_elsewhere.append(share_else)
         months.append(r["month"])
@@ -271,7 +273,7 @@ def left_on_table(rows: list[dict], gap_opened: str, target: str, params: Params
             "usd": round(usd), "cargoes_elsewhere": round(cargoes_elsewhere),
             "avg_gap": round(sum(gaps) / len(gaps), 3) if gaps else None,
             "avg_share_elsewhere": round(sum(shares_elsewhere) / len(shares_elsewhere), 3),
-            "estimated": True}
+            "by_month": by_month, "estimated": True}
 
 
 def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = None) -> dict | None:
@@ -326,7 +328,12 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
 
     return {
         "id": spec.id, "title": spec.title,
-        "months": [{k: r[k] for k in ("month", "hh", "ttf", "jkm", "jkm_estimated", "flows", "model_best")}
+        "months": [{**{k: r[k] for k in ("month", "hh", "ttf", "jkm", "jkm_estimated", "flows", "model_best", "cargoes")},
+                    # the model's Europe - Asia netback gap ($/MMBtu; > 0 = Europe pays more) and the money
+                    # left on the table that month (cargoes that went elsewhere x the gap), for the timeline
+                    "gap_eu_asia": (round(r["netback"]["Europe"] - r["netback"]["Asia"], 3)
+                                    if "Europe" in r["netback"] and "Asia" in r["netback"] else None),
+                    "left_usd": (lot or {}).get("by_month", {}).get(r["month"], 0)}
                    for r in rows],
         "routes_by_date": routes_by_date,
         "gap_opened": gap_opened, "flows_shifted": flows_shifted, "lag_months": lag,

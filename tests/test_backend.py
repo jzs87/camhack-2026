@@ -1,4 +1,5 @@
 import json
+import shutil
 import threading
 import urllib.request
 from datetime import date, datetime, timezone
@@ -9,7 +10,7 @@ import pytest
 from backend import ais_lng_test as rec
 from backend import devserver
 from backend.destinations import guess_dest, guess_from_course, is_undecided
-from backend.service import Service
+from backend.service import DATA, Service
 
 DAY = date(2026, 11, 28)
 
@@ -64,7 +65,10 @@ def svc(tmp_path):
     rec.handle_message(static(5, "CANAL GAS", "KR PTK"), db)
     db.commit()
     db.close()
-    s = Service(tmp_path / "ais.sqlite", today=DAY)
+    # A copy of data/ without the monthly price history, so these tests don't depend on it.
+    data = tmp_path / "base_data"
+    shutil.copytree(DATA, data, ignore=shutil.ignore_patterns("prices_monthly.csv"))
+    s = Service(tmp_path / "ais.sqlite", data_dir=data, today=DAY)
     s._now = datetime(2026, 11, 28, 12, 10, tzinfo=timezone.utc)   # reports are 10 minutes old
     return s
 

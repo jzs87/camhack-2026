@@ -15,6 +15,10 @@
     <h1>Out of Sync: <span>Prices vs Ships</span></h1>
     <span class="mode">Live</span>
     <div class="prices" id="prices" aria-live="polite" aria-label="Today's gas prices"></div>
+    <div class="modetoggle" role="group" aria-label="Live or 2022 history">
+      <button type="button" data-mode="live" aria-pressed="true">Live</button>
+      <button type="button" data-mode="2022" aria-pressed="false">2022</button>
+    </div>
     <div class="viewtoggle" role="group" aria-label="Map view">
       <button type="button" data-view="globe" aria-pressed="true">Globe</button>
       <button type="button" data-view="map" aria-pressed="false">Map</button>
@@ -23,6 +27,7 @@
   <main class="main">
     <div class="stage" data-view="globe">
       <span class="source" id="source"></span>
+      <section class="history" id="history" hidden aria-live="polite"></section>
       <div id="globe" role="img" aria-label="Globe of US Gulf LNG terminals, destinations and shipping routes">
         <div class="gzoom" role="group" aria-label="Zoom">
           <button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in">+</button>
@@ -47,6 +52,7 @@
       <div id="map" aria-label="Flat map of US Gulf LNG terminals, destinations and shipping routes"></div>
     </div>
     <aside class="panel">
+      <section class="sec historyside" id="historySide" hidden></section>
       <section class="sec shipsec" id="shipSec" hidden aria-live="polite"></section>
       <section class="sec">
         <h2>Chokepoints <small>click to change</small></h2>
@@ -92,5 +98,6 @@
 <script src="places.js"></script>
 <script src="api.js"></script>
 <script src="app.js"></script>
+<script src="history.js"></script>
 </body>
 </html>
