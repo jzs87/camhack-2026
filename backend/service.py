@@ -334,9 +334,12 @@ class Service:
                           key=lambda r: r["effect"], reverse=True)
         unnumbered = [r for r in reasons if r["effect"] is None]
         top = numbered[0]["factor"].lower() if numbered else "contracts or timing we can't see"
-        summary = (f"Possible reasons: heading to {actual} while the model prefers {model_pick} "
-                   f"by ${gap:.2f}/MMBtu. Biggest measurable factor: {top}.")
-        return {"mmsi": mmsi, "gap": round(gap, 3), "reasons": numbered + unnumbered, "summary": summary}
+        gap_usd = round(gap * self.params.cargo_mmbtu)
+        summary = (f"Possible reasons: heading to {actual}, but {model_pick} would earn about "
+                   f"${gap_usd / 1e6:.1f}m more profit on this cargo (${gap:.2f}/MMBtu). "
+                   f"Biggest measurable factor: {top}.")
+        return {"mmsi": mmsi, "gap": round(gap, 3), "gap_usd": gap_usd,
+                "reasons": numbered + unnumbered, "summary": summary}
 
     def _lagged(self, days: int):
         """Options as the model saw them `days` before today, on monthly price history; None if no data."""

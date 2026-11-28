@@ -153,6 +153,11 @@ def out_of_sync(options: list[Option]) -> dict | None:
 
 def recommendations(origin: str, load_day: date, route_states, prices, params=None) -> list[dict]:
     """Shape for GET /api/recommendations: available options, best first."""
+    p = params or Params()
+    fob = fob_cost(origin, prices, load_day, p)
+    # profit = netback - what the US gas costs (same for every route, so the ranking is the same).
+    # profit_usd is for one standard cargo, the easiest number to read on screen.
     return [{"dest": o.dest, "route": o.route, "netback": o.netback, "days": o.days,
-             "arrival": o.arrival}
-            for o in evaluate(origin, load_day, route_states, prices, params) if o.available]
+             "arrival": o.arrival, "profit": o.margin, "profit_usd": round(o.margin * p.cargo_mmbtu),
+             "us_gas_cost": round(fob, 3), "voyage_cost_usd": o.voyage_cost_usd}
+            for o in evaluate(origin, load_day, route_states, prices, p) if o.available]

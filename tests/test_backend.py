@@ -96,7 +96,7 @@ def test_explain_disagreeing_ship(svc):
     best = svc.best_dest()
     mmsi = 2 if best == "Europe" else 1
     e = svc.explain(mmsi)
-    assert set(e) == {"mmsi", "gap", "reasons", "summary"}
+    assert set(e) == {"mmsi", "gap", "gap_usd", "reasons", "summary"}
     assert e["gap"] > 0 and e["summary"].startswith("Possible reasons")
     assert all(set(r) == {"factor", "effect", "signal"} for r in e["reasons"])
 
