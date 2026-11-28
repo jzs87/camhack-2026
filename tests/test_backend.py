@@ -68,7 +68,7 @@ def svc(tmp_path):
 
 
 SHIP_KEYS = {"mmsi", "name", "lat", "lon", "heading", "declared_dest", "guessed_dest",
-             "best_dest", "disagrees", "likely_lng", "updated", "trail", "region"}
+             "best_dest", "disagrees", "likely_lng", "updated", "trail", "region", "divert_gain_usd"}
 
 
 def test_ships_match_contract(svc):
@@ -258,3 +258,26 @@ def test_flip_risk_needs_history_and_is_a_probability(tmp_path, svc):
     fr = s.recommendations(1)["flip_risk"]
     assert fr and 0.0 <= fr["probability"] <= 0.5 and fr["spread_vol_month"] > 0
     assert fr["best"] != fr["other"] and fr["gap"] >= 0
+
+
+def test_ship_at_sea_gets_a_diversion_check(svc):
+    # Ship 5 is at the Panama approach heading to Korea: well away from Sabine Pass.
+    d = svc.recommendations(5)["diversion"]
+    assert d and d["heading_to"] == "Asia" and d["options"]
+    assert d["options"][0]["netback"] >= d["options"][-1]["netback"]
+    ship = next(s for s in svc.ships() if s["mmsi"] == 5)
+    assert ship["best_dest"] == d["best_dest"]
+    assert (ship["divert_gain_usd"] is not None) == d["divert"]
+
+
+def test_diversion_ignores_sunk_costs():
+    from datetime import date
+    from engine.diversion import diversion
+    from engine.prices import SnapshotPrices
+    p = SnapshotPrices({"hh": 3.0, "ttf": 11.0, "jkm": 11.0})
+    assert diversion("us_gulf", (29.73, -93.87), "Europe", date(2026, 11, 28), {}, p) is None   # at the terminal
+    mid = diversion("us_gulf", (38.0, -55.0), "Europe", date(2026, 11, 28), {}, p)
+    assert mid["best_dest"] == "Europe" and not mid["divert"]   # halfway to Europe: keep going
+    early = diversion("us_gulf", (27.0, -90.5), "Asia", date(2026, 11, 28), {}, SnapshotPrices(
+        {"hh": 3.0, "ttf": 14.0, "jkm": 11.0}))
+    assert early["divert"] and early["best_dest"] == "Europe" and early["gain_usd"] > 0
