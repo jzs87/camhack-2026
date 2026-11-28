@@ -26,7 +26,7 @@
   // A route is as bad as its worst chokepoint.
   const routeState = (r, st) => r.chokepoints.reduce((w, c) => STATE_RANK[st[c]] > STATE_RANK[w] ? st[c] : w, 'open');
 
-  let lines = [], states = {}, ships = [], selected = null, recs = null, busy = false;
+  let lines = [], states = {}, ships = [], selected = null, recs = null, why = null, busy = false;
 
   /* ---------- views ---------- */
   let globeOk = false;                    // set once the globe has started (it needs WebGL)
@@ -96,13 +96,32 @@
       return { key: 'agree', label: 'Model agrees', note: `Heading for ${s.guessed_dest}, the model's pick too` };
     return { key: 'outside', label: 'Outside the model', note: `Heading for ${s.guessed_dest}; the model only prices Europe and Asia` };
   }
-  const isWatch = s => s.region === 'panama' || s.region === 'hormuz';
+  // Where a ship is: the backend's region (the AIS watch areas in backend/ais_lng_test.py REGIONS).
+  const REGION_NAMES = { us_gulf: 'US Gulf', panama: 'Panama Canal', hormuz: 'Strait of Hormuz',
+    florida: 'Florida Strait', yucatan: 'Yucatán Channel', gibraltar: 'Strait of Gibraltar',
+    channel: 'English Channel', cape: 'Cape of Good Hope' };
+  const where = s => s.position === 'estimated' ? 'Out of AIS range'
+    : REGION_NAMES[s.region] || (s.region ? String(s.region).replace(/_/g, ' ') : 'At sea');
+  const isEstimated = s => s.position === 'estimated';
+  // "last seen 6h ago": against the clock when live; against the newest report in example data
+  // (the example files are fixed in time, so the real clock would make every ship look days old).
+  function lastSeen(s) {
+    const at = s.last_seen && s.last_seen.at ? Date.parse(s.last_seen.at) : NaN;
+    if (isNaN(at)) return 'last seen: unknown';
+    const ref = API.isLive ? Date.now() : Math.max(...ships.map(x => Date.parse(x.updated)).filter(t => !isNaN(t)), at);
+    const h = (ref - at) / 3.6e6;
+    return `last seen ${h < 1 ? Math.max(1, Math.round(h * 60)) + 'min' : Math.round(h) + 'h'} ago`;
+  }
+  const money = v => { const a = Math.abs(v); return `${v < 0 ? '−' : ''}$${a >= 1e6 ? (a / 1e6).toFixed(1) + 'm' : Math.round(a / 1e3) + 'k'}`; };
 
   function drawShips() {
     const list = ships.map(s => {
       const v = verdict(s);
+      const est = isEstimated(s);
       return { mmsi: s.mmsi, name: s.name, lat: s.lat, lon: s.lon, heading: s.heading, trail: s.trail,
-               color: C[v.key], selected: s.mmsi === selected, title: `${s.name} · ${v.label}` };
+               color: C[v.key], selected: s.mmsi === selected,
+               estimated: est, estTrack: est ? s.est_track : null, sub: est ? `estimated · ${lastSeen(s)}` : '',
+               title: `${s.name} · ${v.label}${est ? ' · estimated position, ' + lastSeen(s) : ''}` };
     });
     views().forEach(v => v.setShips(list, select));
   }
@@ -118,24 +137,107 @@
       <span class="sname">${esc(s.name)}</span>
       <span class="sdest">${s.guessed_dest ? '→ <b class="' + destCls(s.guessed_dest) + '">' + esc(s.guessed_dest) + '</b>' : '<span class="muted">no destination</span>'}</span>
       <span class="spick">${s.best_dest ? 'model: <b class="' + destCls(s.best_dest) + '">' + esc(s.best_dest) + '</b>' : '<span class="muted">outside model</span>'}</span>
+      <span class="stags"><span class="tag-area">${esc(where(s))}</span>${isEstimated(s) ? '<span class="tag-est">estimated</span>' : ''}${
+        s.divert_gain_usd ? `<span class="tag-div">turn → ${esc(s.best_dest)}: +${money(s.divert_gain_usd)}</span>` : ''}</span>
     </button></li>`;
   }
 
+  // One list: ships the model disagrees with first (the backend sorts them), each tagged with its area.
   function renderShipList() {
-    const us = ships.filter(s => !isWatch(s)), watch = ships.filter(isWatch);
     const n = ships.filter(s => s.disagrees).length;
     document.getElementById('shipsCount').textContent = ships.length ? `${ships.length} ships · ${n} the model disagrees with` : '';
-    document.getElementById('shipsUs').innerHTML = us.map(shipRow).join('') || '<li class="muted">No ships right now</li>';
-    document.getElementById('shipsWatch').innerHTML = PLACES.chokepoints.filter(c => c.id !== 'suez').map(c => {
-      const st = states[c.id] || 'open', inside = watch.filter(s => s.region === c.id);
-      return `<div class="zonebox ${st}"><div class="zhead"><span>${esc(c.name)}</span><span>${st}</span></div>
-        <ul class="ships">${inside.map(shipRow).join('') || '<li class="muted">No ships in the box right now</li>'}</ul></div>`;
-    }).join('');
+    document.getElementById('shipsUs').innerHTML = ships.map(shipRow).join('') || '<li class="muted">No ships right now</li>';
   }
 
-  ['shipsUs', 'shipsWatch'].forEach(id => document.getElementById(id).addEventListener('click', e => {
+  document.getElementById('shipsUs').addEventListener('click', e => {
     const b = e.target.closest('[data-mmsi]'); if (b) select(Number(b.dataset.mmsi));
-  }));
+  });
+
+  /* ---------- selected ship: "why" card (GET /api/explain) ---------- */
+  // Reasons are ranked by effect: how much of the profit gap each one could explain, in $/MMBtu,
+  // shown in $ per cargo like the profit table. effect can be null (a reason we can't measure
+  // yet): those are text only. gap is null for ships with no destination or outside the model.
+  const nice = t => esc(t).replace(/\b(panama|suez|hormuz)\b/g, m => m[0].toUpperCase() + m.slice(1));
+  function whyCard(s, x, money) {
+    if (recs === null) return '<div class="why"><p class="muted">Loading…</p></div>';   // loadRecs fetches both
+    if (!x || x.mmsi !== s.mmsi) return '';                                               // no card from this backend
+    const reasons = x.reasons || [];
+    const foot = '<p class="why-foot">Possible reasons: we can\'t see private contracts.</p>';
+    if (x.gap == null || x.gap <= 0) {
+      // agrees, no destination yet, or outside the model: the backend's summary says which
+      if (!reasons.length) return `<div class="why calm"><p class="why-sum">${nice(x.summary || '')}</p></div>`;
+      return `<div class="why calm"><h3>Why?</h3><p class="why-sum">${nice(x.summary || '')}</p>
+        <ul class="reasons">${reasons.map(r => `<li class="nobar"><div class="rtop"><span class="factor">${esc(r.factor)}</span></div>
+          <p class="signal">${nice(r.signal)}</p></li>`).join('')}</ul>${foot}</div>`;
+    }
+    // per-cargo dollars: the backend gives gap in $/MMBtu and gap_usd for one cargo
+    const perCargo = x.gap_usd != null ? x.gap_usd / x.gap : 3.6e6;
+    const gapUsd = x.gap_usd != null ? x.gap_usd : x.gap * perCargo;
+    const best = s.best_dest, mine = s.guessed_dest;
+    return `<div class="why">
+      <h3>Why the difference?</h3>
+      <p class="why-head"><span class="big">${money(gapUsd)}</span> more profit at <b class="${destCls(best)}">${esc(best)}</b>${gapUsd < 250e3 ? ': almost a tie' : ''}</p>
+      <p class="why-sub">The ship is heading for <b class="${destCls(mine)}">${esc(mine || 'elsewhere')}</b>. Possible reasons, biggest first:</p>
+      <ol class="reasons">${reasons.map(r => {
+        if (r.effect == null) return `<li class="nobar"><div class="rtop"><span class="factor">${esc(r.factor)}</span><span class="amt muted">not measured</span></div>
+          <p class="signal">${nice(r.signal)}</p></li>`;
+        const share = Math.max(0, Math.min(1, r.effect / x.gap));
+        return `<li><div class="rtop"><span class="factor">${esc(r.factor)}</span><span class="amt${r.effect < 0 ? ' neg' : ''}">${r.effect < 0 ? 'widens it by ' : ''}${money(Math.abs(r.effect) * perCargo)}</span></div>
+          <div class="rbar" title="Could explain ${Math.round(share * 100)}% of the gap"><i style="width:${(share * 100).toFixed(1)}%"></i></div>
+          <p class="signal">${nice(r.signal)}</p></li>`;
+      }).join('')}</ol>
+      <p class="fine">Bar: how much of the ${money(gapUsd)} each reason could explain.</p>
+      ${foot}</div>`;
+  }
+
+  // For a ship heading somewhere other than the model's pick: carry on as planned, turn now, or
+  // what it would have made going to the model's pick from the start. Money already spent is the
+  // same whichever way the ship goes from here, so turn-now profit = planned profit + the
+  // backend's diversion gain (remaining voyage only). The gap between "now" and "from the start"
+  // is what the delay has cost: the price of being out of sync.
+  function threeChoices(s) {
+    const nb = recs.netbacks || [], d = recs.diversion;
+    if (!s.disagrees || !s.guessed_dest || !nb.length || nb.some(n => n.profit_usd == null)) return '';
+    const startBest = nb[0];
+    if (startBest.dest === s.guessed_dest) return '';
+    // the route it's most likely on: its destination's best route from where it is now
+    const onRoute = d && d.options ? (d.options.find(o => o.dest === s.guessed_dest) || {}).route : null;
+    const planned = nb.find(n => n.dest === s.guessed_dest && n.route === onRoute) || nb.find(n => n.dest === s.guessed_dest);
+    if (!planned) return '';
+    const via = n => n.route && n.route !== 'Direct' ? ` via ${esc(n.route)}` : '';
+    const row = (label, value, delta, cls = '') => `<tr class="${cls}"><td>${label}</td><td class="r">${money(value)}</td><td class="r">${
+      delta == null ? '' : `<span class="${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}">${delta > 0 ? '+' : ''}${money(delta)}</span>`}</td></tr>`;
+    const rows = [row(`Carry on to <b class="${destCls(planned.dest)}">${esc(planned.dest)}</b>${via(planned)} <span class="muted">(current plan)</span>`, planned.profit_usd, null, 'plan')];
+    let lost = null;
+    if (d && d.gain_usd != null && d.best_dest !== s.guessed_dest) {
+      const now = planned.profit_usd + d.gain_usd;
+      rows.push(row(`Turn to <b class="${destCls(d.best_dest)}">${esc(d.best_dest)}</b> <b>now</b>`, now, d.gain_usd));
+      lost = startBest.profit_usd - now;
+    } else if (d && !d.divert) {
+      rows.push(`<tr><td colspan="3" class="muted">Turning now no longer pays: it's past the point where ${esc(startBest.dest)} wins.</td></tr>`);
+    }
+    rows.push(row(`Had it gone to <b class="${destCls(startBest.dest)}">${esc(startBest.dest)}</b> from the start`, startBest.profit_usd, startBest.profit_usd - planned.profit_usd, 'start'));
+    return `<div class="choices"><h3>Three choices <small>profit on this cargo</small></h3>
+      <table><tbody>${rows.join('')}</tbody></table>
+      ${lost != null && lost > 0 ? `<p class="lag">The delay has already cost about <b>${money(lost)}</b>: the price of being out of sync.</p>` : ''}
+      <p class="fine">Estimates at today's prices. "Now" counts only the rest of the voyage; money already spent is the same either way.</p></div>`;
+  }
+
+  // From /api/recommendations: could the ship do better by turning now (remaining voyage only),
+  // and how likely the other market ends up paying more by arrival. Both are estimates.
+  function extras(s) {
+    if (!recs || recs.mmsi !== s.mmsi) return '';
+    const out = [];
+    const choices = threeChoices(s);
+    if (choices) out.push(choices);
+    const d = recs.diversion;
+    if (!choices && d && d.divert && d.gain_usd != null)
+      out.push(`<p class="xline"><b>Turn now?</b> Switching to <b class="${destCls(d.best_dest)}">${esc(d.best_dest)}</b>${d.best_route && d.best_route !== 'Direct' ? ' via ' + esc(d.best_route) : ''} from here: <b class="pos">+${money(d.gain_usd)}</b> <span class="muted">(remaining voyage only; estimate)</span></p>`);
+    const f = recs.flip_risk;
+    if (f && f.probability != null)
+      out.push(`<p class="xline"><b>Flip risk:</b> ${Math.round(f.probability * 100)}% chance <b class="${destCls(f.other)}">${esc(f.other)}</b> pays more than <b class="${destCls(f.best)}">${esc(f.best)}</b> by arrival <span class="muted">(estimate${f.method ? ': ' + esc(f.method) : ''})</span></p>`);
+    return out.length ? `<div class="extras">${out.join('')}</div>` : '';
+  }
 
   /* ---------- selected ship: netbacks ---------- */
   const fmtDate = iso => { const d = new Date(iso + 'T00:00:00Z'); return isNaN(d) ? esc(iso) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); };
@@ -153,8 +255,9 @@
     // Profit per cargo in $ (profit_usd from the backend) is the headline number: simpler for an
     // audience than $/MMBtu. Older backends without it fall back to netback in $/MMBtu.
     const hasProfit = nb && nb.length && nb.every(n => n.profit_usd != null);
-    const money = v => `${v < 0 ? '−' : ''}$${(Math.abs(v) / 1e6).toFixed(1)}M`;
-    const val = n => hasProfit ? money(n.profit_usd) : n.netback.toFixed(2);
+    // profit per cargo big ($82.7m profit), netback small underneath
+    const val = n => hasProfit ? `<span class="pbig">${money(n.profit_usd)}</span><span class="psmall" title="Netback: $ per MMBtu after shipping">$${n.netback.toFixed(2)} netback</span>`
+                               : n.netback.toFixed(2);
     const gap = (n, b) => hasProfit ? money(n.profit_usd - b.profit_usd) : (n.netback - b.netback).toFixed(2);
     let table;
     if (nb === null) table = '<p class="muted">Loading…</p>';
@@ -162,10 +265,11 @@
     else {
       // one plain sentence first: what the ship is doing costs (or not) against the model's pick
       const mine = s.guessed_dest && nb.find(n => n.dest === s.guessed_dest);
-      const lead = !hasProfit ? ''
+      // (for a ship the model disagrees with, the "why" card above already says this)
+      const lead = !hasProfit || (s.disagrees && why && why.gap > 0) ? ''
         : s.disagrees && mine ? `<p class="lead">Going to <b class="${destCls(mine.dest)}">${esc(mine.dest)}</b> makes <b class="neg">${money(best.profit_usd - mine.profit_usd)} less</b> profit than <b class="${destCls(best.dest)}">${esc(best.dest)}</b>.</p>`
         : `<p class="lead">Best: <b class="${destCls(best.dest)}">${esc(best.dest)}</b>${best.route !== 'Direct' ? ' via ' + esc(best.route) : ''}, about <b>${money(best.profit_usd)}</b> profit on this cargo.</p>`;
-      table = `${lead}<table class="nb"><thead><tr><th>To</th><th>Route</th><th class="r">${hasProfit ? 'Profit' : '$/MMBtu'}</th><th class="r" title="Difference from the best option">vs best</th><th class="r">Days at sea</th></tr></thead><tbody>${
+      table = `${lead}<table class="nb"><thead><tr><th>To</th><th>Route</th><th class="r" title="${hasProfit ? 'Profit on one cargo; netback in $/MMBtu underneath' : ''}">${hasProfit ? 'Profit' : '$/MMBtu'}</th><th class="r" title="Difference from the best option">vs best</th><th class="r" title="Days at sea">Days</th></tr></thead><tbody>${
         nb.map((n, i) => {
           const line = lineFor(n);
           return `<tr class="${i === 0 ? 'best' : ''}"${line ? ` data-id="${esc(line.id)}"` : ''}>
@@ -190,8 +294,11 @@
         <div><dt>AIS destination</dt><dd>${esc(s.declared_dest || '—')}</dd></div>
         <div><dt>Heading for</dt><dd class="${destCls(s.guessed_dest)}">${esc(s.guessed_dest || 'unknown')}</dd></div>
         <div><dt>Model's pick</dt><dd class="${destCls(s.best_dest)}">${esc(s.best_dest || '—')}</dd></div>
-        <div><dt>Where</dt><dd>${isWatch(s) ? esc((PLACES.chokepoints.find(c => c.id === s.region) || {}).name || s.region) + ' watch box' : 'Leaving the US Gulf'}</dd></div>
+        <div><dt>Where</dt><dd>${esc(where(s))}</dd></div>
+        <div class="wide"><dt>Position</dt><dd>${isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}; dashed line = our estimate from its last real position` : 'Reported by AIS'}</dd></div>
       </dl>
+      ${extras(s)}
+      ${whyCard(s, why, money)}
       ${table}`;
     document.getElementById('shipClose').addEventListener('click', () => select(null));
     const tb = sec.querySelector('table.nb tbody');
@@ -203,18 +310,20 @@
     views().forEach(x => x.emphasize(bestLine ? bestLine.id : null));
   }
 
+  // The open ship's profit table (GET /api/recommendations) and "why" card (GET /api/explain).
   async function loadRecs() {
-    if (selected == null) { recs = null; return; }
+    if (selected == null) { recs = null; why = null; return; }
     const want = selected;
-    try {
-      const r = await API.recommendations(want);
-      if (selected === want) recs = r;
-    } catch { if (selected === want) recs = { mmsi: want, netbacks: [] }; }
+    const [r, x] = await Promise.all([
+      API.recommendations(want).catch(() => ({ mmsi: want, netbacks: [] })),
+      API.explain(want).catch(() => null),
+    ]);
+    if (selected === want) { recs = r; why = x; }
   }
 
   async function select(mmsi) {
     selected = mmsi ?? null;
-    recs = null;
+    recs = null; why = null;
     drawShips(); renderShipList(); renderShipPanel();
     const s = ships.find(x => x.mmsi === selected);
     if (s) {

@@ -1,0 +1,1 @@
+{"mmsi":999000004,"gap":null,"reasons":[{"factor":"Keeping options open","effect":null,"signal":"AIS destination: USCRP>KRINC"}],"summary":"The ship hasn't committed to a destination yet (AIS says \"USCRP>KRINC\"), so waiting keeps its options open."}

@@ -1,23 +1,12 @@
 {
   "mmsi": 999000004,
-  "gap": 0.475,
-  "gap_usd": 1710000,
+  "gap": null,
   "reasons": [
     {
-      "factor": "Route constraints",
-      "effect": 0.468,
-      "signal": "Not fully open: panama (restricted), suez (restricted), hormuz (restricted)"
-    },
-    {
-      "factor": "Decision lag",
+      "factor": "Keeping options open",
       "effect": null,
-      "signal": "Cargoes are usually sold 1 to 3 months before loading (no prices for 2026-10 in data/prices_monthly.csv yet)"
-    },
-    {
-      "factor": "Contracts",
-      "effect": null,
-      "signal": "Most US LNG is sold under long-term contracts; the buyer picks the port"
+      "signal": "AIS destination: USCRP>KRINC"
     }
   ],
-  "summary": "Possible reasons: heading to Asia, but Europe would earn about $1.7m more profit on this cargo ($0.48/MMBtu). Biggest measurable factor: route constraints."
+  "summary": "The ship hasn't committed to a destination yet (AIS says \"USCRP>KRINC\"), so waiting keeps its options open."
 }

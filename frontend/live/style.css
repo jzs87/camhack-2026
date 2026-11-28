@@ -134,6 +134,37 @@ ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .shiprow .sname { grid-area: name; font-weight: 600; }
 .shiprow .sdest { grid-area: dest; font-size: 13px; color: var(--muted); }
 .shiprow .spick { grid-area: pick; font-size: 12px; color: var(--faint); }
+.shiprow { grid-template-areas: "dot name dest" "dot pick pick" "dot tags tags"; }
+.shiprow .stags { grid-area: tags; display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 3px; }
+.tag-area, .tag-est, .tag-div { font: 600 10.5px var(--f-display); letter-spacing: .08em; text-transform: uppercase; border-radius: 3px; padding: 1px 5px; }
+.tag-div { text-transform: none; letter-spacing: .03em; font-size: 11.5px; }
+.tag-area { color: var(--muted); border: 1px solid var(--line); }
+.tag-est { color: var(--ink); border: 1px dashed var(--muted); }
+.tag-div { color: var(--bg); background: var(--agree); }
+/* estimated position: hollow, faded hull and a second label line */
+.g-ship.est .hull .h { fill: rgba(10,24,33,.6); stroke: var(--c); stroke-width: 1.6; stroke-dasharray: 2 1.5; }
+.g-ship.est .hull .t, .g-ship.est .hull .b { opacity: .35; }
+.g-ship.est { opacity: .8; }
+.ship-name small { display: block; font: 500 10px var(--f-body); letter-spacing: 0; text-transform: none; color: var(--muted); text-align: center; }
+.facts .wide { grid-column: 1 / -1; }
+.facts .wide dd { font-weight: 400; font-size: 13px; color: var(--muted); }
+.extras { margin: 0 0 12px; display: grid; gap: 6px; }
+/* three choices: carry on / turn now / from the start */
+.choices { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(10,24,33,.55); }
+.choices h3 { margin: 0 0 6px; font: 600 13px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.choices h3 small { font: 400 12px var(--f-body); letter-spacing: 0; text-transform: none; color: var(--faint); margin-left: 6px; }
+.choices table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.choices td { padding: 5px 2px; border-bottom: 1px solid var(--line); vertical-align: baseline; }
+.choices tr:last-child td { border-bottom: 0; }
+.choices .r { text-align: right; font: 600 13.5px var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; padding-left: 8px; }
+.choices .pos { color: var(--agree); } .choices .neg { color: var(--disagree); }
+.choices tr.start td { color: var(--muted); }
+.lag { margin: 8px 0 0; font-size: 14px; line-height: 1.4; }
+.lag b { color: var(--disagree); }
+.xline { margin: 0; font-size: 13.5px; line-height: 1.4; }
+.xline .pos { color: var(--agree); }
+.pbig { display: block; font: 600 14px var(--f-mono); color: var(--ink); }
+.psmall { display: block; font: 400 10.5px var(--f-body); color: var(--faint); white-space: nowrap; }
 .muted { color: var(--faint); }
 .sdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--undecided)); flex: none; }
 .sdot.agree { --c: var(--agree); } .sdot.disagree { --c: var(--disagree); } .sdot.undecided { --c: var(--undecided); } .sdot.outside { --c: var(--outside); }
@@ -168,6 +199,26 @@ table.nb { width: 100%; border-collapse: collapse; font-size: 13px; }
 .nb .tag { font: 600 10px var(--f-display); letter-spacing: .1em; text-transform: uppercase; color: var(--bg); background: var(--ink); border-radius: 3px; padding: 1px 4px; margin-left: 4px; vertical-align: 1px; }
 .fine { margin: 8px 0 0; font-size: 12px; color: var(--faint); }
 .lead { margin: 4px 0 10px; font-size: 15px; line-height: 1.4; }
+
+/* "why" card */
+.why { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--disagree); border-radius: 8px; background: rgba(10,24,33,.55); }
+.why.calm { border-left-color: var(--undecided); }
+.why h3 { margin: 0 0 6px; font: 600 13px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.why-head { margin: 0 0 4px; font-size: 16px; line-height: 1.3; }
+.why-head .big { font: 700 28px var(--f-display); letter-spacing: .02em; color: var(--disagree); margin-right: 4px; vertical-align: -2px; }
+.why-sub, .why-sum { margin: 0 0 10px; font-size: 14px; color: var(--muted); line-height: 1.4; }
+.why.calm .why-sum { margin: 0; color: var(--ink); }
+.reasons { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: r; }
+.reasons li { margin: 0; }
+.rtop { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.rtop .factor { font-weight: 600; font-size: 14px; }
+.rtop .amt { font: 600 14px var(--f-mono); font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+.rtop .amt.muted { font: 400 12px var(--f-body); color: var(--faint); }
+.rtop .amt.neg { color: var(--agree); }
+.rbar { height: 8px; margin: 5px 0 4px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; }
+.rbar i { display: block; height: 100%; border-radius: 4px; background: var(--disagree); }
+.signal { margin: 2px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.why-foot { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; font-style: italic; color: var(--muted); }
 .lead .neg { color: var(--disagree); }
 .state { font: 600 13px var(--f-display); letter-spacing: .1em; text-transform: uppercase; padding: 2px 8px; border-radius: 4px; }
 .state.open { color: var(--open); border: 1px solid var(--open); }

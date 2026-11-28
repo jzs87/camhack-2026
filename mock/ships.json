@@ -9,6 +9,7 @@
     "guessed_dest": "Asia",
     "best_dest": "Europe",
     "disagrees": true,
+    "divert_gain_usd": 1972800,
     "likely_lng": true,
     "updated": "2026-11-28T11:30:00+00:00",
     "trail": [
@@ -61,70 +62,9 @@
         -92.4
       ]
     ],
-    "region": "us_gulf"
-  },
-  {
-    "mmsi": 999000004,
-    "name": "EXAMPLE DUNE",
-    "lat": 27.6,
-    "lon": -96.2,
-    "heading": 110.0,
-    "declared_dest": "USCRP>KRINC",
-    "guessed_dest": "Asia",
-    "best_dest": "Europe",
-    "disagrees": true,
-    "likely_lng": true,
-    "updated": "2026-11-28T11:30:00+00:00",
-    "trail": [
-      [
-        28.0703,
-        -97.658
-      ],
-      [
-        28.0275,
-        -97.5254
-      ],
-      [
-        27.9848,
-        -97.3929
-      ],
-      [
-        27.942,
-        -97.2604
-      ],
-      [
-        27.8993,
-        -97.1278
-      ],
-      [
-        27.8565,
-        -96.9953
-      ],
-      [
-        27.8138,
-        -96.8627
-      ],
-      [
-        27.771,
-        -96.7302
-      ],
-      [
-        27.7283,
-        -96.5976
-      ],
-      [
-        27.6855,
-        -96.4651
-      ],
-      [
-        27.6428,
-        -96.3325
-      ],
-      [
-        27.6,
-        -96.2
-      ]
-    ],
+    "position": "reported",
+    "last_seen": null,
+    "est_track": null,
     "region": "us_gulf"
   },
   {
@@ -137,6 +77,7 @@
     "guessed_dest": "Asia",
     "best_dest": "Europe",
     "disagrees": true,
+    "divert_gain_usd": 1422000,
     "likely_lng": true,
     "updated": "2026-11-28T11:30:00+00:00",
     "trail": [
@@ -189,6 +130,9 @@
         -79.7
       ]
     ],
+    "position": "reported",
+    "last_seen": null,
+    "est_track": null,
     "region": "panama"
   },
   {
@@ -201,6 +145,7 @@
     "guessed_dest": "Europe",
     "best_dest": "Europe",
     "disagrees": false,
+    "divert_gain_usd": null,
     "likely_lng": true,
     "updated": "2026-11-28T11:30:00+00:00",
     "trail": [
@@ -253,6 +198,9 @@
         -90.1
       ]
     ],
+    "position": "reported",
+    "last_seen": null,
+    "est_track": null,
     "region": "us_gulf"
   },
   {
@@ -265,6 +213,7 @@
     "guessed_dest": null,
     "best_dest": "Europe",
     "disagrees": false,
+    "divert_gain_usd": null,
     "likely_lng": true,
     "updated": "2026-11-28T11:30:00+00:00",
     "trail": [
@@ -317,6 +266,77 @@
         -93.87
       ]
     ],
+    "position": "reported",
+    "last_seen": null,
+    "est_track": null,
+    "region": "us_gulf"
+  },
+  {
+    "mmsi": 999000004,
+    "name": "EXAMPLE DUNE",
+    "lat": 27.6,
+    "lon": -96.2,
+    "heading": 110.0,
+    "declared_dest": "USCRP>KRINC",
+    "guessed_dest": null,
+    "best_dest": "Europe",
+    "disagrees": false,
+    "divert_gain_usd": null,
+    "likely_lng": true,
+    "updated": "2026-11-28T11:30:00+00:00",
+    "trail": [
+      [
+        28.0703,
+        -97.658
+      ],
+      [
+        28.0275,
+        -97.5254
+      ],
+      [
+        27.9848,
+        -97.3929
+      ],
+      [
+        27.942,
+        -97.2604
+      ],
+      [
+        27.8993,
+        -97.1278
+      ],
+      [
+        27.8565,
+        -96.9953
+      ],
+      [
+        27.8138,
+        -96.8627
+      ],
+      [
+        27.771,
+        -96.7302
+      ],
+      [
+        27.7283,
+        -96.5976
+      ],
+      [
+        27.6855,
+        -96.4651
+      ],
+      [
+        27.6428,
+        -96.3325
+      ],
+      [
+        27.6,
+        -96.2
+      ]
+    ],
+    "position": "reported",
+    "last_seen": null,
+    "est_track": null,
     "region": "us_gulf"
   },
   {
@@ -329,6 +349,7 @@
     "guessed_dest": "Egypt",
     "best_dest": "Europe",
     "disagrees": false,
+    "divert_gain_usd": null,
     "likely_lng": true,
     "updated": "2026-11-28T11:30:00+00:00",
     "trail": [
@@ -381,6 +402,9 @@
         -91.2
       ]
     ],
+    "position": "reported",
+    "last_seen": null,
+    "est_track": null,
     "region": "us_gulf"
   },
   {
@@ -393,6 +417,7 @@
     "guessed_dest": "Europe",
     "best_dest": "Europe",
     "disagrees": false,
+    "divert_gain_usd": null,
     "likely_lng": true,
     "updated": "2026-11-28T11:30:00+00:00",
     "trail": [
@@ -445,70 +470,158 @@
         -93.33
       ]
     ],
+    "position": "reported",
+    "last_seen": null,
+    "est_track": null,
     "region": "us_gulf"
   },
   {
-    "mmsi": 999000008,
-    "name": "EXAMPLE HARBOUR",
-    "lat": 26.3,
-    "lon": 54.8,
-    "heading": 70.0,
-    "declared_dest": "IN DAHEJ",
-    "guessed_dest": "Asia",
-    "best_dest": null,
+    "mmsi": 999000009,
+    "name": "EXAMPLE IRIS",
+    "lat": 29.9338,
+    "lon": -77.0662,
+    "heading": 45.0,
+    "declared_dest": "FR MTX",
+    "guessed_dest": "Europe",
+    "best_dest": "Europe",
     "disagrees": false,
+    "divert_gain_usd": null,
+    "likely_lng": true,
+    "updated": "2026-11-28T05:30:00+00:00",
+    "trail": [
+      [
+        27.4981,
+        -79.655
+      ],
+      [
+        27.5983,
+        -79.5409
+      ],
+      [
+        27.6984,
+        -79.4269
+      ],
+      [
+        27.7986,
+        -79.3128
+      ],
+      [
+        27.8988,
+        -79.1987
+      ],
+      [
+        27.999,
+        -79.0846
+      ],
+      [
+        28.0991,
+        -78.9705
+      ],
+      [
+        28.1993,
+        -78.8564
+      ],
+      [
+        28.2995,
+        -78.7423
+      ],
+      [
+        28.3997,
+        -78.6282
+      ],
+      [
+        28.4998,
+        -78.5141
+      ],
+      [
+        28.6,
+        -78.4
+      ]
+    ],
+    "position": "estimated",
+    "last_seen": {
+      "lat": 28.6,
+      "lon": -78.4,
+      "at": "2026-11-28T05:30:00+00:00"
+    },
+    "est_track": [
+      [
+        28.6,
+        -78.4
+      ],
+      [
+        29.93375637588279,
+        -77.0662436241172
+      ]
+    ],
+    "region": null
+  },
+  {
+    "mmsi": 999000010,
+    "name": "EXAMPLE JADE",
+    "lat": 36.0,
+    "lon": -6.2,
+    "heading": 90.0,
+    "declared_dest": "IT RAV",
+    "guessed_dest": "Europe",
+    "best_dest": "Europe",
+    "disagrees": false,
+    "divert_gain_usd": null,
     "likely_lng": true,
     "updated": "2026-11-28T11:30:00+00:00",
     "trail": [
       [
-        25.8454,
-        53.4068
+        36.0,
+        -8.0129
       ],
       [
-        25.8867,
-        53.5334
+        36.0,
+        -7.8481
       ],
       [
-        25.9281,
-        53.6601
+        36.0,
+        -7.6833
       ],
       [
-        25.9694,
-        53.7867
+        36.0,
+        -7.5185
       ],
       [
-        26.0107,
-        53.9134
+        36.0,
+        -7.3537
       ],
       [
-        26.052,
-        54.0401
+        36.0,
+        -7.1889
       ],
       [
-        26.0934,
-        54.1667
+        36.0,
+        -7.024
       ],
       [
-        26.1347,
-        54.2934
+        36.0,
+        -6.8592
       ],
       [
-        26.176,
-        54.42
+        36.0,
+        -6.6944
       ],
       [
-        26.2173,
-        54.5467
+        36.0,
+        -6.5296
       ],
       [
-        26.2587,
-        54.6733
+        36.0,
+        -6.3648
       ],
       [
-        26.3,
-        54.8
+        36.0,
+        -6.2
       ]
     ],
-    "region": "hormuz"
+    "position": "reported",
+    "last_seen": null,
+    "est_track": null,
+    "region": "gibraltar"
   }
 ]

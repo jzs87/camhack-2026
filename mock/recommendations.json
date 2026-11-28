@@ -4,46 +4,111 @@
     {
       "dest": "Europe",
       "route": "Direct",
-      "netback": 26.734,
+      "netback": 26.699,
       "days": 11.9,
       "arrival": "2026-12-10",
-      "profit": 22.975,
-      "profit_usd": 82710000,
+      "profit": 22.94,
+      "profit_usd": 82584000,
       "us_gas_cost": 3.759,
-      "voyage_cost_usd": 1535714
-    },
-    {
-      "dest": "Asia",
-      "route": "Cape",
-      "netback": 26.259,
-      "days": 38.1,
-      "arrival": "2027-01-05",
-      "profit": 22.5,
-      "profit_usd": 81000000,
-      "us_gas_cost": 3.759,
-      "voyage_cost_usd": 3814286
+      "voyage_cost_usd": 1518246,
+      "financing_usd": 143511,
+      "speed_kn": 17.5
     },
     {
       "dest": "Asia",
       "route": "Panama",
-      "netback": 26.254,
+      "netback": 26.151,
       "days": 32.9,
       "arrival": "2026-12-31",
-      "profit": 22.495,
-      "profit_usd": 80982000,
+      "profit": 22.392,
+      "profit_usd": 80611200,
       "us_gas_cost": 3.759,
-      "voyage_cost_usd": 4362714
+      "voyage_cost_usd": 4330573,
+      "financing_usd": 401115,
+      "speed_kn": 17.5
+    },
+    {
+      "dest": "Asia",
+      "route": "Cape",
+      "netback": 26.146,
+      "days": 38.1,
+      "arrival": "2027-01-05",
+      "profit": 22.387,
+      "profit_usd": 80593200,
+      "us_gas_cost": 3.759,
+      "voyage_cost_usd": 3758387,
+      "financing_usd": 461895,
+      "speed_kn": 17.5
     },
     {
       "dest": "Asia",
       "route": "Suez",
-      "netback": 25.631,
+      "netback": 25.509,
       "days": 40.5,
       "arrival": "2027-01-08",
-      "profit": 21.872,
-      "profit_usd": 78739200,
+      "profit": 21.75,
+      "profit_usd": 78300000,
       "us_gas_cost": 3.759,
-      "voyage_cost_usd": 5825571
+      "voyage_cost_usd": 5774913,
+      "financing_usd": 490100,
+      "speed_kn": 17.5
     }
-  ]
+  ],
+  "flip_risk": null,
+  "diversion": {
+    "heading_to": "Asia",
+    "best_dest": "Europe",
+    "best_route": "Direct",
+    "divert": true,
+    "gain": 0.548,
+    "gain_usd": 1972800,
+    "options": [
+      {
+        "dest": "Europe",
+        "route": "Direct",
+        "remaining_nm": 5090,
+        "days": 12.1,
+        "arrival": "2026-12-10",
+        "price": 28.068,
+        "netback": 26.691,
+        "chokepoints_ahead": []
+      },
+      {
+        "dest": "Asia",
+        "route": "Panama",
+        "remaining_nm": 9290,
+        "days": 33.1,
+        "arrival": "2026-12-31",
+        "price": 28.4,
+        "netback": 26.143,
+        "chokepoints_ahead": [
+          "panama"
+        ]
+      },
+      {
+        "dest": "Asia",
+        "route": "Cape",
+        "remaining_nm": 16090,
+        "days": 38.3,
+        "arrival": "2027-01-05",
+        "price": 28.4,
+        "netback": 26.137,
+        "chokepoints_ahead": []
+      },
+      {
+        "dest": "Asia",
+        "route": "Suez",
+        "remaining_nm": 14590,
+        "days": 40.7,
+        "arrival": "2027-01-08",
+        "price": 28.4,
+        "netback": 25.5,
+        "chokepoints_ahead": [
+          "suez"
+        ]
+      }
+    ],
+    "estimated": true,
+    "method": "Remaining voyage only (sunk costs ignored), from the ship's latest AIS position"
+  }
 }

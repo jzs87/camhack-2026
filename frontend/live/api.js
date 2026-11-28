@@ -97,7 +97,8 @@ const API = (() => {
     recommendations: mmsi => base ? getJson(`${base}/api/recommendations?mmsi=${mmsi}`)
       : mockStateful(`recommendations_${mmsi}.json`, () => mockPerShip('recommendations', mmsi)),
 
-    explain: mmsi => base ? getJson(`${base}/api/explain?mmsi=${mmsi}`) : mockPerShip('explain', mmsi),
+    explain: mmsi => base ? getJson(`${base}/api/explain?mmsi=${mmsi}`)
+      : mockStateful(`explain_${mmsi}.json`, () => mockPerShip('explain', mmsi)),
 
     event: id => base ? getJson(`${base}/api/events/${id}`) : getJson(`${MOCK}event_${id}.json`),
   };

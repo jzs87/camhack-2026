@@ -245,8 +245,9 @@ const Globe = (() => {
     const placed = obstacles.slice();
     items.slice().sort((a, b) => (b.selected ? 1 : 0) - (a.selected ? 1 : 0)).forEach(s => {
       const w = s.nameW, hw = w / 2, x = s.x, y = s.y;
-      const boxes = { below: [x - hw, y + 12, x + hw, y + 28], above: [x - hw, y - 28, x + hw, y - 12],
-                      right: [x + 14, y - 8, x + 14 + w, y + 8], left: [x - 14 - w, y - 8, x - 14, y + 8] };
+      const hh = s.nameH || 16;
+      const boxes = { below: [x - hw, y + 12, x + hw, y + 12 + hh], above: [x - hw, y - 12 - hh, x + hw, y - 12],
+                      right: [x + 14, y - hh / 2, x + 14 + w, y + hh / 2], left: [x - 14 - w, y - hh / 2, x - 14, y + hh / 2] };
       const spot = SPOTS.find(k => !overlaps(boxes[k], placed));
       s.name.style.visibility = spot ? '' : 'hidden';
       if (spot) { s.name.dataset.spot = spot; placed.push(boxes[spot]); }
@@ -392,7 +393,7 @@ const Globe = (() => {
         el.className = 'g-lbl';
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = `g-ship${sh.selected ? ' sel' : ''}`;
+        b.className = `g-ship${sh.selected ? ' sel' : ''}${sh.estimated ? ' est' : ''}`;
         b.style.setProperty('--c', sh.color);
         b.title = sh.title || sh.name;
         b.setAttribute('aria-label', sh.title || sh.name);
@@ -402,10 +403,15 @@ const Globe = (() => {
         const nm = document.createElement('span');
         nm.className = 'ship-name' + (sh.selected ? ' sel' : '');
         nm.textContent = sh.name;
+        if (sh.sub) { const sm = document.createElement('small'); sm.textContent = sh.sub; nm.appendChild(sm); }
         el.appendChild(nm);
         shipLayer.appendChild(el);
+        // estimated: the real trail stops at the last report; the estimate is a dashed line on from there
+        if (sh.estimated && sh.estTrack && sh.estTrack.length > 1) {
+          trails.push(makeLine(routePoints(sh.estTrack), { color: sh.color, width: 2.5, opacity: 0.9, dashed: 'dash' }, 3));
+        }
         if (sh.trail && sh.trail.length > 1) {
-          const pts = sh.trail.map(([la, lo]) => toVec(la, lo, 1.003)).concat([toVec(sh.lat, sh.lon, 1.003)]);
+          const pts = sh.trail.map(([la, lo]) => toVec(la, lo, 1.003)).concat(sh.estimated ? [] : [toVec(sh.lat, sh.lon, 1.003)]);
           const t = makeLine(pts, { color: sh.color, width: sh.selected ? 3 : 2, opacity: 0.8 }, 3);
           trails.push(t);
         }
@@ -413,7 +419,8 @@ const Globe = (() => {
         const hd = (sh.heading || 0) * D2R;
         const ahead = toVec(sh.lat + 0.5 * Math.cos(hd), sh.lon + 0.5 * Math.sin(hd) / Math.max(0.2, Math.cos(sh.lat * D2R)), 1.003);
         return { el, v: toVec(sh.lat, sh.lon, 1.003), ahead, turn: 'hull', rot: b, name: nm,
-                 nameW: sh.name.length * (sh.selected ? 8.5 : 7.2) + 6, selected: sh.selected };
+                 nameW: Math.max(sh.name.length * (sh.selected ? 8.5 : 7.2), (sh.sub || '').length * 5.6) + 6,
+                 nameH: sh.sub ? 28 : 16, selected: sh.selected };
       });
     },
     emphasize(id) {

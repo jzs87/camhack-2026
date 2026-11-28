@@ -19,7 +19,7 @@ const Flat = (() => {
       const el = s.m.getElement(); if (!el) return;
       const nm = el.querySelector('.ship-name'); if (!nm) return;
       const p = map.latLngToContainerPoint(s.m.getLatLng());
-      items.push({ x: p.x, y: p.y, name: nm, nameW: s.nameW, selected: s.selected });
+      items.push({ x: p.x, y: p.y, name: nm, nameW: s.nameW, nameH: s.nameH, selected: s.selected });
     });
     const taken = placeNames(items, labelBoxes(map.getContainer(), PLACE_LABELS));
     turnLabels(taken);
@@ -39,8 +39,9 @@ const Flat = (() => {
     const placed = obstacles.slice();
     items.slice().sort((a, b) => (b.selected ? 1 : 0) - (a.selected ? 1 : 0)).forEach(s => {
       const w = s.nameW, hw = w / 2, x = s.x, y = s.y;
-      const boxes = { below: [x - hw, y + 12, x + hw, y + 28], above: [x - hw, y - 28, x + hw, y - 12],
-                      right: [x + 14, y - 8, x + 14 + w, y + 8], left: [x - 14 - w, y - 8, x - 14, y + 8] };
+      const hh = s.nameH || 16;
+      const boxes = { below: [x - hw, y + 12, x + hw, y + 12 + hh], above: [x - hw, y - 12 - hh, x + hw, y - 12],
+                      right: [x + 14, y - hh / 2, x + 14 + w, y + hh / 2], left: [x - 14 - w, y - hh / 2, x - 14, y + hh / 2] };
       const spot = SPOTS.find(k => !overlaps(boxes[k], placed));
       s.name.style.visibility = spot ? '' : 'hidden';
       if (spot) { s.name.dataset.spot = spot; placed.push(boxes[spot]); }
@@ -167,17 +168,22 @@ const Flat = (() => {
       shipLayer.clearLayers();
       shipMarkers = [];
       OFFSETS.forEach(off => list.forEach(sh => {
+        if (sh.estimated && sh.estTrack && sh.estTrack.length > 1) {
+          L.polyline(sh.estTrack.map(([la, lo]) => [la, lo + off]),
+            { color: sh.color, weight: 2.5, opacity: 0.9, dashArray: '7 6', interactive: false }).addTo(shipLayer);
+        }
         if (sh.trail && sh.trail.length > 1) {
-          L.polyline(sh.trail.concat([[sh.lat, sh.lon]]).map(([la, lo]) => [la, lo + off]),
+          L.polyline(sh.trail.concat(sh.estimated ? [] : [[sh.lat, sh.lon]]).map(([la, lo]) => [la, lo + off]),
             { color: sh.color, weight: sh.selected ? 3 : 2, opacity: 0.8, interactive: false }).addTo(shipLayer);
         }
         const icon = L.divIcon({
           className: '', iconSize: [0, 0],
-          html: `<button type="button" class="g-ship${sh.selected ? ' sel' : ''}" style="--c:${sh.color};--hd:${sh.heading || 0}deg" aria-label="${esc(sh.title || sh.name)}" title="${esc(sh.title || sh.name)}">${HULL}</button><span class="ship-name${sh.selected ? ' sel' : ''}">${esc(sh.name)}</span>`,
+          html: `<button type="button" class="g-ship${sh.selected ? ' sel' : ''}${sh.estimated ? ' est' : ''}" style="--c:${sh.color};--hd:${sh.heading || 0}deg" aria-label="${esc(sh.title || sh.name)}" title="${esc(sh.title || sh.name)}">${HULL}</button><span class="ship-name${sh.selected ? ' sel' : ''}">${esc(sh.name)}${sh.sub ? '<small>' + esc(sh.sub) + '</small>' : ''}</span>`,
         });
         const m = L.marker([sh.lat, sh.lon + off], { icon, keyboard: false, zIndexOffset: sh.selected ? 1000 : 0 }).addTo(shipLayer);
         m.on('click', () => onClick && onClick(sh.mmsi));
-        shipMarkers.push({ m, selected: sh.selected, nameW: sh.name.length * (sh.selected ? 8.5 : 7.2) + 6 });
+        shipMarkers.push({ m, selected: sh.selected, nameW: Math.max(sh.name.length * (sh.selected ? 8.5 : 7.2), (sh.sub || '').length * 5.6) + 6,
+                           nameH: sh.sub ? 28 : 16 });
       }));
       declutter();
     },

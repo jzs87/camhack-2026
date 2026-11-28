@@ -17,7 +17,7 @@ import shutil
 import math
 import sqlite3
 import tempfile
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from backend.service import Service
@@ -25,6 +25,8 @@ from backend.service import Service
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "mock"
 TODAY = date(2026, 11, 28)
+NOW = datetime(2026, 11, 28, 11, 45, tzinfo=timezone.utc)
+HOURS_SILENT = {999000009: 6}     # mmsi -> hours since the last AIS report, beyond the others
 
 # name, mmsi, AIS destination, last (lat, lon), course, speed kn, at a terminal?
 SHIPS = [
@@ -36,6 +38,8 @@ SHIPS = [
     ("EXAMPLE FJORD",   999000006, "GB GRAIN",     (30.04, -93.33),   0,  0.0, True),   # at Cameron, Europe
     ("EXAMPLE GALE",    999000007, "KR PTK",       ( 9.20, -79.70), 165,  8.0, False),  # Panama watch
     ("EXAMPLE HARBOUR", 999000008, "IN DAHEJ",     (26.30, 54.80),   70, 14.5, False),  # Hormuz watch (Qatari)
+    ("EXAMPLE IRIS",    999000009, "FR MTX",       (28.60, -78.40),  45, 17.0, False),  # left AIS range: estimated position
+    ("EXAMPLE JADE",    999000010, "IT RAV",       (36.00, -6.20),   90, 16.0, False),  # passing Gibraltar into the Med
 ]
 TRAIL = 12            # positions per ship
 STEP_HOURS = 0.5      # time between positions
@@ -59,7 +63,8 @@ def build_db(path: Path) -> None:
         dlon = -nm_per_step / 60 * math.sin(math.radians(cog)) / math.cos(math.radians(lat))
         for k in range(TRAIL - 1, -1, -1):
             minute = 30 * (TRAIL - 1 - k)
-            ts = f"2026-11-28T{6 + minute // 60:02d}:{minute % 60:02d}:00+00:00"
+            start = 6 - HOURS_SILENT.get(mmsi, 0)      # reports run 06:00-11:30, earlier if out of range
+            ts = f"2026-11-28T{start + minute // 60:02d}:{minute % 60:02d}:00+00:00"
             db.execute("INSERT INTO positions VALUES (?,?,?,?,?,?,?,?)",
                        (mmsi, ts, round(lat + dlat * k, 4), round(lon + dlon * k, 4), sog, cog, 0, name))
     db.commit()
@@ -128,6 +133,10 @@ def main() -> None:
         shutil.copytree(ROOT / "data", data)
         (data / "lng_carriers.txt").write_text("\n".join(name for name, *_ in SHIPS) + "\n", encoding="utf-8")
         svc = Service(db, data_dir=data, today=TODAY)
+        # Pin the clock: ships last heard from at 11:30 are current; EXAMPLE IRIS went quiet six
+        # hours earlier, so the backend dead-reckons it (position "estimated", est_track).
+        if hasattr(svc, "_now"):
+            svc._now = NOW
         ships = svc.ships()
         write("ships.json", ships)
         write("routes.json", svc.get_route_states())
@@ -155,6 +164,7 @@ def main() -> None:
                     write(f"{key}/ships.json", svc.ships(), compact=True)
                     for s in ships:
                         write(f"{key}/recommendations_{s['mmsi']}.json", svc.recommendations(s["mmsi"]), compact=True)
+                        write(f"{key}/explain_{s['mmsi']}.json", svc.explain(s["mmsi"]), compact=True)
         svc.set_route_states(default)
     write("event_2022.json", event_2022())
 
