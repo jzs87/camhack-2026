@@ -212,7 +212,6 @@ def recommendations(origin: str, load_day: date, route_states, prices, params=No
     # profit_usd is for one standard cargo, the easiest number to read on screen.
     return [{"dest": o.dest, "route": o.route, "netback": o.netback, "days": o.days,
              "arrival": o.arrival, "profit": o.margin, "profit_usd": round(o.margin * p.cargo_mmbtu),
-             "gas_cost": round(fob, 3), "origin": origin,
-             "us_gas_cost": round(fob, 3) if origin == "us_gulf" else None, "voyage_cost_usd": o.voyage_cost_usd,
+             "us_gas_cost": round(fob, 3), "voyage_cost_usd": o.voyage_cost_usd,
              "financing_usd": o.financing_usd, "speed_kn": o.speed_kn}
             for o in evaluate(origin, load_day, route_states, prices, p) if o.available]

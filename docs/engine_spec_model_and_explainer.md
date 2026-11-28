@@ -49,13 +49,15 @@ Three chokepoints: `panama`, `suez` (Suez plus Red Sea / Bab el-Mandeb) and `hor
 | restricted | extra waiting days + extra fee + war-risk insurance (editable parameters) |
 | closed | every route using it is unavailable |
 
-Defaults (editable): Panama fee $500k per transit, 2 days wait; Suez fee $600k per transit, 1 day wait. "Restricted" means something different at each chokepoint (`routes.RESTRICTED_OPTIONS`, one-line meaning at `GET /api/route_notes`); each leg takes the cheaper way through, a day valued at charter (+ cargo boil-off when laden):
-- Panama (slot shortage): queue +15 days (17 total, Argus via Bloomberg/OilPrice 19 Sep 2026) or buy an auction slot (~$1m, Aug 2026 average). Laden buys the slot, ballast queues.
-- Suez / Red Sea (attack risk): no queue; war-risk cover 0.5% of hull value per crossing (Bab al-Mandeb, S&P via Al Jazeera 23 Jul 2026), both ways.
-- Hormuz (war): war-risk cover 7.5% of hull value (6-9%, Reuters via Insurance Journal 25 Sep 2026), one ~7-day policy per trip into the Gulf, charged on the laden leg.
-- Hull value $225m (ADNOC L&S ordered four 175k m3 carriers for ~$900m, World Oil 10 Jul 2026).
+Defaults (editable): Panama fee $500k per transit, 2 days wait; Suez fee $600k per transit, 1 day wait. States: `open`, `partial` (partly restricted), `restricted`, `closed`. What `partial` and `restricted` mean differs per chokepoint (`routes.LEVELS`; one-line meaning and source at `GET /api/route_notes`). Each leg takes the cheaper way through, a day valued at charter (+ cargo boil-off when laden). Hull value $225m (ADNOC L&S, 4 x 175k m3 for ~$900m, World Oil 10 Jul 2026).
 
-Qatari ships (the Hormuz AIS box) are priced from Ras Laffan; Qatar gas cost = $1.60/MMBtu variable production cost (Rystad, Qatargas 1 Train 1, via Petroleum Economist 2021; estimate). It is the same for every route, so it moves profit but not the pick. Live mode defaults Panama, Suez and Hormuz to restricted.
+| | partial | restricted |
+|---|---|---|
+| Panama | queue +4 days (avg 5.5-6.3 day waits, Lloyd's List Apr 2026) or slot ~$1.7m | queue +15 days (17 total, Argus via Bloomberg/OilPrice 19 Sep 2026) or slot ~$1m; laden buys the slot, ballast queues |
+| Suez / Red Sea | war-risk 0.25% of hull per crossing (Reuters 25 Sep 2026) | 0.5% per crossing (Bab al-Mandeb, S&P via Al Jazeera 23 Jul 2026) |
+| Hormuz | war-risk ~1% of hull per trip into the Gulf (Mar-Apr 2026) | 7.5% (6-9%, Reuters via Insurance Journal 25 Sep 2026), charged once per round trip |
+
+Live mode defaults Panama, Suez and Hormuz to restricted.
 
 Closing **Hormuz** doesn't reroute anything: it removes Qatari supply. Its effect on prices and freight comes through the historical data, not the routing.
 

@@ -39,12 +39,7 @@ from .destinations import guess_dest, guess_from_course, is_undecided
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 TRAIL_POINTS = 20
-ORIGIN = "us_gulf"   # default: ships loading at (or sailing from) a US Gulf terminal
-
-
-def origin_of(r: dict | None) -> str:
-    """Where a tracked ship's cargo was loaded: ships in the Hormuz box carry Qatari gas."""
-    return "qatar" if r and r.get("region") == "hormuz" else ORIGIN
+ORIGIN = "us_gulf"   # every ship we track is loading at a US Gulf terminal
 # Live toggle defaults when data/route_status.csv has nothing for today (checked 28 Nov 2026).
 # Suez: LNG carriers still mostly avoid the Red Sea; a Qatari cargo via Suez in Oct was "a rare
 #   shipment" (oilprice.com, 19 Oct 2026), war-risk cover 1-2% (forwardernews.com, 19 Oct 2026).
@@ -187,12 +182,12 @@ class Service:
 
     # ---------- model ----------
 
-    def _options(self, states=None, params=None, prices=None, origin=ORIGIN):
-        return evaluate(origin, self.today, states or self.route_states,
+    def _options(self, states=None, params=None, prices=None):
+        return evaluate(ORIGIN, self.today, states or self.route_states,
                         prices or self.prices, params or self.params)
 
-    def best_dest(self, origin=ORIGIN) -> str | None:
-        b = best(self._options(origin=origin))
+    def best_dest(self) -> str | None:
+        b = best(self._options())
         return b.dest if b else None
 
     # ---------- /api/ships ----------
@@ -235,11 +230,10 @@ class Service:
             seen = datetime.fromisoformat((r.get("last_ts") or "")[:19].replace(" ", "T")).replace(tzinfo=timezone.utc)
         except ValueError:
             return
-        origin = origin_of(r)
-        if not at_sea(origin, (r.get("lat"), r.get("lon"))):
+        if r.get("region") == "hormuz" or not at_sea(ORIGIN, (r.get("lat"), r.get("lon"))):
             return
         hours = (self.now() - seen).total_seconds() / 3600
-        est = estimate(origin, (r["lat"], r["lon"]), r.get("sog"), hours, self._guess(r), self.route_states)
+        est = estimate(ORIGIN, (r["lat"], r["lon"]), r.get("sog"), hours, self._guess(r), self.route_states)
         if est is None:
             return
         r["last_seen"] = {"lat": r["lat"], "lon": r["lon"], "at": r.get("last_ts")}
@@ -277,31 +271,32 @@ class Service:
 
     @staticmethod
     def _in_model(r: dict) -> bool:
-        """Priced by the model: not a ship sailing back empty to load (mid-voyage areas, and the
-        Hormuz box once away from Ras Laffan: a laden LNG carrier sits about 11-12 m deep, empty
-        about 9-10 m)."""
+        """Priced by the model: not a Qatari cargo at Hormuz, and not a ship sailing home empty
+        (mid-voyage areas only: a laden LNG carrier sits about 11-12 m deep, empty about 9-10 m)."""
         region = r.get("region")
-        sailing = region in VOYAGE_REGIONS or (region == "hormuz" and at_sea("qatar", (r.get("lat"), r.get("lon"))))
-        if sailing and r.get("draught") is not None and r["draught"] < LADEN_DRAUGHT_M:
+        if region == "hormuz":
             return False
-        if sailing and rec.heading_to_lng_port(r.get("destination")):
+        if region in VOYAGE_REGIONS and r.get("draught") is not None and r["draught"] < LADEN_DRAUGHT_M:
+            return False
+        if region in VOYAGE_REGIONS and rec.heading_to_lng_port(r.get("destination")):
             return False     # sailing back to a terminal to load: no cargo on board
         return True
 
     def ships(self) -> list[dict]:
-        best_dest = {o: self.best_dest(o) for o in ("us_gulf", "qatar")}
+        best_dest = self.best_dest()
         out = []
         for r in self._ship_rows():
             guessed = self._guess(r)
             region = r.get("region")
-            # Ballast ships are empty: outside the model, so not shown.
+            # Hormuz ships are Qatari cargoes and ballast ships are empty: shown on the map,
+            # but outside the model.
             in_model = self._in_model(r)
             if not in_model:
                 continue     # only ships the model prices are shown (James, 28 Nov)
             # At sea: judge the ship on what's still ahead of it (sunk costs ignored), not on
             # the decision at loading.
             div = self._diversion(r, guessed) if in_model else None
-            ship_best = div["best_dest"] if div else best_dest[origin_of(r)]
+            ship_best = div["best_dest"] if div else (best_dest if in_model else None)
             out.append({
                 "mmsi": r["mmsi"],
                 "name": r.get("name"),
@@ -321,7 +316,6 @@ class Service:
                 "position": r.get("position", "reported"),
                 "last_seen": r.get("last_seen"),
                 "est_track": r.get("est_track"),
-                "origin": origin_of(r),   # us_gulf | qatar (Hormuz box = Qatari cargo)
                 "region": region,   # us_gulf | panama | hormuz | florida | yucatan | gibraltar | channel | cape
             })
         out.sort(key=lambda s: (not s["likely_lng"], not s["disagrees"], s["name"] or ""))
@@ -334,16 +328,15 @@ class Service:
 
     def recommendations(self, mmsi: int) -> dict:
         ship = self._ship(mmsi)
-        origin = origin_of(ship)
         div = self._diversion(ship, self._guess(ship)) if ship and self._in_model(ship) else None
-        return {"mmsi": mmsi, "origin": origin,
-                "netbacks": recommendations(origin, self.today, self.route_states,
+        return {"mmsi": mmsi,
+                "netbacks": recommendations(ORIGIN, self.today, self.route_states,
                                             self.prices, self.params),
-                "flip_risk": self.flip_risk(origin),
+                "flip_risk": self.flip_risk(),
                 "diversion": div}
 
     def _diversion(self, r: dict, heading_to: str | None) -> dict | None:
-        return diversion(origin_of(r), (r.get("lat"), r.get("lon")), heading_to, self.today,
+        return diversion(ORIGIN, (r.get("lat"), r.get("lon")), heading_to, self.today,
                          self.route_states, self.prices, self.params)
 
     def spread_volatility(self) -> float | None:
@@ -357,12 +350,12 @@ class Service:
                    if (int(b[:4]) * 12 + int(b[5:])) - (int(a[:4]) * 12 + int(a[5:])) == 1]
         return statistics.stdev(changes) if len(changes) >= 6 else None
 
-    def flip_risk(self, origin=ORIGIN) -> dict | None:
+    def flip_risk(self) -> dict | None:
         """Chance the other destination ends up paying more by the time the cargo arrives,
         if the Europe-Asia spread keeps moving as it has over the last three years
         (normal approximation, volatility scaled by the square root of voyage time)."""
         sigma = self.spread_volatility()
-        opts = self._options(origin=origin)
+        opts = self._options()
         b, by = best(opts), best_by_dest(opts)
         other = next((d for d in by if b and d != b.dest), None)
         if sigma is None or not b or other is None:
@@ -386,7 +379,7 @@ class Service:
     def route_notes(self) -> dict:
         """What each chokepoint's current state means, in one line, plus its source."""
         return {c: {"state": self.route_states.get(c, R.OPEN), "note": n,
-                    "source": R.RESTRICTED_SOURCES.get(c) if self.route_states.get(c) == R.RESTRICTED else None}
+                    "source": R.state_source(c, self.route_states.get(c, R.OPEN))}
                 for c, n in R.state_notes(self.route_states).items()}
 
     def set_route_states(self, changes: dict) -> dict:
@@ -409,14 +402,16 @@ class Service:
         ship = self._ship(mmsi)
         declared = ship.get("destination") if ship else None
         actual = self._guess(ship) if ship else None
-        origin = origin_of(ship)
-        opts = self._options(origin=origin)
+        opts = self._options()
         best_opt = best(opts)
         model_pick = best_opt.dest if best_opt else None
         base = {"mmsi": mmsi, "gap": 0.0, "reasons": [], "summary": None}
 
         if ship is None:
             return {**base, "gap": None, "summary": "Ship not found in the live feed."}
+        if ship.get("region") == "hormuz":
+            return {**base, "gap": None,
+                    "summary": "Qatari cargo passing Hormuz: shown for the chokepoint watch, outside the US model."}
         if actual is None:
             note = ("The ship hasn't committed to a destination yet (AIS says "
                     f"\"{declared or 'nothing'}\"), so waiting keeps its options open.")
@@ -442,7 +437,7 @@ class Service:
         reasons = []
 
         # 1. Arrival vs today's prices: does the ship's choice look right on spot prices?
-        spot_opts = self._options(origin=origin)
+        spot_opts = self._options()
         for o in spot_opts:
             o.netback = o.netback_spot
         g = self._gap(spot_opts, actual)
@@ -454,7 +449,7 @@ class Service:
                                       "Today's and arrival-date prices pick the same market"})
 
         # 2. Route constraints: would all-open routes close the gap?
-        g = self._gap(self._options(states=R.default_states(), origin=origin), actual)
+        g = self._gap(self._options(states=R.default_states()), actual)
         if g is not None:
             shut = [c for c, s in self.route_states.items() if s != R.OPEN]
             reasons.append({"factor": "Route constraints", "effect": round(gap - g, 3),
@@ -464,21 +459,20 @@ class Service:
         # 3. Shipping cost and time: freight at its 90-day median instead of today's rate.
         median = load_freight_median(self.data_dir / "freight_points.csv", self.today)
         if median is not None:
-            g = self._gap(self._options(params=self.params.with_(charter_per_day=median), origin=origin), actual)
+            g = self._gap(self._options(params=self.params.with_(charter_per_day=median)), actual)
             if g is not None:
                 reasons.append({"factor": "Shipping cost and time", "effect": round(gap - g, 3),
                                 "signal": f"Charter ${self.params.charter_per_day:,.0f}/day vs 90-day median ${median:,.0f}"})
 
         # 4. Decision lag: re-run the model as if the cargo were sold ~45 days ago, on the
         #    prices of that month. Effect = how much of today's gap disappears on those prices.
-        reasons.append(self._decision_lag(gap, actual, origin))
+        reasons.append(self._decision_lag(gap, actual))
         if div and div["divert"]:
             reasons.append({"factor": "Diversion now", "effect": None,
                             "signal": f"From its current position, turning to {div['best_dest']} "
                                       f"({div['best_route']}) would still earn about ${div['gain_usd'] / 1e6:.1f}m more"})
         reasons.append({"factor": "Contracts", "effect": None,
-                        "signal": ("Most Qatari LNG is sold under long-term contracts to fixed buyers" if origin == "qatar"
-                                   else "Most US LNG is sold under long-term contracts; the buyer picks the port")})
+                        "signal": "Most US LNG is sold under long-term contracts; the buyer picks the port"})
 
         numbered = sorted((r for r in reasons if r["effect"] is not None and r["effect"] > 0.005),
                           key=lambda r: r["effect"], reverse=True)
@@ -491,21 +485,21 @@ class Service:
         return {"mmsi": mmsi, "gap": round(gap, 3), "gap_usd": gap_usd,
                 "reasons": numbered + unnumbered, "summary": summary}
 
-    def _lagged(self, days: int, origin=ORIGIN):
+    def _lagged(self, days: int):
         """Options as the model saw them `days` before today, on monthly price history; None if no data."""
         if self.monthly_prices is None:
             return None
         day = self.today - timedelta(days=days)
         try:
-            opts = evaluate(origin, day, self.route_states, self.monthly_prices, self.params)
+            opts = evaluate(ORIGIN, day, self.route_states, self.monthly_prices, self.params)
         except KeyError:
             return None
         return opts if best(opts) else None
 
-    def _decision_lag(self, gap: float, actual: str, origin=ORIGIN) -> dict:
+    def _decision_lag(self, gap: float, actual: str) -> dict:
         reason = {"factor": "Decision lag", "effect": None,
                   "signal": "Cargoes are usually sold 1 to 3 months before loading"}
-        opts = self._lagged(DECISION_LAG_DAYS, origin)
+        opts = self._lagged(DECISION_LAG_DAYS)
         month = month_key(self.today - timedelta(days=DECISION_LAG_DAYS))
         if opts is None:
             reason["signal"] += f" (no prices for {month} in data/prices_monthly.csv yet)"
@@ -517,7 +511,7 @@ class Service:
         then = best(opts).dest
         checks = []
         for d in DECISION_LAG_CHECKS:
-            o = self._lagged(d, origin)
+            o = self._lagged(d)
             if o is not None:
                 checks.append(f"{d} days: {best(o).dest}")
         extra = f" ({', '.join(checks)})" if checks else ""
