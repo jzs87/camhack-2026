@@ -351,3 +351,12 @@ def test_ship_sailing_back_to_load_is_not_counted_as_heading_to_europe(tmp_path,
     svc.extra_dbs = [tmp_path / "voyage2.sqlite"]
     assert 60 not in {s["mmsi"] for s in svc.ships()}      # empty, going back to load: not shown
     assert svc._guess(svc._ship(60)) is None
+
+
+def test_ocean_regions_and_several_extra_dbs(monkeypatch, tmp_path):
+    assert rec.region_of(47.3, -2.2) == "biscay" and rec.region_of(37.95, -8.87) == "iberia"
+    assert rec.region_of(38.5, -28.0) == "azores"
+    monkeypatch.setenv("LIVE_PRICES", "0")
+    monkeypatch.setenv("AIS_DB_EXTRA", f"{tmp_path / 'a.sqlite'}:{tmp_path / 'b c.sqlite'}")
+    svc = Service.from_env()
+    assert [p.name for p in svc.extra_dbs] == ["a.sqlite", "b c.sqlite"]
