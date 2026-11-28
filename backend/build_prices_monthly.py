@@ -7,6 +7,8 @@ Sources
     Europe), in $/MMBtu. TTF is written back to EUR/MWh with that month's EURUSD, as the file
     format asks.
   - EURUSD: monthly average of daily closes (Yahoo Finance EURUSD=X).
+  - Months after the World Bank file ends: monthly averages of daily front-month futures
+    closes from Yahoo (NG=F, TTF=F).
   - JKM: no free monthly history. If data/jkm_monthly.csv exists (month, jkm_usd, source_url,
     e.g. copied from a JKM futures history page), it's used and jkm_estimate=false. Otherwise
     the World Bank "Liquefied natural gas, Japan" price is used as a stand-in, with
@@ -38,6 +40,10 @@ WB_URL = ("https://thedocs.worldbank.org/en/doc/5d903e848db1d1b83e0ec8f744e55570
           "related/CMO-Historical-Data-Monthly.xlsx")
 WB_PAGE = "https://www.worldbank.org/en/research/commodity-markets"
 FX_URL = "https://query1.finance.yahoo.com/v8/finance/chart/EURUSD=X?interval=1d&range=10y"
+# Months the World Bank file doesn't have yet (its public file can lag by a year or more):
+# monthly averages of daily front-month futures closes. TTF=F is in EUR/MWh.
+FUT_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&range=10y"
+FUT_SYMBOLS = {"hh": "NG=F", "ttf_eur": "TTF=F"}
 COLUMNS = {"hh": "Natural gas, US", "ttf": "Natural gas, Europe", "lng_japan": "Liquefied natural gas, Japan"}
 DEFAULT_RANGES = ["2020-07:2022-12", "2025-07:2026-12"]
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
@@ -114,6 +120,11 @@ def world_bank_monthly(rows: list[list[str]]) -> dict[str, dict[str, float]]:
 
 # ---------- EURUSD and JKM ----------
 
+def monthly_mean(raw: bytes) -> dict[str, float]:
+    """Monthly average of daily closes from a Yahoo chart response."""
+    return eurusd_monthly(raw)
+
+
 def eurusd_monthly(raw: bytes) -> dict[str, float]:
     res = json.loads(raw)["chart"]["result"][0]
     by = defaultdict(list)
@@ -134,7 +145,14 @@ def in_ranges(month: str, ranges: list[str]) -> bool:
     return any(a <= month <= b for a, b in (r.split(":") for r in ranges))
 
 
-def build_rows(wb: dict, fx: dict, jkm: dict, ranges: list[str]) -> list[dict]:
+def build_rows(wb: dict, fx: dict, jkm: dict, ranges: list[str], fut: dict | None = None) -> list[dict]:
+    """fut: {"hh": {YYYY-MM: usd}, "ttf_eur": {YYYY-MM: eur_mwh}} for months the World Bank lacks."""
+    fut = fut or {}
+    wb = {m: dict(v, _src="wb") for m, v in wb.items()}
+    last_wb = max(wb) if wb else ""
+    for m in set(fut.get("hh", {})) & set(fut.get("ttf_eur", {})):
+        if m > last_wb and m in fx:
+            wb[m] = {"hh": fut["hh"][m], "ttf": fut["ttf_eur"][m] * fx[m] / 3.412, "_src": "fut"}
     rows = []
     for month in sorted(wb):
         if not in_ranges(month, ranges) or month not in fx:
@@ -156,7 +174,10 @@ def build_rows(wb: dict, fx: dict, jkm: dict, ranges: list[str]) -> list[dict]:
             "eurusd": round(eurusd, 4),
             "jkm_usd": round(jkm_usd, 3),
             "jkm_estimate": est,
-            "source_url": " ; ".join(u for u in (WB_PAGE, "https://finance.yahoo.com/quote/EURUSD=X", jkm_src) if u),
+            "source_url": " ; ".join(u for u in (
+                WB_PAGE if v["_src"] == "wb" else
+                "https://finance.yahoo.com/quote/NG=F ; https://finance.yahoo.com/quote/TTF=F",
+                "https://finance.yahoo.com/quote/EURUSD=X", jkm_src) if u),
         })
     return rows
 
@@ -173,7 +194,13 @@ def main():
     wb = world_bank_monthly(read_sheet(xlsx))
     fx = eurusd_monthly(_get(FX_URL))
     jkm = load_jkm(ROOT / "data" / "jkm_monthly.csv")
-    rows = build_rows(wb, fx, jkm, args.range or DEFAULT_RANGES)
+    fut = {}
+    for k, sym in FUT_SYMBOLS.items():
+        try:
+            fut[k] = monthly_mean(_get(FUT_URL.format(symbol=sym)))
+        except Exception as e:
+            print(f"couldn't fetch {sym} history ({e}); months after {max(wb)} will be missing")
+    rows = build_rows(wb, fx, jkm, args.range or DEFAULT_RANGES, fut)
     with open(args.out, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
