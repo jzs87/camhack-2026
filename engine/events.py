@@ -53,7 +53,9 @@ class EventSpec:
 
 
 EVENTS = {
-    "2022": EventSpec("2022", "2022 European energy crisis", "2021-01", "2022-12",
+    # Starts mid-2021: Asia was the clear pick then, before TTF's climb. (From Jan 2021 the
+    # winter-2020/21 Asian spike and month-to-month JKM noise produce a spurious early switch.)
+    "2022": EventSpec("2022", "2022 European energy crisis", "2021-06", "2022-12",
                       ("https://www.eia.gov/todayinenergy/detail.php?id=55920",)),
     "2026": EventSpec("2026", "2026 Strait of Hormuz closure", "2025-10", None,
                       ("https://www.lloydslist.com/LL1156506/LNG-shipping-spot-rates-post-record-rise-as-war-fallout-mounts",
@@ -229,12 +231,47 @@ def explain_lag(rows: list[dict], gap_opened: str, flows_shifted: str, target: s
 
     reasons.sort(key=lambda x: (x["effect_months"], x["effect"] or 0), reverse=True)
     top = reasons[0]["factor"].lower() if reasons else "unknown"
-    summary = (f"Possible reasons: the model switched to {target} in {gap_opened}, but cargoes only followed "
-               f"in {flows_shifted}, {lag} month{'s' if lag != 1 else ''} later. Biggest factor: {top}.")
+    if lag == 0:
+        summary = (f"Possible reasons: the model switched to {target} in {gap_opened}, and US cargoes "
+                   f"followed the same month.")
+    else:
+        summary = (f"Possible reasons: the model switched to {target} in {gap_opened}, but cargoes only followed "
+                   f"in {flows_shifted}, {lag} month{'s' if lag != 1 else ''} later. Biggest factor: {top}.")
     if gap is not None:
         summary += f" Meanwhile cargoes earned about ${gap:.2f}/MMBtu less than the model's pick."
     return {"lag_months": lag, "gap": gap, "gap_total_usd": gap_total, "estimated": True,
             "reasons": reasons, "summary": summary}
+
+
+def left_on_table(rows: list[dict], gap_opened: str, target: str, params: Params) -> dict | None:
+    """From gap_opened on, in months the model picked `target`: what cargoes sent to other priced
+    markets gave up versus `target`, in $. Unpriced destinations (Egypt, Other) are left out."""
+    usd, cargoes_elsewhere, gaps, shares_elsewhere, months = 0.0, 0.0, [], [], []
+    for r in rows:
+        if r["month"] < gap_opened or r["model_best"] != target or not r["flows"] or not r.get("cargoes"):
+            continue
+        nb = r["netback"]
+        if target not in nb:
+            continue
+        month_usd, share_else = 0.0, 0.0
+        for dest, v in nb.items():
+            if dest == target:
+                continue
+            share = r["flows"].get(dest, 0.0)
+            month_usd += (nb[target] - v) * share * r["cargoes"] * params.cargo_mmbtu
+            share_else += share
+            gaps.append(nb[target] - v)
+        usd += month_usd
+        cargoes_elsewhere += share_else * r["cargoes"]
+        shares_elsewhere.append(share_else)
+        months.append(r["month"])
+    if not months:
+        return None
+    return {"from": months[0], "to": months[-1], "months": len(months),
+            "usd": round(usd), "cargoes_elsewhere": round(cargoes_elsewhere),
+            "avg_gap": round(sum(gaps) / len(gaps), 3) if gaps else None,
+            "avg_share_elsewhere": round(sum(shares_elsewhere) / len(shares_elsewhere), 3),
+            "estimated": True}
 
 
 def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = None) -> dict | None:
@@ -272,6 +309,13 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
            if lag is not None else
            {"lag_months": None, "gap": None, "gap_total_usd": None, "estimated": True, "reasons": [],
             "summary": "Not enough data yet to find when the gap opened and when flows followed."})
+
+    lot = left_on_table(rows, gap_opened, target, params) if gap_opened else None
+    why["left_on_table"] = lot
+    if lot and lot["usd"] > 0:
+        why["summary"] += (f" From {lot['from']} to {lot['to']}, about {lot['avg_share_elsewhere']:.0%} of US cargoes "
+                           f"still went elsewhere while {target} paid ${lot['avg_gap']:.2f}/MMBtu more: roughly "
+                           f"${lot['usd'] / 1e9:.1f} billion left on the table.")
 
     routes_by_date, last = [], None
     for m in months:

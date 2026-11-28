@@ -94,3 +94,20 @@ def test_service_serves_computed_event(data):
     svc = Service(data / "none.sqlite", data_dir=data)
     assert svc.event("2022")["lag_months"] == 3
     assert svc.event("2026") is None          # synthetic data has no 2025-26 months
+
+
+def test_left_on_table_counts_cargoes_sent_elsewhere():
+    from engine.events import left_on_table
+    from engine.netback import Params
+    rows = [
+        {"month": "2021-11", "model_best": "Asia", "flows": {"Europe": 0.5, "Asia": 0.5}, "cargoes": 10,
+         "netback": {"Europe": 20.0, "Asia": 21.0}},
+        {"month": "2021-12", "model_best": "Europe", "flows": {"Europe": 0.75, "Asia": 0.25}, "cargoes": 100,
+         "netback": {"Europe": 30.0, "Asia": 28.0}},
+        {"month": "2022-01", "model_best": "Europe", "flows": {"Europe": 0.8, "Asia": 0.1, "Other": 0.1},
+         "cargoes": 100, "netback": {"Europe": 30.0, "Asia": 26.0}},
+    ]
+    lot = left_on_table(rows, "2021-12", "Europe", Params(cargo_mmbtu=1_000_000))
+    # Dec: 2 x 25 cargoes x 1m = 50m; Jan: 4 x 10 cargoes x 1m = 40m ("Other" is unpriced, left out)
+    assert lot["usd"] == 90_000_000 and lot["months"] == 2 and lot["cargoes_elsewhere"] == 35
+    assert lot["avg_gap"] == 3.0 and lot["from"] == "2021-12" and lot["estimated"]
