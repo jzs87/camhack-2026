@@ -45,6 +45,19 @@ def prices():
     return svc.price_status()
 
 
+@app.post("/api/prices")
+def post_prices(shocks: dict = Body(...)):
+    try:
+        return svc.set_shocks(shocks)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/replay")
+def replay():
+    return svc.replay()
+
+
 @app.get("/api/route_lines")
 def route_lines():
     return svc.route_lines()

@@ -14,6 +14,7 @@ Data it reads (all optional except the market snapshot):
 """
 from __future__ import annotations
 
+import copy
 import csv
 import json
 import os
@@ -29,6 +30,7 @@ from engine.prices import MonthlyPrices, SnapshotPrices, month_key, ttf_eur_mwh_
 
 from . import ais_lng_test as rec
 from .live_prices import LivePrices
+from .replay import SHOCK_HUBS, ReplaySource, apply_shocks, build_replay
 from .destinations import guess_dest, guess_from_course, is_undecided
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -87,7 +89,8 @@ def load_freight_median(path: Path, today: date, days: int = 90) -> float | None
 
 class Service:
     def __init__(self, db_path: Path, data_dir: Path = DATA, today: date | None = None,
-                 params: Params | None = None, live: LivePrices | bool = False):
+                 params: Params | None = None, live: LivePrices | bool = False,
+                 replay_source: "ReplaySource | None" = None):
         self.db_path = Path(db_path)
         self.data_dir = Path(data_dir)
         self._today = today
@@ -99,6 +102,8 @@ class Service:
             live = LivePrices(self.base_prices, snapshot_eurusd(self.data_dir))
             live.start()
         self.live = live or None
+        self.shocks: dict[str, float] = {}           # "what if" percent changes by hub
+        self.replay_source = replay_source or ReplaySource()
         self.lng_names = rec.load_names(self.data_dir / "lng_carriers.txt") | rec.load_names()
         status = R.load_status_table(self.data_dir / "route_status.csv")
         self.route_states = R.states_on(self.today, status, base=LIVE_DEFAULT_STATES)
@@ -111,15 +116,50 @@ class Service:
         return cls(Path(db), live=os.environ.get("LIVE_PRICES", "1") != "0")
 
     @property
-    def prices(self):
+    def market_prices(self):
+        """Live prices if we have them, else the snapshot (before any "what if" shocks)."""
         return self.live.snapshot()[0] if self.live else self.base_prices
+
+    @property
+    def prices(self):
+        """What the model uses: market prices with the "what if" shocks applied."""
+        return apply_shocks(self.market_prices, self.shocks)
 
     # ---------- /api/prices ----------
 
     def price_status(self) -> dict:
-        if self.live:
-            return self.live.snapshot()[1]
-        return LivePrices(self.base_prices, snapshot_eurusd(self.data_dir)).status
+        status = (self.live.snapshot()[1] if self.live
+                  else LivePrices(self.base_prices, snapshot_eurusd(self.data_dir)).status)
+        status = copy.deepcopy(status)
+        used = self.prices
+        for hub, h in status["hubs"].items():
+            h["shock_pct"] = self.shocks.get(hub, 0.0)
+            h["usd_used"] = round(used.spot_usd[hub], 3)
+        status["what_if"] = any(self.shocks.values())
+        return status
+
+    def set_shocks(self, changes: dict) -> dict:
+        """POST /api/prices: {"ttf": 20, "jkm": -10} = percent changes; 0 clears one, {"reset": true} all."""
+        changes = dict(changes or {})
+        new = {} if changes.pop("reset", False) else dict(self.shocks)
+        for hub, v in changes.items():
+            if hub not in SHOCK_HUBS:
+                raise ValueError(f"unknown hub {hub!r}; use one of {SHOCK_HUBS}")
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                raise ValueError(f"{hub} shock must be a number (percent)")
+            if not -90 <= v <= 500:
+                raise ValueError(f"{hub} shock must be between -90 and 500 percent")
+            new[hub] = v
+        self.shocks = {h: v for h, v in new.items() if v}
+        return self.price_status()
+
+    # ---------- /api/replay ----------
+
+    def replay(self) -> dict:
+        return build_replay(self.replay_source.history(), ORIGIN, self.route_states, self.params,
+                            self.shocks, live_prices=self.prices if self.live else None)
 
     @property
     def today(self) -> date:

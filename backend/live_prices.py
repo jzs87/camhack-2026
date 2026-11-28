@@ -70,7 +70,7 @@ def tradingview_quote(ticker: str, timeout: float = 8.0) -> Quote | None:
         close, currency = rows[0]["d"]
         if close is None or close <= 0:
             return None
-        return Quote(float(close), datetime.now(timezone.utc).isoformat(timespec="seconds"), currency)
+        return Quote(float(close), None, currency)   # the scanner gives no trade time
     except Exception:
         return None
 
