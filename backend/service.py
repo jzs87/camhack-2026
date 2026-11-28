@@ -450,7 +450,9 @@ class Service:
                            if oos else "Today's and arrival-date prices pick the same market")
         shut = [c for c, s in self.route_states.items() if s != R.OPEN]
         signals["routes"] = ("Route constraints",
-                             ("Not fully open: " + ", ".join(f"{c} ({self.route_states[c]})" for c in shut))
+                             ("Not fully open: " + ", ".join(f"{c} ({self.route_states[c]})" for c in shut)
+                              + ". These were in place before it sailed, so they don't explain its choice: "
+                                "they change what each trip costs, which shifts the gap")
                              if shut else "All chokepoints open")
         if median is not None:
             signals["freight"] = ("Shipping cost and time",
