@@ -1,9 +1,9 @@
-# Handover: LNG Arbitrage Navigator - model, routes, explainer and history
+# Engine spec: LNG Arbitrage Navigator - model, routes, explainer and history logic
 
-You (or your Claude) own the **engine** of the project: the netback model, the shipping-route logic, the explainer that answers "why is this out of sync?", and the historical data. Your teammate owns the live AIS feed, the FastAPI backend and the Leaflet map. The only contract between you is the Python interface and the JSON described below.
+This is **your** spec (the Python side). You own the netback model, the shipping-route logic, the explainer that answers "why is this out of sync?", the lag calculation for historical events, the live AIS pipeline and the FastAPI backend. Your teammate owns the UI and collects the historical data into the CSVs described here. The JSON formats the UI expects are in `docs/teammate_handover_ui_and_data.md`; keep the two in step.
 
 Full plan: "LNG Arbitrage Navigator: Build Plan" doc in the CamHack 2026 project.
-Today's prices with sources: `data/market_data_2026-11-28.json` in this repo.
+Today's prices with sources: `market_data_2026-11-28.json` in the same project.
 
 ## The product in one paragraph
 
@@ -11,13 +11,14 @@ CamHack 2026, theme **"out of sync"**. Gas prices move in seconds; LNG ships tak
 
 ## What you're building
 
-1. `netback.py` - the model (needed first; the map is blocked on it)
+1. `netback.py` - the model (needed first; the UI runs on mock JSON until it is ready)
 2. `routes.py` - chokepoints, routes and their open / restricted / closed state, including a status-by-date table
 3. `explain.py` - factor-by-factor attribution behind each "why" card
 4. `history/` - data and timelines for the 2022 and 2026 events
-5. Simple loaders for prices, freight and DOE flows from CSV/JSON in `data/`
+5. Simple loaders for prices, freight and DOE flows from the CSVs your teammate fills in `data/`
+6. FastAPI endpoints that serve all of the above in the formats in the UI handover
 
-Keep everything as plain Python functions with no web framework. Your teammate wraps them in FastAPI.
+Keep the model as plain Python functions; the FastAPI layer only wraps them.
 
 ## 1. Netback model
 
@@ -36,7 +37,7 @@ Destinations: `nw_europe` (priced on TTF, Rotterdam/Gate 51.95, 4.05) and `ne_as
 | Qatar -> Europe | `qat_eu_cape` | hormuz | ~11,000 |
 | Qatar -> Asia | `qat_asia_malacca` | hormuz | ~6,500 |
 
-Distances are approximate reference values; good enough for the model. Your teammate also needs waypoints to draw these; agree on a `routes.json` with `id`, `chokepoints`, `distance_nm` and `waypoints: [[lat, lon], ...]`.
+Distances are approximate reference values; good enough for the model. The UI needs waypoints to draw these: serve a `routes.json` with `id`, `chokepoints`, `distance_nm` and `waypoints: [[lat, lon], ...]`.
 
 ### Chokepoint states
 
@@ -76,7 +77,7 @@ Defaults: cargo 3,600,000 MMBtu (174k m3 ship), speed 17.5 kn, boil-off 0.10%/da
 
 ### Prices
 
-Use `data/market_data_2026-11-28.json` for today: Henry Hub Dec-26 settled $3.269; TTF about EUR 87/MWh (about $28/MMBtu at EURUSD 1.097; usd = eur_mwh * fx / 3.412); JKM Jan-27 $28.40.
+Use `market_data_2026-11-28.json` for today: Henry Hub Dec-26 settled $3.269; TTF about EUR 87/MWh (about $28/MMBtu at EURUSD 1.097; usd = eur_mwh * fx / 3.412); JKM Jan-27 $28.40.
 
 Still to collect: the **TTF futures curve Jan-Jun 2027** (Investing.com / TradingView delayed ICE quotes). **JKM futures aren't free**, so build `jkm_forward(month) = ttf_forward(month) + spread(month)`, with the spread from recent reported JKM-TTF differences, and label it as an estimate everywhere it appears.
 
@@ -97,7 +98,7 @@ best(options) -> Option   # highest netback_arrival among available routes
 
 `data/route_status.csv` with columns `chokepoint, state, start_date, end_date, note, source_url`. History mode sets the toggles from this table; live mode starts from today's row.
 
-Rows to research and fill. **Verify every date against a source before using it; the ones below are rough starting points only:**
+Your teammate researches and fills the rows; you load the table and apply it by date. **Verify every date against a source before using it; the ones below are rough starting points only:**
 
 - hormuz: closed from about early March 2026 (US/Israel-Iran conflict; QatarEnergy halted LNG), partial reopening about April 2026, restricted since. Lloyd's List reported the effective closure and the freight spike.
 - suez: LNG carriers largely stopped using the Red Sea route from about January 2024 (Houthi attacks). **Today's status is an open question, so check it.**
@@ -156,7 +157,7 @@ The numbers above are made up for illustration. Optional: pass the factor table 
 
 Facts with sources: [EIA](https://www.eia.gov/todayinenergy/detail.php?id=55920) reports US LNG exports to Europe rose 141% (+4.0 Bcf/d) vs 2021, and Europe took 64% (6.8 Bcf/d) of US exports in 2022, up from Asia leading in 2020-21.
 
-Data:
+Data (your teammate collects it into the CSVs in the UI handover):
 
 - Monthly Henry Hub (EIA), TTF (Investing.com) and a JKM estimate for Jan 2021 - Dec 2022
 - Monthly US LNG exports by region from the DOE *Natural Gas Imports and Exports Monthly* reports (energy.gov)
@@ -190,15 +191,16 @@ Sources to start from: Lloyd's List on the effective closure and record freight 
 
 Only if both checkpoints are hit on time.
 
-## Checkpoints (hacking started 10:00 Saturday)
+## Checkpoints (submission closes 14:30 Sunday)
 
 | By | Deliverable |
 |---|---|
-| ~14:00 | `evaluate()` works on today's prices with all three chokepoint states; your teammate can call it |
-| ~18:00 | 2022 monthly data loaded; lag computed |
-| ~23:00 | `explain()` returns ranked factors; the 2022 event JSON is complete |
-| Overnight | 2026 Hormuz event; route-status table verified; narratives written |
-| Last 3 hours | Check every number shown on screen against its source |
+| Sat 14:00 | `evaluate()` works on today's prices with all three chokepoint states |
+| Sat 18:00 | FastAPI serves live ships, routes and recommendations; the UI switches from mocks to the real API |
+| Sat 23:00 | `explain()` returns ranked factors and the UI shows one live disagreement |
+| Sun 08:00 | 2022 and 2026 event JSON complete (lag computed, route states by month) |
+| Sun 11:30 | Feature freeze |
+| Sun 14:00 | Submit |
 
 ## Rules
 

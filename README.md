@@ -4,18 +4,28 @@
 
 ## Who owns what
 
+The work splits by language. The contract between the two halves is the JSON in [`docs/teammate_handover_ui_and_data.md`](docs/teammate_handover_ui_and_data.md); the UI builds against mock files in `mock/` until the backend serves the real thing.
+
 | Area | Owner | Files |
 |---|---|---|
-| Engine: netback model, routes, "why" explainer, historical data | TBD | `netback.py`, `routes.py`, `explain.py`, `history/`, `data/` |
-| Live AIS feed, FastAPI backend, Leaflet map | TBD | `backend/`, `frontend/` |
-
-The contract between the two halves is the Python `evaluate()` interface and the JSON formats in [`docs/teammate_handover_model_and_history.md`](docs/teammate_handover_model_and_history.md).
+| Python: live AIS feed, FastAPI backend, netback model, routes, "why" explainer, event logic | jzs87 | `backend/`, `engine/`, `tests/` |
+| UI (live and history modes) and historical data collection | neeravssoni | `frontend/`, `mock/`, `data/*.csv` |
 
 ## Docs
 
-- [`docs/teammate_handover_model_and_history.md`](docs/teammate_handover_model_and_history.md): model, routes, explainer, history and checkpoints
-- [`docs/LNG_Navigator_MVP_handover.md`](docs/LNG_Navigator_MVP_handover.md): spec for the single-page HTML prototype
+- [Build plan](https://claude.ai/artifact/FBvHtHrMc9FpFkYTF3fSM3) (Claude doc): schedule, checkpoints, risks, demo script
+- [`docs/engine_spec_model_and_explainer.md`](docs/engine_spec_model_and_explainer.md): the Python side: model, routes, explainer, history logic
+- [`docs/teammate_handover_ui_and_data.md`](docs/teammate_handover_ui_and_data.md): the UI side: screens, API contract with mock examples, data to collect
+- [`docs/LNG_Navigator_MVP_handover.md`](docs/LNG_Navigator_MVP_handover.md): original single-page prototype spec (superseded, kept for reference)
 - [`data/market_data_2026-11-28.json`](data/market_data_2026-11-28.json): price snapshot with sources (refresh before the demo)
+
+## Running things
+
+- Live AIS recorder: `python backend/ais_lng_test.py --minutes 120` (needs `pip install websockets certifi`, `AISSTREAM_API_KEY` and, on macOS, `export SSL_CERT_FILE=$(python3 -m certifi)`)
+- Model demo on today's prices: `python -m engine.demo`
+- Tests: `python -m pytest tests`
+
+Deadline: submissions close **14:30 Sunday 29 November**; feature freeze 11:30 Sunday.
 
 ## Working together
 

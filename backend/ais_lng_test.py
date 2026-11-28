@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""
+ais_lng_test.py - CamHack 2026 feasibility test.
+
+Question: can a free AIS feed (aisstream.io) show LNG carriers at the
+US Gulf export terminals, with positions and declared destinations?
+
+Setup:
+    pip install websockets
+    macOS/Linux:        export AISSTREAM_API_KEY="your-key"
+    Windows PowerShell: $env:AISSTREAM_API_KEY="your-key"
+
+Run:
+    python ais_lng_test.py                # record until Ctrl+C
+    python ais_lng_test.py --minutes 120  # record for 2 hours, then report
+    python ais_lng_test.py --report       # summarise what has been recorded
+
+Optional: put lng_carriers.txt next to this script, one ship name or MMSI
+per line, to mark known LNG carriers.
+
+Note: ship names, sizes and destinations are broadcast only every ~6 minutes,
+so give it 10-15 minutes before judging.
+"""
+import argparse
+import asyncio
+import json
+import math
+import os
+import sqlite3
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+URL = "wss://stream.aisstream.io/v0/stream"
+
+# US Gulf coast, Corpus Christi (TX) to the Mississippi delta (LA).
+# Format required by aisstream: [[lat1, lon1], [lat2, lon2]]
+BOUNDING_BOX = [[27.0, -98.0], [30.5, -88.0]]
+
+# Approximate LNG export terminal locations - check on a map and adjust.
+TERMINALS = {
+    "Sabine Pass LNG": (29.74, -93.87),
+    "Cameron LNG": (30.04, -93.33),
+    "Calcasieu Pass LNG": (29.78, -93.34),
+    "Freeport LNG": (28.94, -95.31),
+    "Corpus Christi LNG": (27.89, -97.27),
+    "Plaquemines LNG": (29.60, -89.90),
+}
+TERMINAL_RADIUS_KM = 6.0
+
+HERE = Path(__file__).resolve().parent
+DB_PATH = HERE / "ais_lng.sqlite"
+NAMES_PATH = HERE / "lng_carriers.txt"
+
+
+# ---------- storage ----------
+
+def open_db(path=DB_PATH):
+    db = sqlite3.connect(path)
+    db.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS positions (
+            mmsi INTEGER, ts TEXT, lat REAL, lon REAL,
+            sog REAL, cog REAL, nav_status INTEGER, name TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_pos_mmsi ON positions(mmsi);
+        CREATE TABLE IF NOT EXISTS static (
+            mmsi INTEGER PRIMARY KEY, name TEXT, imo INTEGER, ship_type INTEGER,
+            length REAL, beam REAL, draught REAL, destination TEXT, eta TEXT,
+            updated TEXT
+        );
+        """
+    )
+    return db
+
+
+def clean(s):
+    if s is None:
+        return None
+    s = str(s).replace("@", " ").strip()
+    return s or None
+
+
+def now_iso():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def handle_message(msg, db):
+    """Store one aisstream message. Returns the message type it handled, or None."""
+    mtype = msg.get("MessageType")
+    meta = msg.get("MetaData") or {}
+    body = (msg.get("Message") or {}).get(mtype) or {}
+    mmsi = meta.get("MMSI") or body.get("UserID")
+    if not mmsi:
+        return None
+    ts = clean(meta.get("time_utc")) or now_iso()
+
+    if mtype == "PositionReport":
+        lat = body.get("Latitude", meta.get("latitude"))
+        lon = body.get("Longitude", meta.get("longitude"))
+        if lat is None or lon is None or abs(lat) > 90 or abs(lon) > 180:
+            return None
+        db.execute(
+            "INSERT INTO positions VALUES (?,?,?,?,?,?,?,?)",
+            (mmsi, ts, lat, lon, body.get("Sog"), body.get("Cog"),
+             body.get("NavigationalStatus"), clean(meta.get("ShipName"))),
+        )
+        return mtype
+
+    if mtype == "ShipStaticData":
+        dim = body.get("Dimension") or {}
+        length = (dim.get("A") or 0) + (dim.get("B") or 0) or None
+        beam = (dim.get("C") or 0) + (dim.get("D") or 0) or None
+        eta = body.get("Eta") or {}
+        eta_s = None
+        if eta.get("Month"):
+            eta_s = "{:02d}-{:02d} {:02d}:{:02d}".format(
+                eta.get("Month", 0), eta.get("Day", 0),
+                eta.get("Hour", 0), eta.get("Minute", 0))
+        db.execute(
+            "INSERT OR REPLACE INTO static VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (mmsi, clean(body.get("Name")) or clean(meta.get("ShipName")),
+             body.get("ImoNumber"), body.get("Type"), length, beam,
+             body.get("MaximumStaticDraught"), clean(body.get("Destination")),
+             eta_s, ts),
+        )
+        return mtype
+    return None
+
+
+# ---------- classification ----------
+
+def haversine_km(a, b):
+    lat1, lon1 = map(math.radians, a)
+    lat2, lon2 = map(math.radians, b)
+    h = (math.sin((lat2 - lat1) / 2) ** 2
+         + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2)
+    return 6371 * 2 * math.asin(math.sqrt(h))
+
+
+def nearest_terminal(lat, lon):
+    best = min(TERMINALS.items(), key=lambda kv: haversine_km((lat, lon), kv[1]))
+    return best[0], haversine_km((lat, lon), best[1])
+
+
+def load_names(path=NAMES_PATH):
+    if not path.exists():
+        return set()
+    out = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.split("#")[0].strip().upper()
+        if line:
+            out.add(line)
+    return out
+
+
+def classify(row, names):
+    """row: dict with static + last position fields. Returns (label, reasons)."""
+    reasons = []
+    name = (row.get("name") or "").upper()
+    if name in names or str(row.get("mmsi")) in names:
+        reasons.append("on your LNG list")
+    t, L, B, d = (row.get("ship_type"), row.get("length"),
+                  row.get("beam"), row.get("draught"))
+    big_or_unknown = (L is None or L >= 200) and (t is None or 80 <= t <= 89)
+    if row.get("term_km") is not None and row["term_km"] <= TERMINAL_RADIUS_KM \
+            and big_or_unknown:  # skip tugs, pilot boats etc. near the terminal
+        reasons.append("at {} ({:.1f} km)".format(row["terminal"], row["term_km"]))
+    if t and 80 <= t <= 89 and L and 270 <= L <= 350 and B and 40 <= B <= 56 \
+            and (d is None or d <= 13):
+        reasons.append("tanker with LNG-carrier size ({:.0f}x{:.0f} m)".format(L, B))
+    if reasons and (reasons[0] == "on your LNG list" or reasons[0].startswith("at ")):
+        return "LIKELY", reasons
+    if reasons:
+        return "POSSIBLE", reasons
+    return None, reasons
+
+
+def is_vague_destination(dest):
+    if not dest:
+        return True
+    d = dest.upper()
+    return any(k in d for k in ("ORDER", "TBA", "TBN", "UNKNOWN", "OPL"))
+
+
+def summarise(db, names):
+    rows = {}
+    for mmsi, name, imo, t, L, B, d, dest, eta, upd in db.execute("SELECT * FROM static"):
+        rows[mmsi] = dict(mmsi=mmsi, name=name, ship_type=t, length=L, beam=B,
+                          draught=d, destination=dest, eta=eta, n_pos=0)
+    for mmsi, n, ts, lat, lon, sog, pname in db.execute(
+        """SELECT p.mmsi, c.n, p.ts, p.lat, p.lon, p.sog, p.name FROM positions p
+           JOIN (SELECT mmsi, COUNT(*) n, MAX(rowid) r FROM positions GROUP BY mmsi) c
+           ON p.rowid = c.r"""):
+        r = rows.setdefault(mmsi, dict(mmsi=mmsi, name=pname))
+        term, km = nearest_terminal(lat, lon)
+        r.update(n_pos=n, last_ts=ts, lat=lat, lon=lon, sog=sog,
+                 terminal=term, term_km=km)
+        if not r.get("name"):
+            r["name"] = pname
+    out = []
+    for r in rows.values():
+        label, reasons = classify(r, names)
+        r["label"], r["reasons"] = label, reasons
+        out.append(r)
+    return out
+
+
+def print_report(db, names):
+    rows = summarise(db, names)
+    n_pos = db.execute("SELECT COUNT(*) FROM positions").fetchone()[0]
+    tankers = [r for r in rows if r.get("ship_type") and 80 <= r["ship_type"] <= 89]
+    lng = [r for r in rows if r["label"]]
+    lng.sort(key=lambda r: (r["label"] != "LIKELY", r.get("name") or ""))
+
+    print("\n=== AIS LNG feasibility report ({}) ===".format(now_iso()))
+    print("Ships seen: {}   position reports: {}   tankers: {}   LNG candidates: {}"
+          .format(len(rows), n_pos, len(tankers), len(lng)))
+    if not lng:
+        print("No LNG candidates yet. Give it 15+ minutes (static data is sent every ~6 min).")
+    for r in lng:
+        print("\n[{}] {}  (MMSI {})".format(r["label"], r.get("name") or "?", r["mmsi"]))
+        print("   destination: {}{}   ETA: {}".format(
+            r.get("destination") or "-",
+            "  <- undecided/vague" if is_vague_destination(r.get("destination")) else "",
+            r.get("eta") or "-"))
+        if r.get("lat") is not None:
+            print("   last seen {} at {:.3f}, {:.3f}, speed {} kn, {} position reports".format(
+                r.get("last_ts"), r["lat"], r["lon"], r.get("sog"), r.get("n_pos")))
+        print("   why: " + "; ".join(r["reasons"]))
+
+    likely = [r for r in lng if r["label"] == "LIKELY"]
+    moving = [r for r in lng if (r.get("n_pos") or 0) >= 3]
+    with_dest = [r for r in lng if r.get("destination")]
+    vague = [r for r in lng if is_vague_destination(r.get("destination"))]
+    print("\n--- Verdict ---")
+    print("Likely LNG carriers: {}   with 3+ position updates: {}   "
+          "with a destination: {}   vague/undecided: {}"
+          .format(len(likely), len(moving), len(with_dest), len(vague)))
+    ok = len(likely) >= 3 and len(moving) >= 3 and len(with_dest) >= 1
+    print("PASS: the feed is good enough for the demo." if ok else
+          "NOT YET: keep recording, add names to lng_carriers.txt, or check terminal coordinates.")
+
+
+# ---------- streaming ----------
+
+async def stream(api_key, minutes, db, names):
+    import websockets  # pip install websockets
+
+    sub = {
+        "APIKey": api_key,
+        "BoundingBoxes": [BOUNDING_BOX],
+        "FilterMessageTypes": ["PositionReport", "ShipStaticData"],
+    }
+    deadline = time.time() + minutes * 60 if minutes else None
+    counts = {"PositionReport": 0, "ShipStaticData": 0}
+    last_print = time.time()
+    backoff = 2
+
+    while deadline is None or time.time() < deadline:
+        try:
+            async with websockets.connect(URL, ping_interval=20, ping_timeout=20) as ws:
+                await ws.send(json.dumps(sub))  # must be sent within 3 s of connecting
+                print("Connected. Recording... (Ctrl+C to stop)")
+                backoff = 2
+                async for raw in ws:
+                    msg = json.loads(raw)
+                    if "error" in msg or "Error" in msg:
+                        print("Server error:", msg)
+                        print("Check that your API key is correct.")
+                        return
+                    t = handle_message(msg, db)
+                    if t:
+                        counts[t] += 1
+                    if time.time() - last_print >= 60:
+                        db.commit()
+                        rows = summarise(db, names)
+                        n_lng = sum(1 for r in rows if r["label"])
+                        print("[{}] positions {}  static {}  ships {}  LNG candidates {}".format(
+                            datetime.now().strftime("%H:%M"), counts["PositionReport"],
+                            counts["ShipStaticData"], len(rows), n_lng))
+                        last_print = time.time()
+                    if deadline and time.time() >= deadline:
+                        break
+        except (OSError, asyncio.TimeoutError, Exception) as e:  # reconnect on drops
+            if isinstance(e, KeyboardInterrupt):
+                raise
+            print("Connection dropped ({}). Reconnecting in {} s...".format(
+                type(e).__name__, backoff))
+            db.commit()
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, 60)
+    db.commit()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--report", action="store_true", help="summarise recorded data and exit")
+    ap.add_argument("--minutes", type=float, default=None, help="stop after N minutes")
+    args = ap.parse_args()
+
+    db = open_db()
+    names = load_names()
+    if names:
+        print("Loaded {} names from {}".format(len(names), NAMES_PATH.name))
+
+    if args.report:
+        print_report(db, names)
+        return
+
+    key = os.environ.get("AISSTREAM_API_KEY") or input("aisstream API key: ").strip()
+    if not key:
+        sys.exit("No API key given.")
+    try:
+        asyncio.run(stream(key, args.minutes, db, names))
+    except KeyboardInterrupt:
+        print("\nStopped.")
+    finally:
+        db.commit()
+        print_report(db, names)
+        db.close()
+
+
+if __name__ == "__main__":
+    main()
