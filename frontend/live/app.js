@@ -130,7 +130,7 @@
     return nm;
   }
   const movedText = s => { const nm = movedNm(s.est_track); return nm < 1 ? 'under 1 nm' : `about ${nm < 20 ? Math.round(nm) : Math.round(nm / 5) * 5} nm`; };
-  const money = v => { const a = Math.abs(v); return `${v < 0 ? '−' : ''}$${a >= 1e6 ? (a / 1e6).toFixed(1) + 'm' : Math.round(a / 1e3) + 'k'}`; };
+  const money = v => { const a = Math.abs(v); if (a < 500) return '$0'; return `${v < 0 ? '−' : ''}$${a >= 1e6 ? (a / 1e6).toFixed(1) + 'm' : Math.round(a / 1e3) + 'k'}`; };
 
   function drawShips() {
     const list = ships.map(s => {
@@ -195,7 +195,8 @@
     const gapUsd = x.gap_usd != null ? x.gap_usd : x.gap * perCargo;
     const usd = r => r.effect_usd != null ? r.effect_usd : r.effect * perCargo;
     const best = s.best_dest, mine = s.guessed_dest;
-    const bars = reasons.filter(r => r.effect != null);
+    // a reason worth less than $5k on this cargo isn't worth a bar (e.g. nothing left over for contracts)
+    const bars = reasons.filter(r => r.effect != null && Math.abs(usd(r)) >= 5000);
     const text = reasons.filter(r => r.effect == null);
     const adds = x.method != null;                 // newer backends: the bars sum to the total
     const scale = Math.max(gapUsd, ...bars.map(r => Math.abs(usd(r))));
