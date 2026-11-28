@@ -1,0 +1,12 @@
+{
+  "mmsi": 999000003,
+  "gap": null,
+  "reasons": [
+    {
+      "factor": "Keeping options open",
+      "effect": null,
+      "signal": "AIS destination: FOR ORDERS"
+    }
+  ],
+  "summary": "The ship hasn't committed to a destination yet (AIS says \"FOR ORDERS\"), so waiting keeps its options open."
+}

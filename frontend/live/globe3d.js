@@ -1,0 +1,513 @@
+/* The live map: one 3D globe, seen at a tilt from low orbit so the horizon curves across the top.
+
+   Drag to move around, scroll to zoom (zooming out levels the view to straight down),
+   click a route in the side panel to fly to it.
+
+   three.js (WebGL) is imported from its full CDN address. Route lines use three's Line2 add-ons
+   (constant-width, dashed lines), which need the import map in index.html. Where the import map
+   doesn't work (some embedded previews), the page falls back to its own simpler ribbon lines. The Earth's surface is painted
+   in the page's own dark style from the land outline in land.js (Natural Earth, public domain).
+
+   app.js uses:  await Globe.ready;  Globe.setRoutes([...]);  Globe.setPlaces([...]);  Globe.setShips([...], onClick);
+                 Globe.emphasize(routeId | null);
+                 Globe.highlight(id, on);  Globe.flyTo(lat, lon, alt);  Globe.flyToRoute(id). */
+const Globe = (() => {
+  const D2R = Math.PI / 180;
+  const MAX_TILT = 52;                    // degrees from straight down, when zoomed in
+  const view = { lat: 18, lon: -76, alt: 1.05 };   // alt: camera height in Earth radii
+  const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
+  let THREE, pxScale = 0.001, Line2 = null, LineMaterial = null, LineGeometry = null;
+  let renderer, scene, camera, host, labelLayer, routeLabelLayer, shipLayer, w = 1, h = 1;
+  let ships = [], trails = [], routeLabels = [], emphasized = null, hovered = null, focusLines = [];
+  let flight = null;
+  const routes = {};                      // id -> {line, under, style, mid}
+  let labels = [];                        // {el, v: Vector3, dir}
+
+  // Earth radius 1. Matches three's SphereGeometry texture layout: lon 0 at +X, lon 90°E at -Z.
+  const toVec = (lat, lon, r = 1) => {
+    const p = lat * D2R, l = lon * D2R;
+    return new THREE.Vector3(r * Math.cos(p) * Math.cos(l), r * Math.sin(p), -r * Math.cos(p) * Math.sin(l));
+  };
+  const north = (lat, lon) => {
+    const p = lat * D2R, l = lon * D2R;
+    return new THREE.Vector3(-Math.sin(p) * Math.cos(l), Math.cos(p), Math.sin(p) * Math.sin(l));
+  };
+  const tiltFor = alt => MAX_TILT * Math.min(1, Math.max(0, (2.4 - alt) / 1.8));
+
+  function placeCamera() {
+    const t = tiltFor(view.alt) * D2R;
+    const P = toVec(view.lat, view.lon), n = P.clone().normalize(), N = north(view.lat, view.lon);
+    camera.position.copy(P).addScaledVector(n, view.alt * Math.cos(t)).addScaledVector(N, -view.alt * Math.sin(t));
+    camera.up.copy(N);
+    camera.lookAt(P);
+  }
+
+  // The Earth's surface: the page's dark sea and land, coastlines and a 10° grid, painted onto an
+  // equirectangular canvas and wrapped round the sphere.
+  function surface() {
+    const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    const W = Math.min(8192, renderer.capabilities.maxTextureSize), H = W / 2;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const x = lon => (lon + 180) / 360 * W, y = lat => (90 - lat) / 180 * H;
+    g.fillStyle = css('--globe-sea'); g.fillRect(0, 0, W, H);
+    g.strokeStyle = css('--line'); g.lineWidth = W / 4096; g.globalAlpha = 0.7;
+    for (let lon = -180; lon <= 180; lon += 10) { g.beginPath(); g.moveTo(x(lon), 0); g.lineTo(x(lon), H); g.stroke(); }
+    for (let lat = -80; lat <= 80; lat += 10) { g.beginPath(); g.moveTo(0, y(lat)); g.lineTo(W, y(lat)); g.stroke(); }
+    g.globalAlpha = 1;
+    g.beginPath();
+    (window.GLOBE_LAND || []).forEach(poly => poly.forEach(ring => {
+      ring.forEach(([lon, lat], i) => i ? g.lineTo(x(lon), y(lat)) : g.moveTo(x(lon), y(lat)));
+      g.closePath();
+    }));
+    g.fillStyle = css('--globe-land'); g.fill('evenodd');
+    g.strokeStyle = css('--globe-coast'); g.lineWidth = W / 3000; g.stroke();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    return tex;
+  }
+
+  // The route files are drawn as straight lines on a flat map; follow the same path on the globe
+  // by adding a point every ~1° of latitude or longitude. Lifted slightly off the surface.
+  const labelCount = pts => { let len = 0; pts.forEach((p, i) => { if (i) len += p.distanceTo(pts[i - 1]); }); return Math.max(1, Math.round(len / 0.6)); };
+
+  function routePoints(waypoints) {
+    const out = [];
+    for (let i = 0; i < waypoints.length - 1; i++) {
+      const [la1, lo1] = waypoints[i], [la2, lo2] = waypoints[i + 1];
+      const n = Math.max(1, Math.ceil(Math.max(Math.abs(la2 - la1), Math.abs(lo2 - lo1))));
+      for (let k = 0; k < n; k++) out.push(toVec(la1 + (la2 - la1) * k / n, lo1 + (lo2 - lo1) * k / n, 1.003));
+    }
+    const [la, lo] = waypoints[waypoints.length - 1];
+    out.push(toVec(la, lo, 1.003));
+    return out;
+  }
+
+  // Route lines with the Line2 add-ons: constant width in pixels all the way to the horizon.
+  function makeLine2(points, { color, width, opacity, dashed }, order) {
+    const g = new LineGeometry();
+    g.setPositions(points.flatMap(p => [p.x, p.y, p.z]));
+    const dot = dashed === 'dot', long = dashed === 'long';
+    const m = new LineMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), linewidth: width, transparent: true,
+                                 opacity, dashed: !!dashed, dashSize: dot ? 0.004 : long ? 0.03 : 0.018,
+                                 gapSize: dot ? 0.009 : long ? 0.008 : 0.014, depthWrite: false });
+    m.resolution.set(w, h);
+    const line = new Line2(g, m);
+    if (dashed) line.computeLineDistances();
+    line.renderOrder = order;
+    scene.add(line);
+    return line;
+  }
+  // Line width, opacity and screen size, for either kind of line.
+  const setWidth = (line, v) => { if (line.material.uniforms.uWidth) line.material.uniforms.uWidth.value = v; else line.material.linewidth = v; };
+  const setOpacity = (line, v) => { if (line.material.uniforms.uOpacity) line.material.uniforms.uOpacity.value = v; else line.material.opacity = v; };
+  const setScreen = line => { if (line.material.uniforms.uPx) line.material.uniforms.uPx.value = pxScale; else line.material.resolution.set(w, h); };
+
+  // Fallback route lines: a ribbon lying on the surface whose width is set in screen pixels, so lines stay
+  // the same thickness at any zoom. Dashes are measured along the route.
+  // They test against the Earth (so the far side is hidden) but not against each other, and draw
+  // in a fixed order: dark outlines first, then the coloured lines on top.
+  function makeLine(points, style, order) {
+    if (Line2) return makeLine2(points, style, order);
+    const { color, width, opacity, dashed } = style;
+    const n = points.length, pos = [], off = [], side = [], dist = [], idx = [];
+    let d = 0;
+    for (let i = 0; i < n; i++) {
+      const p = points[i];
+      if (i) d += p.distanceTo(points[i - 1]);
+      const t = points[Math.min(n - 1, i + 1)].clone().sub(points[Math.max(0, i - 1)]).normalize();
+      const o = new THREE.Vector3().crossVectors(t, p.clone().normalize()).normalize();
+      for (const s of [-1, 1]) { pos.push(p.x, p.y, p.z); off.push(o.x, o.y, o.z); side.push(s); dist.push(d); }
+      if (i < n - 1) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('off', new THREE.Float32BufferAttribute(off, 3));
+    g.setAttribute('side', new THREE.Float32BufferAttribute(side, 1));
+    g.setAttribute('dist', new THREE.Float32BufferAttribute(dist, 1));
+    g.setIndex(idx);
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: opacity }, uWidth: { value: width },
+                  uPx: { value: pxScale }, uDash: { value: dashed === 'long' ? 3 : dashed === 'dot' ? 2 : dashed ? 1 : 0 } },
+      vertexShader: `attribute vec3 off; attribute float side; attribute float dist;
+        uniform float uWidth; uniform float uPx; varying float vSide; varying float vDist;
+        void main() {
+          float d = distance(cameraPosition, position);
+          vec3 p = position + off * side * (uWidth + 1.5) * 0.5 * d * uPx;
+          vSide = side; vDist = dist;
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: `uniform vec3 uColor; uniform float uOpacity; uniform float uDash; uniform float uWidth;
+        varying float vSide; varying float vDist;
+        void main() {
+          if (uDash > 2.5 && mod(vDist, 0.038) > 0.030) discard;
+          if (uDash > 1.5 && uDash < 2.5 && mod(vDist, 0.013) > 0.004) discard;
+          if (uDash > 0.5 && uDash < 1.5 && mod(vDist, 0.032) > 0.018) discard;
+          float edge = 1.5 / (uWidth + 1.5);
+          float a = 1.0 - smoothstep(1.0 - edge, 1.0, abs(vSide));
+          gl_FragColor = vec4(uColor, uOpacity * a);
+        }`,
+    });
+    const line = new THREE.Mesh(g, m);
+    line.renderOrder = order;
+    line.frustumCulled = false;
+    scene.add(line);
+    return line;
+  }
+
+  function atmosphere() {
+    // soft blue halo around the limb
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `varying vec3 vN; varying vec3 vP;
+        void main() { vN = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.0); vP = p.xyz; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `varying vec3 vN; varying vec3 vP;
+        void main() { float d = dot(vN, normalize(-vP)); float i = pow(clamp(-d, 0.0, 1.0), 2.2) * 1.6;
+          gl_FragColor = vec4(0.36, 0.78, 0.89, 1.0) * i * 0.45; }`,
+    });
+    scene.add(new THREE.Mesh(new THREE.SphereGeometry(1.06, 96, 96), mat));
+    // thin bright rim on the Earth itself
+    const rim = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `varying vec3 vN; varying vec3 vP;
+        void main() { vN = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.0); vP = p.xyz; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `varying vec3 vN; varying vec3 vP;
+        void main() { float f = pow(1.0 - max(dot(vN, normalize(-vP)), 0.0), 3.0);
+          gl_FragColor = vec4(0.36, 0.78, 0.89, 1.0) * f * 0.35; }`,
+    });
+    scene.add(new THREE.Mesh(new THREE.SphereGeometry(1.002, 96, 96), rim));
+  }
+
+  function resize() {
+    const r = host.getBoundingClientRect();
+    w = Math.max(1, r.width); h = Math.max(1, r.height);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    // world units per screen pixel, per unit of distance from the camera
+    pxScale = 2 * Math.tan(camera.fov * D2R / 2) / h;
+    Object.values(routes).forEach(o => { setScreen(o.line); setScreen(o.under); });
+  }
+
+  const tmp = () => new THREE.Vector3();
+  const HULL = '<svg class="hull" viewBox="0 0 12 34" aria-hidden="true"><path class="h" d="M6 0.6C9.2 4.6 10.6 9 10.6 13.4V30.2Q10.6 33.4 7.4 33.4H4.6Q1.4 33.4 1.4 30.2V13.4C1.4 9 2.8 4.6 6 0.6Z"/><circle class="t" cx="6" cy="9.6" r="2.6"/><circle class="t" cx="6" cy="15.4" r="2.6"/><circle class="t" cx="6" cy="21.2" r="2.6"/><circle class="t" cx="6" cy="27" r="2.6"/><rect class="b" x="3" y="30.4" width="6" height="2" rx=".6"/></svg>';
+  function placeLabels() {
+    const cam = camera.position, v = tmp(), a = tmp();
+    labels.concat(ships, routeLabels).forEach(lb => {
+      // on the near side of the globe? (a surface point is visible when n·camera > 1)
+      const facing = lb.v.clone().normalize().dot(cam) > 1.02;
+      v.copy(lb.v).project(camera);
+      const on = facing && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+      lb.el.style.display = on ? '' : 'none';
+      if (!on) return;
+      const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
+      lb.el.style.transform = `translate(${x}px, ${y}px)`;
+      lb.x = x; lb.y = y; lb.on = true;
+      if (lb.ahead && lb.turn) {
+        // the screen direction from this point towards `ahead` (ship heading, or along the route)
+        a.copy(lb.ahead).project(camera);
+        let deg = Math.atan2((1 - a.y) / 2 * h - y, (a.x + 1) / 2 * w - x) * 180 / Math.PI;
+        if (lb.turn === 'hull') deg += 90;
+        else if (deg > 90 || deg < -90) deg += 180;          // keep route text the right way up
+        lb.rot.style.setProperty(lb.turn === 'hull' ? '--hd' : '--ang', deg + 'deg');
+      }
+    });
+    // ship names and route labels keep clear of the place labels (chokepoint buttons above all)
+    const obstacles = labelBoxes(labelLayer, '.lbl');
+    const taken = placeNames(ships.filter(s => s.el.style.display !== 'none'), obstacles);
+    routeLabels.forEach(l => { if (l.el.style.display === 'none') l.x = null; });
+    declutterRouteLabels(routeLabels, taken);
+  }
+
+  // Route labels: keep as many as fit without overlapping, US Gulf routes first.
+  function declutterRouteLabels(items, obstacles = []) {
+    const placed = obstacles.slice();
+    items.slice().sort((a, b) => (b.focus ? 2 : b.us ? 1 : 0) - (a.focus ? 2 : a.us ? 1 : 0)).forEach(l => {
+      if (l.x == null) return;
+      const hw = l.w / 2 + 4, hh = 9;
+      const box = [l.x - hw, l.y - hh, l.x + hw, l.y + hh];
+      const hit = placed.some(p => box[0] < p[2] && box[2] > p[0] && box[1] < p[3] && box[3] > p[1]);
+      l.el.style.visibility = hit ? 'hidden' : '';
+      if (!hit) placed.push(box);
+    });
+  }
+
+
+
+  const overlaps = (b, list) => list.some(p => b[0] < p[2] && b[2] > p[0] && b[1] < p[3] && b[3] > p[1]);
+  // Screen boxes of the place labels (chokepoint buttons, terminals, destinations), relative to `root`.
+  function labelBoxes(root, selector) {
+    const r0 = root.getBoundingClientRect();
+    return [...root.querySelectorAll(selector)].filter(el => el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden')
+      .map(el => { const r = el.getBoundingClientRect(); return [r.left - r0.left - 3, r.top - r0.top - 3, r.right - r0.left + 3, r.bottom - r0.top + 3]; })
+      .filter(b => b[2] > b[0]);
+  }
+  // Put each name in the first free spot round its ship; hide it only if all four are taken.
+  const SPOTS = ['below', 'above', 'right', 'left'];
+  function placeNames(items, obstacles) {
+    const placed = obstacles.slice();
+    items.slice().sort((a, b) => (b.selected ? 1 : 0) - (a.selected ? 1 : 0)).forEach(s => {
+      const w = s.nameW, hw = w / 2, x = s.x, y = s.y;
+      const hh = s.nameH || 16;
+      const boxes = { below: [x - hw, y + 12, x + hw, y + 12 + hh], above: [x - hw, y - 12 - hh, x + hw, y - 12],
+                      right: [x + 14, y - hh / 2, x + 14 + w, y + hh / 2], left: [x - 14 - w, y - hh / 2, x - 14, y + hh / 2] };
+      const spot = SPOTS.find(k => !overlaps(boxes[k], placed));
+      s.name.style.visibility = spot ? '' : 'hidden';
+      if (spot) { s.name.dataset.spot = spot; placed.push(boxes[spot]); }
+    });
+    return placed;
+  }
+
+  // Labels along a route at fractions of its length, turned to follow it, in a gap in the line.
+  function addRouteLabels(id, pts, text, fracs, opts = {}) {
+    let len = 0;
+    const cum = pts.map((p, i) => (len += i ? p.distanceTo(pts[i - 1]) : 0));
+    fracs.forEach(f => {
+      let i = cum.findIndex(c => c >= len * f);
+      if (i < 0) i = pts.length - 1;
+      i = Math.max(1, i);
+      const el = document.createElement('div');
+      el.className = 'route-lbl' + (opts.cls ? ' ' + opts.cls : '');
+      el.innerHTML = '<span></span>';
+      el.firstChild.textContent = text;
+      routeLabelLayer.appendChild(el);
+      routeLabels.push({ id, el, rot: el.firstChild, turn: 'route', v: pts[i - 1].clone(), ahead: pts[Math.min(pts.length - 1, i + 2)].clone(),
+                         us: !!opts.us, focus: !!opts.focus, w: text.length * 7 + 12 });
+    });
+    return len;
+  }
+
+  // Route styles: the normal look, a highlight on hover, and one route picked out (the
+  // selected ship's best route) with the rest faded.
+  function styleRoute(id) {
+    const o = routes[id]; if (!o) return;
+    const on = id === hovered || id === emphasized;
+    const faded = emphasized && !on;
+    routeLabels.filter(l => l.id === id).forEach(l => { l.el.classList.toggle('faded', !!faded); l.el.classList.toggle('hl', on); });
+    const width = on ? o.style.width + (id === emphasized ? 4 : 3) : o.style.width;
+    setWidth(o.line, width);
+    setWidth(o.under, width + 3);
+    setOpacity(o.line, on ? 1 : faded ? o.style.opacity * 0.3 : o.style.opacity);
+    setOpacity(o.under, faded ? 0.2 : 0.55);
+  }
+
+  function tick(now) {
+    if (flight) {
+      const k = Math.min(1, (now - flight.t0) / flight.ms), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      // fly up and back down when going far
+      const hop = Math.sin(Math.PI * k) * flight.hop;
+      view.lat = flight.from.lat + (flight.to.lat - flight.from.lat) * e;
+      view.lon = flight.from.lon + (flight.to.lon - flight.from.lon) * e;
+      view.alt = flight.from.alt + (flight.to.alt - flight.from.alt) * e + hop;
+      if (k >= 1) flight = null;
+    }
+    placeCamera();
+    renderer.render(scene, camera);
+    placeLabels();
+    requestAnimationFrame(tick);
+  }
+
+  function controls() {
+    let drag = null;
+    host.addEventListener('pointerdown', e => {
+      if (e.target.closest('.g-lbl')) return;
+      drag = { x: e.clientX, y: e.clientY }; flight = null;
+      host.setPointerCapture(e.pointerId); host.classList.add('grabbing');
+    });
+    host.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      drag = { x: e.clientX, y: e.clientY };
+      const k = view.alt * 75 / h;                       // degrees per pixel
+      view.lat = Math.max(-72, Math.min(72, view.lat + dy * k));
+      view.lon -= dx * k / Math.max(0.3, Math.cos(view.lat * D2R));
+    });
+    const end = () => { drag = null; host.classList.remove('grabbing'); };
+    host.addEventListener('pointerup', end);
+    host.addEventListener('pointercancel', end);
+    // + / − buttons: zoom in or out by the same step as a scroll notch or two
+    host.querySelectorAll('.gzoom button').forEach(b => {
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('click', e => {
+        e.stopPropagation();
+        const to = Math.max(0.18, Math.min(4, view.alt * (b.dataset.zoom === 'in' ? 0.7 : 1 / 0.7)));
+        flight = { t0: performance.now(), ms: 350, from: { ...view }, to: { ...view, alt: to }, hop: 0 };
+      });
+    });
+    host.addEventListener('wheel', e => {
+      e.preventDefault(); flight = null;
+      view.alt = Math.max(0.18, Math.min(4, view.alt * Math.exp(e.deltaY * 0.0012)));
+    }, { passive: false });
+  }
+
+  async function init() {
+    host = document.getElementById('globe');
+    THREE = await import(THREE_URL);
+    try {
+      ({ Line2 } = await import('three/addons/lines/Line2.js'));
+      ({ LineMaterial } = await import('three/addons/lines/LineMaterial.js'));
+      ({ LineGeometry } = await import('three/addons/lines/LineGeometry.js'));
+    } catch (e) {
+      Line2 = null;
+      console.info('Line2 add-ons unavailable here; using simple route lines.', e.message);
+    }
+    // Colours go to our own shaders as written in style.css (no colour-space conversion).
+    THREE.ColorManagement.enabled = false;
+
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    host.appendChild(renderer.domElement);
+    labelLayer = document.createElement('div');
+    labelLayer.className = 'g-labels';
+    host.appendChild(labelLayer);
+    routeLabelLayer = document.createElement('div');
+    routeLabelLayer.className = 'g-labels';
+    host.insertBefore(routeLabelLayer, labelLayer);
+    shipLayer = document.createElement('div');
+    shipLayer.className = 'g-labels g-ships';
+    host.appendChild(shipLayer);
+
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(42, 1, 0.005, 200);
+
+    scene.add(new THREE.Mesh(new THREE.SphereGeometry(1, 160, 160), new THREE.MeshBasicMaterial({ map: surface() })));
+    atmosphere();
+
+    controls();
+    new ResizeObserver(resize).observe(host);
+    resize();
+    requestAnimationFrame(tick);
+  }
+
+  const ready = init();
+
+  return {
+    ready,
+    // [{id, waypoints: [[lat, lon], ...], color, width, opacity, dashed}]
+    setRoutes(list) {
+      Object.values(routes).forEach(o => { scene.remove(o.line); scene.remove(o.under); });
+      routeLabels.forEach(l => l.el.remove());
+      routeLabels = [];
+      list.forEach(r => {
+        const pts = routePoints(r.waypoints);
+        // a label every ~35° along the route, in a gap: the label's background is the sea
+        if (r.label) {
+          const n = labelCount(pts);
+          addRouteLabels(r.id, pts, r.label, [...Array(n).keys()].map(k => (k + 0.5) / n), { us: r.us });
+        }
+        const under = makeLine(pts, { color: 0x05121a, width: r.width + 3, opacity: 0.55 }, 1);
+        const line = makeLine(pts, r, 2);
+        routes[r.id] = { line, under, style: r, mid: r.waypoints[Math.floor(r.waypoints.length / 2)] };
+      });
+      Object.keys(routes).forEach(styleRoute);
+    },
+    // [{mmsi, name, lat, lon, heading, trail: [[lat, lon], ...], color, dim, watch, selected, title}]
+    setShips(list, onClick) {
+      shipLayer.innerHTML = '';
+      trails.forEach(t => scene.remove(t));
+      trails = [];
+      ships = list.map(sh => {
+        const el = document.createElement('div');
+        el.className = 'g-lbl';
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `g-ship${sh.selected ? ' sel' : ''}${sh.estimated ? ' est' : ''}`;
+        b.style.setProperty('--c', sh.color);
+        b.title = sh.title || sh.name;
+        b.setAttribute('aria-label', sh.title || sh.name);
+        b.innerHTML = HULL;
+        b.addEventListener('click', e => { e.stopPropagation(); onClick && onClick(sh.mmsi); });
+        el.appendChild(b);
+        const nm = document.createElement('span');
+        nm.className = 'ship-name' + (sh.selected ? ' sel' : '');
+        nm.textContent = sh.name;
+        if (sh.sub) { const sm = document.createElement('small'); sm.textContent = sh.sub; nm.appendChild(sm); }
+        el.appendChild(nm);
+        shipLayer.appendChild(el);
+        // estimated: the real trail stops at the last report; the estimate is a dashed line on from there
+        if (sh.estimated && sh.estTrack && sh.estTrack.length > 1) {
+          trails.push(makeLine(routePoints(sh.estTrack), { color: sh.color, width: 2.5, opacity: 0.9, dashed: 'dash' }, 3));
+        }
+        if (sh.trail && sh.trail.length > 1) {
+          const pts = sh.trail.map(([la, lo]) => toVec(la, lo, 1.003)).concat(sh.estimated ? [] : [toVec(sh.lat, sh.lon, 1.003)]);
+          const t = makeLine(pts, { color: sh.color, width: sh.selected ? 3 : 2, opacity: 0.8 }, 3);
+          trails.push(t);
+        }
+        // a point a little way along the heading, to turn the icon on screen
+        const hd = (sh.heading || 0) * D2R;
+        const ahead = toVec(sh.lat + 0.5 * Math.cos(hd), sh.lon + 0.5 * Math.sin(hd) / Math.max(0.2, Math.cos(sh.lat * D2R)), 1.003);
+        return { el, v: toVec(sh.lat, sh.lon, 1.003), ahead, turn: 'hull', rot: b, name: nm,
+                 nameW: Math.max(sh.name.length * (sh.selected ? 8.5 : 7.2), (sh.sub || '').length * 5.6) + 6,
+                 nameH: sh.sub ? 28 : 16, selected: sh.selected };
+      });
+    },
+    // The open ship: its best route bright green, the route it's on dashed red with "CURRENT ROUTE"
+    // labels between the usual ones; other routes fade (emphasize).
+    focus(bestId, curId, colors) {
+      this.emphasize(bestId || curId || null);
+      focusLines.forEach(l => scene.remove(l));
+      focusLines = [];
+      routeLabels.filter(l => l.focus).forEach(l => l.el.remove());
+      routeLabels = routeLabels.filter(l => !l.focus);
+      const draw = (id, style) => {
+        const o = routes[id]; if (!o) return null;
+        const pts = routePoints(o.style.waypoints);
+        focusLines.push(makeLine(pts, { color: 0x05121a, width: style.width + 3, opacity: 0.6 }, 4));
+        focusLines.push(makeLine(pts, style, 5));
+        return pts;
+      };
+      if (bestId) draw(bestId, { color: colors.best, width: 5, opacity: 1 });
+      if (curId && curId !== bestId) {
+        const pts = draw(curId, { color: colors.current, width: 4, opacity: 1, dashed: 'dash' });
+        if (pts) {
+          const n = labelCount(pts), fr = [];
+          for (let k = 0; k < n; k++) fr.push((k + 0.22) / n, (k + 0.78) / n);
+          addRouteLabels(curId, pts, 'CURRENT ROUTE', fr, { cls: 'cur', focus: true });
+        }
+      }
+    },
+    emphasize(id) {
+      const prev = emphasized;
+      emphasized = id || null;
+      [prev, emphasized].forEach(r => r && styleRoute(r));
+      if (!prev !== !emphasized) Object.keys(routes).forEach(styleRoute);
+    },
+    // [{lat, lon, html, cls, dir: 'top'|'bottom'|'left'|'right', dot: 'term'|'dest-eu'|...}]
+    // p.click: the label is a button that calls onClick(p.click) (the chokepoint labels)
+    setPlaces(list, onClick) {
+      labelLayer.innerHTML = '';
+      labels = list.map(p => {
+        const el = document.createElement('div');
+        el.className = `g-lbl dir-${p.dir || 'right'}`;
+        const tag = p.click ? `button type="button"${p.busy ? ' disabled' : ''}` : 'span';
+        el.innerHTML = (p.dot ? `<i class="g-dot ${p.dot}"></i>` : '') + (p.html ? `<${tag} class="lbl ${p.cls || ''}">${p.html}</${tag.split(' ')[0]}>` : '');
+        if (p.click) {
+          const b = el.querySelector('button');
+          b.setAttribute('aria-label', p.title || p.html);
+          b.addEventListener('click', e => { e.stopPropagation(); onClick && onClick(p.click); });
+        }
+        if (p.title) el.title = p.title;
+        labelLayer.appendChild(el);
+        return { el, v: toVec(p.lat, p.lon, 1.003) };
+      });
+    },
+    highlight(id, on) {
+      const prev = hovered;
+      hovered = on ? id : (hovered === id ? null : hovered);
+      [prev, id].forEach(r => r && styleRoute(r));
+    },
+    flyTo(lat, lon, alt = view.alt) {
+      // go the short way round
+      let dl = ((lon - view.lon) % 360 + 540) % 360 - 180;
+      const dist = Math.hypot(lat - view.lat, dl);
+      flight = { t0: performance.now(), ms: 900 + dist * 12, from: { ...view },
+                 to: { lat, lon: view.lon + dl, alt }, hop: Math.min(1.6, dist / 60) };
+    },
+    flyToRoute(id) {
+      const o = routes[id]; if (!o) return;
+      this.flyTo(o.mid[0], o.mid[1], 1.5);
+    },
+  };
+})();

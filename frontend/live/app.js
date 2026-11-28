@@ -1,0 +1,478 @@
+/* Live mode: ships, routes and chokepoints on two views of the same data, the 3D globe
+   (globe3d.js, the default) and a flat map (map2d.js), switched in the header.
+
+   - Ships (GET /api/ships) are coloured by what the model thinks of where each one is heading.
+     Only likely LNG carriers are shown, as small LNG-carrier icons pointing the way they're heading.
+     Routes are light grey with a label in a gap every so often (EUROPE/USA, JKM/USA · PANAMA);
+     chokepoint labels are boxed in their state's colour. Panama and Hormuz ships are the
+     "chokepoint watch".
+   - Chokepoint buttons cycle open -> restricted -> closed (POST /api/routes); everything redraws.
+   - Clicking a ship opens its panel: netbacks best first (GET /api/recommendations), with the
+     best route picked out on the map.
+   Next step (see build plan): the "why" card from API.explain(). */
+(() => {
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const C = { eu: css('--eu'), as: css('--as'), us: css('--us'), closed: css('--closed'), restricted: css('--restricted'),
+              open: css('--open'), bg: css('--bg'), agree: css('--agree'), disagree: css('--disagree'),
+              undecided: css('--undecided'), outside: css('--outside'), route: css('--route'), routeOpen: css('--route-open'), bestRoute: css('--best-route') };
+  const destColor = d => d === 'Europe' ? C.eu : C.as;
+  const destCls = d => d === 'Europe' ? 'eu' : d === 'Asia' ? 'as' : '';
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const routeName = r => r === 'Direct' ? 'Direct' : 'via ' + r;
+
+  /* ---------- routes ---------- */
+  // Four states per chokepoint (the backend's engine/routes.py): partial = partly restricted.
+  const STATE_RANK = { open: 0, partial: 1, restricted: 2, closed: 3 };
+  const NEXT_STATE = { open: 'partial', partial: 'restricted', restricted: 'closed', closed: 'open' };
+  const STATE_LABEL = { open: 'open', partial: 'partly restricted', restricted: 'restricted', closed: 'closed' };
+  let notes = {};                         // GET /api/route_notes
+  // A route is as bad as its worst chokepoint.
+  const routeState = (r, st) => r.chokepoints.reduce((w, c) => STATE_RANK[st[c]] > STATE_RANK[w] ? st[c] : w, 'open');
+
+  let lines = [], states = {}, ships = [], selected = null, recs = null, why = null, busy = false;
+
+  /* ---------- views ---------- */
+  let globeOk = false;                    // set once the globe has started (it needs WebGL)
+  let current = 'globe';
+  const views = () => globeOk ? [Globe, Flat] : [Flat];
+  const active = () => current === 'globe' && globeOk ? Globe : Flat;
+
+  function showView(name) {
+    current = name === 'map' || !globeOk ? 'map' : 'globe';
+    document.querySelector('.stage').dataset.view = current;
+    document.querySelectorAll('.viewtoggle button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === current)));
+    if (current === 'map') Flat.shown();
+  }
+  document.querySelectorAll('.viewtoggle button').forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
+
+  // All routes light grey. Restricted: dashed. Closed: faint and dotted. The chokepoint labels carry the colour.
+  function routeStyle(r) {
+    const st = routeState(r, states);
+    const us = r.origin === 'us_gulf';
+    const base = { color: C.route, width: us ? 2.5 : 2, opacity: us ? 0.85 : 0.5 };
+    if (st === 'closed') return { ...base, opacity: 0.3, dashed: 'dot' };
+    if (st === 'restricted') return { ...base, dashed: 'dash' };
+    if (st === 'partial') return { ...base, color: C.routeOpen, dashed: 'long' };   // lighter dash than restricted
+    return { ...base, color: C.routeOpen };         // open: a lighter shade
+  }
+  // "EUROPE/USA", "JKM/USA · PANAMA": where the route goes / where it starts, plus the way if there's a choice.
+  const routeLabel = r => `${r.dest === 'Europe' ? 'EUROPE' : r.dest === 'Asia' ? 'JKM' : String(r.dest).toUpperCase()}/${r.origin === 'us_gulf' ? 'USA' : 'QATAR'}`
+    + (r.route !== 'Direct' && lines.filter(x => x.origin === r.origin && x.dest === r.dest).length > 1 ? ' · ' + String(r.route).toUpperCase() : '');
+
+  function drawRoutes() {
+    const list = lines.map(r => ({ id: r.id, waypoints: r.waypoints, ...routeStyle(r), label: routeLabel(r), us: r.origin === 'us_gulf',
+      tip: `${r.dest} ${r.route === 'Direct' ? 'direct' : 'via ' + r.route} · ${r.distance_nm.toLocaleString()} nm · ${routeState(r, states)}` }));
+    views().forEach(v => v.setRoutes(list));
+  }
+
+  // The route line for a netback row: US Gulf routes, matched by destination and route.
+  const lineFor = n => n && lines.find(r => r.origin === 'us_gulf' && r.dest === n.dest && r.route === n.route);
+
+  /* ---------- places ---------- */
+  function drawPlaces() {
+    const places = [];
+    PLACES.terminals.forEach(t => places.push({ lat: t.at[0], lon: t.at[1], dot: 'term', title: t.name + (t.note ? ' · ' + t.note : '') }));
+    // The US terminals sit within ~4° of each other: one group label, names on hover.
+    places.push({ lat: 29.0, lon: -94.5, html: 'US Gulf terminals', cls: 'term', dir: 'left' });
+    places.push({ lat: 25.92, lon: 51.58, html: 'Ras Laffan', cls: 'term', dir: 'bottom' });
+    PLACES.destinations.forEach(d => {
+      const cls = d.dest === 'Europe' ? 'eu' : 'as';
+      places.push({ lat: d.at[0], lon: d.at[1], dot: 'dest ' + cls, html: `${esc(d.dest)} · ${esc(d.hub)}`, cls, dir: 'top' });
+    });
+    PLACES.chokepoints.forEach(c => {
+      const st = states[c.id] || 'open';
+      const note = notes[c.id] && notes[c.id].note;
+      places.push({ lat: c.at[0], lon: c.at[1], html: `${esc(c.name)} · ${STATE_LABEL[st]}`, cls: 'choke ' + st, dir: c.dir || 'top',
+                    click: c.id, title: `${note || c.name + ': ' + STATE_LABEL[st]}. Click to make it ${STATE_LABEL[NEXT_STATE[st]]}.`, busy });
+    });
+    views().forEach(v => v.setPlaces(places, cycleChoke));
+  }
+
+  /* ---------- ships ---------- */
+  // What the model thinks of where a ship is heading.
+  function verdict(s) {
+    if (s.region === 'hormuz' || s.best_dest == null)
+      return { key: 'outside', label: 'Outside the US model', note: s.region === 'hormuz' ? 'Qatari cargo near Hormuz: the model prices US cargoes only' : 'The model has no pick for this ship' };
+    if (!s.guessed_dest)
+      return { key: 'undecided', label: 'No destination yet', note: `AIS destination "${s.declared_dest || 'blank'}": the cargo may not be sold yet` };
+    if (s.disagrees)
+      return { key: 'disagree', label: 'Model disagrees', note: `Heading for ${s.guessed_dest}; the model prefers ${s.best_dest}` };
+    if (s.guessed_dest === s.best_dest)
+      return { key: 'agree', label: 'Model agrees', note: `Heading for ${s.guessed_dest}, the model's pick too` };
+    return { key: 'outside', label: 'Outside the model', note: `Heading for ${s.guessed_dest}; the model only prices Europe and Asia` };
+  }
+  // Where a ship is: the backend's region (the AIS watch areas in backend/ais_lng_test.py REGIONS).
+  const REGION_NAMES = { us_gulf: 'US Gulf', panama: 'Panama Canal', hormuz: 'Strait of Hormuz',
+    florida: 'Florida Strait', yucatan: 'Yucatán Channel', gibraltar: 'Strait of Gibraltar',
+    channel: 'English Channel', cape: 'Cape of Good Hope' };
+  const where = s => s.position === 'estimated' ? 'Out of AIS range'
+    : REGION_NAMES[s.region] || (s.region ? String(s.region).replace(/_/g, ' ') : 'At sea');
+  const isEstimated = s => s.position === 'estimated';
+  // "last seen 6h ago": against the clock when live; against the newest report in example data
+  // (the example files are fixed in time, so the real clock would make every ship look days old).
+  function lastSeen(s) {
+    const at = s.last_seen && s.last_seen.at ? Date.parse(s.last_seen.at) : NaN;
+    if (isNaN(at)) return 'last seen: unknown';
+    const ref = API.isLive ? Date.now() : Math.max(...ships.map(x => Date.parse(x.updated)).filter(t => !isNaN(t)), at);
+    const h = (ref - at) / 3.6e6;
+    return `last seen ${h < 1 ? Math.max(1, Math.round(h * 60)) + 'min' : Math.round(h) + 'h'} ago`;
+  }
+  const money = v => { const a = Math.abs(v); return `${v < 0 ? '−' : ''}$${a >= 1e6 ? (a / 1e6).toFixed(1) + 'm' : Math.round(a / 1e3) + 'k'}`; };
+
+  function drawShips() {
+    const list = ships.map(s => {
+      const v = verdict(s);
+      const est = isEstimated(s);
+      return { mmsi: s.mmsi, name: s.name, lat: s.lat, lon: s.lon, heading: s.heading, trail: s.trail,
+               color: C[v.key], selected: s.mmsi === selected,
+               estimated: est, estTrack: est ? s.est_track : null, sub: est ? `estimated · ${lastSeen(s)}` : '',
+               title: `${s.name} · ${v.label}${est ? ' · estimated position, ' + lastSeen(s) : ''}` };
+    });
+    views().forEach(v => v.setShips(list, select));
+  }
+
+  // Only ships the backend counts as likely LNG carriers. The rest ("possible": right size and shape,
+  // no other evidence) are left out; add names to data/lng_carriers.txt to bring ships in.
+  const keep = list => list.filter(s => s.likely_lng);
+
+  function shipRow(s) {
+    const v = verdict(s);
+    return `<li><button type="button" class="shiprow${s.mmsi === selected ? ' sel' : ''}" data-mmsi="${s.mmsi}">
+      <i class="sdot ${v.key}"></i>
+      <span class="sname">${esc(s.name)}</span>
+      <span class="sdest">${s.guessed_dest ? '→ <b class="' + destCls(s.guessed_dest) + '">' + esc(s.guessed_dest) + '</b>' : '<span class="muted">no destination</span>'}</span>
+      <span class="spick">${s.best_dest ? 'model: <b class="' + destCls(s.best_dest) + '">' + esc(s.best_dest) + '</b>' : '<span class="muted">outside model</span>'}</span>
+      <span class="stags"><span class="tag-area">${esc(where(s))}</span>${isEstimated(s) ? '<span class="tag-est">estimated</span>' : ''}${
+        s.divert_gain_usd ? `<span class="tag-div">turn → ${esc(s.best_dest)}: +${money(s.divert_gain_usd)}</span>` : ''}</span>
+    </button></li>`;
+  }
+
+  // One list: ships the model disagrees with first (the backend sorts them), each tagged with its area.
+  function renderShipList() {
+    const n = ships.filter(s => s.disagrees).length;
+    document.getElementById('shipsCount').textContent = ships.length ? `${ships.length} ships · ${n} the model disagrees with` : '';
+    document.getElementById('shipsUs').innerHTML = ships.map(shipRow).join('') || '<li class="muted">No ships right now</li>';
+  }
+
+  document.getElementById('shipsUs').addEventListener('click', e => {
+    const b = e.target.closest('[data-mmsi]'); if (b) select(Number(b.dataset.mmsi));
+  });
+
+  /* ---------- selected ship: "why" card (GET /api/explain) ---------- */
+  // Reasons are ranked by effect: how much of the profit gap each one could explain, in $/MMBtu,
+  // shown in $ per cargo like the profit table. effect can be null (a reason we can't measure
+  // yet): those are text only. gap is null for ships with no destination or outside the model.
+  const nice = t => esc(t).replace(/\b(panama|suez|hormuz)\b/g, m => m[0].toUpperCase() + m.slice(1));
+  function whyCard(s, x, money) {
+    if (recs === null) return '<div class="why"><p class="muted">Loading…</p></div>';   // loadRecs fetches both
+    if (!x || x.mmsi !== s.mmsi) return '';                                               // no card from this backend
+    const reasons = x.reasons || [];
+    const foot = '<p class="why-foot">Possible reasons: we can\'t see private contracts.</p>';
+    if (x.gap == null || x.gap <= 0) {
+      // agrees, no destination yet, or outside the model: the backend's summary says which
+      if (!reasons.length) return `<div class="why calm"><p class="why-sum">${nice(x.summary || '')}</p></div>`;
+      return `<div class="why calm"><h3>Why?</h3><p class="why-sum">${nice(x.summary || '')}</p>
+        <ul class="reasons">${reasons.map(r => `<li class="nobar"><div class="rtop"><span class="factor">${esc(r.factor)}</span></div>
+          <p class="signal">${nice(r.signal)}</p></li>`).join('')}</ul>${foot}</div>`;
+    }
+    // per-cargo dollars: the backend gives gap in $/MMBtu and gap_usd for one cargo
+    const perCargo = x.gap_usd != null ? x.gap_usd / x.gap : 3.6e6;
+    const gapUsd = x.gap_usd != null ? x.gap_usd : x.gap * perCargo;
+    const best = s.best_dest, mine = s.guessed_dest;
+    return `<div class="why">
+      <h3>Why the difference?</h3>
+      <p class="why-head"><span class="big">${money(gapUsd)}</span> more profit at <b class="${destCls(best)}">${esc(best)}</b>${gapUsd < 250e3 ? ': almost a tie' : ''}</p>
+      <p class="why-sub">The ship is heading for <b class="${destCls(mine)}">${esc(mine || 'elsewhere')}</b>. Possible reasons, biggest first:</p>
+      <ol class="reasons">${reasons.map(r => {
+        if (r.effect == null) return `<li class="nobar"><div class="rtop"><span class="factor">${esc(r.factor)}</span><span class="amt muted">not measured</span></div>
+          <p class="signal">${nice(r.signal)}</p></li>`;
+        const share = Math.max(0, Math.min(1, r.effect / x.gap));
+        return `<li><div class="rtop"><span class="factor">${esc(r.factor)}</span><span class="amt${r.effect < 0 ? ' neg' : ''}">${r.effect < 0 ? 'widens it by ' : ''}${money(Math.abs(r.effect) * perCargo)}</span></div>
+          <div class="rbar" title="Could explain ${Math.round(share * 100)}% of the gap"><i style="width:${(share * 100).toFixed(1)}%"></i></div>
+          <p class="signal">${nice(r.signal)}</p></li>`;
+      }).join('')}</ol>
+      <p class="fine">Bar: how much of the ${money(gapUsd)} each reason could explain.</p>
+      ${foot}</div>`;
+  }
+
+  // For a ship heading somewhere other than the model's pick: carry on as planned, turn now, or
+  // what it would have made going to the model's pick from the start. Money already spent is the
+  // same whichever way the ship goes from here, so turn-now profit = planned profit + the
+  // backend's diversion gain (remaining voyage only). The gap between "now" and "from the start"
+  // is what the delay has cost: the price of being out of sync.
+  function threeChoices(s) {
+    const nb = recs.netbacks || [], d = recs.diversion;
+    if (!s.disagrees || !s.guessed_dest || !nb.length || nb.some(n => n.profit_usd == null)) return '';
+    const startBest = nb[0];
+    if (startBest.dest === s.guessed_dest) return '';
+    // the route it's most likely on: its destination's best route from where it is now
+    const onRoute = d && d.options ? (d.options.find(o => o.dest === s.guessed_dest) || {}).route : null;
+    const planned = nb.find(n => n.dest === s.guessed_dest && n.route === onRoute) || nb.find(n => n.dest === s.guessed_dest);
+    if (!planned) return '';
+    const via = n => n.route && n.route !== 'Direct' ? ` via ${esc(n.route)}` : '';
+    const row = (label, value, delta, cls = '') => `<tr class="${cls}"><td>${label}</td><td class="r">${money(value)}</td><td class="r">${
+      delta == null ? '' : `<span class="${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}">${delta > 0 ? '+' : ''}${money(delta)}</span>`}</td></tr>`;
+    const rows = [row(`Carry on to <b class="${destCls(planned.dest)}">${esc(planned.dest)}</b>${via(planned)} <span class="muted">(current plan)</span>`, planned.profit_usd, null, 'plan')];
+    let lost = null;
+    if (d && d.gain_usd != null && d.best_dest !== s.guessed_dest) {
+      const now = planned.profit_usd + d.gain_usd;
+      rows.push(row(`Turn to <b class="${destCls(d.best_dest)}">${esc(d.best_dest)}</b> <b>now</b>`, now, d.gain_usd));
+      lost = startBest.profit_usd - now;
+    } else if (d && !d.divert) {
+      rows.push(`<tr><td colspan="3" class="muted">Turning now no longer pays: it's past the point where ${esc(startBest.dest)} wins.</td></tr>`);
+    }
+    rows.push(row(`Had it gone to <b class="${destCls(startBest.dest)}">${esc(startBest.dest)}</b> from the start`, startBest.profit_usd, startBest.profit_usd - planned.profit_usd, 'start'));
+    return `<div class="choices"><h3>Three choices <small>profit on this cargo</small></h3>
+      <table><tbody>${rows.join('')}</tbody></table>
+      ${lost != null && lost > 0 ? `<p class="lag">The delay has already cost about <b>${money(lost)}</b>: the price of being out of sync.</p>` : ''}
+      <p class="fine">Estimates at today's prices. "Now" counts only the rest of the voyage; money already spent is the same either way.</p></div>`;
+  }
+
+  // From /api/recommendations: could the ship do better by turning now (remaining voyage only),
+  // and how likely the other market ends up paying more by arrival. Both are estimates.
+  function extras(s) {
+    if (!recs || recs.mmsi !== s.mmsi) return '';
+    const out = [];
+    const choices = threeChoices(s);
+    if (choices) out.push(choices);
+    const d = recs.diversion;
+    if (!choices && d && d.divert && d.gain_usd != null)
+      out.push(`<p class="xline"><b>Turn now?</b> Switching to <b class="${destCls(d.best_dest)}">${esc(d.best_dest)}</b>${d.best_route && d.best_route !== 'Direct' ? ' via ' + esc(d.best_route) : ''} from here: <b class="pos">+${money(d.gain_usd)}</b> <span class="muted">(remaining voyage only; estimate)</span></p>`);
+    const f = recs.flip_risk;
+    if (f && f.probability != null)
+      out.push(`<p class="xline"><b>Flip risk:</b> ${Math.round(f.probability * 100)}% chance <b class="${destCls(f.other)}">${esc(f.other)}</b> pays more than <b class="${destCls(f.best)}">${esc(f.best)}</b> by arrival <span class="muted">(estimate${f.method ? ': ' + esc(f.method) : ''})</span></p>`);
+    return out.length ? `<div class="extras">${out.join('')}</div>` : '';
+  }
+
+  /* ---------- selected ship: netbacks ---------- */
+  const fmtDate = iso => { const d = new Date(iso + 'T00:00:00Z'); return isNaN(d) ? esc(iso) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); };
+
+  function renderShipPanel() {
+    const sec = document.getElementById('shipSec');
+    const s = ships.find(x => x.mmsi === selected);
+    if (!s) { sec.hidden = true; views().forEach(v => v.focus(null, null, {})); return; }
+    sec.hidden = false;
+    const v = verdict(s);
+    // Qatari cargoes near Hormuz are outside the US model: the backend's netbacks for them are
+    // US Gulf numbers, so they aren't shown.
+    const nb = s.region === 'hormuz' ? [] : recs && recs.mmsi === s.mmsi ? (recs.netbacks || []) : null;
+    const best = nb && nb[0];
+    // Profit per cargo in $ (profit_usd from the backend) is the headline number: simpler for an
+    // audience than $/MMBtu. Older backends without it fall back to netback in $/MMBtu.
+    const hasProfit = nb && nb.length && nb.every(n => n.profit_usd != null);
+    // profit per cargo big ($82.7m profit), netback small underneath
+    const val = n => hasProfit ? `<span class="pbig">${money(n.profit_usd)}</span><span class="psmall" title="Netback: $ per MMBtu after shipping">$${n.netback.toFixed(2)} netback</span>`
+                               : n.netback.toFixed(2);
+    const gap = (n, b) => hasProfit ? money(n.profit_usd - b.profit_usd) : (n.netback - b.netback).toFixed(2);
+    let table;
+    if (nb === null) table = '<p class="muted">Loading…</p>';
+    else if (!nb.length) table = `<p class="muted">${s.region === 'hormuz' ? 'No profit figures: this is a Qatari cargo, and the model covers US cargoes only.' : 'No open route to a market the model prices.'}</p>`;
+    else {
+      // one plain sentence first: what the ship is doing costs (or not) against the model's pick
+      const mine = s.guessed_dest && nb.find(n => n.dest === s.guessed_dest);
+      // (for a ship the model disagrees with, the "why" card above already says this)
+      const lead = !hasProfit || (s.disagrees && why && why.gap > 0) ? ''
+        : s.disagrees && mine ? `<p class="lead">Going to <b class="${destCls(mine.dest)}">${esc(mine.dest)}</b> makes <b class="neg">${money(best.profit_usd - mine.profit_usd)} less</b> profit than <b class="${destCls(best.dest)}">${esc(best.dest)}</b>.</p>`
+        : `<p class="lead">Best: <b class="${destCls(best.dest)}">${esc(best.dest)}</b>${best.route !== 'Direct' ? ' via ' + esc(best.route) : ''}, about <b>${money(best.profit_usd)}</b> profit on this cargo.</p>`;
+      table = `${lead}<table class="nb"><thead><tr><th>To</th><th>Route</th><th class="r" title="${hasProfit ? 'Profit on one cargo; netback in $/MMBtu underneath' : ''}">${hasProfit ? 'Profit' : '$/MMBtu'}</th><th class="r" title="Difference from the best option">vs best</th><th class="r" title="Days at sea">Days</th></tr></thead><tbody>${
+        nb.map((n, i) => {
+          const line = lineFor(n);
+          return `<tr class="${i === 0 ? 'best' : ''}"${line ? ` data-id="${esc(line.id)}"` : ''}>
+            <td class="${destCls(n.dest)}">${esc(n.dest)}${i === 0 ? ' <span class="tag">best</span>' : ''}</td>
+            <td>${esc(n.route)}</td>
+            <td class="r">${val(n)}</td>
+            <td class="r">${i === 0 ? '' : gap(n, best)}</td>
+            <td class="r" title="Arrives ${fmtDate(n.arrival)}">${n.days.toFixed(0)}</td></tr>`;
+        }).join('')}</tbody></table>
+        <p class="fine">${hasProfit
+          ? `Profit on one standard cargo (3.6 million MMBtu): what it sells for at the destination, minus shipping and the cost of the US gas (Henry Hub + 15%, $${best.us_gas_cost != null ? best.us_gas_cost.toFixed(2) : '—'}/MMBtu). The liquefaction fee is left out: it's paid whether the cargo sails or not. Closed routes are left out.`
+          : 'Netback: what the cargo is worth at the destination, minus shipping, in $ per MMBtu. Closed routes are left out.'}</p>`;
+    }
+    sec.innerHTML = `
+      <div class="shiphead">
+        <h2><i class="sdot ${v.key}"></i>${esc(s.name)}</h2>
+        <button type="button" class="x" id="shipClose" aria-label="Close ship panel">×</button>
+      </div>
+      <p class="verdict ${v.key}">${esc(v.label)}</p>
+      <p class="vnote">${esc(v.note)}</p>
+      <dl class="facts">
+        <div><dt>AIS destination</dt><dd>${esc(s.declared_dest || '—')}</dd></div>
+        <div><dt>Heading for</dt><dd class="${destCls(s.guessed_dest)}">${esc(s.guessed_dest || 'unknown')}</dd></div>
+        <div><dt>Model's pick</dt><dd class="${destCls(s.best_dest)}">${esc(s.best_dest || '—')}</dd></div>
+        <div><dt>Where</dt><dd>${esc(where(s))}</dd></div>
+        <div class="wide"><dt>Position</dt><dd>${isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}; dashed line = our estimate from its last real position` : 'Reported by AIS'}</dd></div>
+      </dl>
+      ${extras(s)}
+      ${whyCard(s, why, money)}
+      ${table}`;
+    document.getElementById('shipClose').addEventListener('click', () => select(null));
+    const tb = sec.querySelector('table.nb tbody');
+    if (tb) {
+      tb.addEventListener('mouseover', e => { const tr = e.target.closest('tr[data-id]'); if (tr) views().forEach(x => x.highlight(tr.dataset.id, true)); });
+      tb.addEventListener('mouseout', e => { const tr = e.target.closest('tr[data-id]'); if (tr) views().forEach(x => x.highlight(tr.dataset.id, false)); });
+    }
+    // On the map: best route light green (max profit), the route it's on dashed red ("CURRENT ROUTE").
+    const curOpt = (() => {
+      if (!s.guessed_dest || !nb || !nb.length) return null;
+      const d = recs && recs.diversion;
+      const r = d && d.options ? (d.options.find(o => o.dest === s.guessed_dest) || {}).route : null;
+      return nb.find(n => n.dest === s.guessed_dest && n.route === r) || nb.find(n => n.dest === s.guessed_dest);
+    })();
+    const bestLine = lineFor(best), curLine = lineFor(curOpt);
+    views().forEach(x => x.focus(bestLine ? bestLine.id : null, curLine ? curLine.id : null, { best: C.bestRoute, current: C.disagree }));
+  }
+
+  // The open ship's profit table (GET /api/recommendations) and "why" card (GET /api/explain).
+  async function loadRecs() {
+    if (selected == null) { recs = null; why = null; return; }
+    const want = selected;
+    const [r, x] = await Promise.all([
+      API.recommendations(want).catch(() => ({ mmsi: want, netbacks: [] })),
+      API.explain(want).catch(() => null),
+    ]);
+    if (selected === want) { recs = r; why = x; }
+  }
+
+  async function select(mmsi) {
+    selected = mmsi ?? null;
+    recs = null; why = null;
+    drawShips(); renderShipList(); renderShipPanel();
+    const s = ships.find(x => x.mmsi === selected);
+    if (s) {
+      active().flyTo(s.lat, s.lon);
+      document.getElementById('shipSec').scrollIntoView({ block: 'nearest' });
+      await loadRecs();
+      renderShipPanel();
+    }
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && selected != null) select(null); });
+
+  /* ---------- chokepoints and route tables ---------- */
+  function renderChokes() {
+    document.getElementById('chokes').innerHTML = PLACES.chokepoints.map(c => {
+      const st = states[c.id] || 'open';
+      const n = notes[c.id] && notes[c.id].state === st ? notes[c.id] : null;
+      return `<div class="chokewrap"><button type="button" class="choke ${st}" data-id="${c.id}" ${busy ? 'disabled' : ''}
+        title="Click to make it ${STATE_LABEL[NEXT_STATE[st]]}" aria-label="${esc(c.name)}: ${STATE_LABEL[st]}. Click to make it ${STATE_LABEL[NEXT_STATE[st]]}.">
+        <span>${esc(c.name)}</span><span class="state ${st}">${STATE_LABEL[st]}</span></button>
+        ${n && n.note ? `<p class="cnote">${esc(n.note)}${n.source ? ` <a href="${esc(n.source)}" target="_blank" rel="noopener">source</a>` : ''}</p>` : ''}</div>`;
+    }).join('');
+  }
+
+  function renderRoutes() {
+    const row = r => {
+      const st = routeState(r, states);
+      return `<tr data-id="${esc(r.id)}" title="Click to fly to this route"><td class="${destCls(r.dest)}">${esc(r.dest)}</td><td>${esc(routeName(r.route))}</td><td class="r">${r.distance_nm.toLocaleString()}</td><td><span class="state ${st}">${st === 'partial' ? 'partly' : st}</span></td></tr>`;
+    };
+    document.getElementById('routesUs').innerHTML = lines.filter(r => r.origin === 'us_gulf').map(row).join('');
+    document.getElementById('routesQa').innerHTML = lines.filter(r => r.origin !== 'us_gulf').map(row).join('');
+  }
+
+  document.getElementById('chokes').addEventListener('click', e => {
+    const b = e.target.closest('button.choke'); if (b) cycleChoke(b.dataset.id);
+  });
+
+  async function loadNotes() {
+    try { notes = (await API.routeNotes()) || {}; } catch { notes = {}; }   // older backends: no notes
+    renderChokes(); drawPlaces();
+  }
+
+  // open -> partly restricted -> restricted -> closed -> open, from the side panel or the labels on the globe and map
+  async function cycleChoke(id) {
+    if (busy) return;
+    busy = true; renderChokes(); drawPlaces();
+    try {
+      states = await API.setRoutes({ [id]: NEXT_STATE[states[id] || 'open'] });
+      drawRoutes(); drawPlaces(); renderRoutes(); renderShipList();
+      loadNotes();
+      // the backend re-runs the model: fetch ships and the open ship's netbacks again
+      const [sh] = await Promise.all([API.ships(), loadRecs()]);
+      ships = keep(sh);
+      drawShips(); renderShipList(); renderShipPanel();
+    } catch (err) {
+      showError(`Couldn't change ${id}: ${err.message}`);
+    } finally {
+      busy = false; renderChokes(); drawPlaces();
+    }
+  }
+
+  // Hovering a route row highlights its line; clicking flies to it.
+  ['routesUs', 'routesQa'].forEach(id => {
+    const tb = document.getElementById(id);
+    tb.addEventListener('mouseover', e => { const tr = e.target.closest('tr'); if (tr) views().forEach(v => v.highlight(tr.dataset.id, true)); });
+    tb.addEventListener('mouseout', e => { const tr = e.target.closest('tr'); if (tr) views().forEach(v => v.highlight(tr.dataset.id, false)); });
+    tb.addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) active().flyToRoute(tr.dataset.id); });
+  });
+
+  /* ---------- price strip: GET /api/prices ---------- */
+  const HUBS = [['hh', 'Henry Hub', 'us'], ['ttf', 'TTF', 'eu'], ['jkm', 'JKM', 'as']];
+  const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+
+  function renderPrices(p) {
+    const el = document.getElementById('prices');
+    const items = HUBS.map(([k, name, cls]) => {
+      const h = p.hubs && p.hubs[k];
+      if (!h || h.usd == null) return '';
+      const where = h.source === 'live' ? `delayed quote${h.quoted_at ? ' at ' + h.quoted_at : ''}` : `from ${p.snapshot || 'the price snapshot'}`;
+      const title = `${name}: $${h.usd.toFixed(2)}/MMBtu, ${where}${h.estimate ? ' (estimate)' : ''}`;
+      const inner = `<span class="k">${name}</span><span class="v">$${h.usd.toFixed(2)}</span>${h.estimate ? '<span class="est">est.</span>' : ''}`;
+      return h.source_url
+        ? `<a class="px ${cls}" href="${esc(h.source_url)}" target="_blank" rel="noopener" title="${esc(title)}">${inner}</a>`
+        : `<span class="px ${cls}" title="${esc(title)}">${inner}</span>`;
+    }).join('');
+    const day = (p.snapshot || '').match(/\d{4}-\d{2}-\d{2}/);
+    const when = p.live && p.checked_at
+      ? `<span class="when live" title="${esc(p.delay_note || 'Delayed futures quotes')}">live · ${hhmm(p.checked_at)}</span>`
+      : `<span class="when" title="Not live: prices from ${esc(p.snapshot || 'the snapshot file')}">snapshot${day ? ' · ' + day[0] : ''}</span>`;
+    el.innerHTML = items ? `${items}<span class="unit">$/MMBtu</span>${when}` : '';
+  }
+
+  function loadPrices() {
+    API.prices().then(renderPrices).catch(() => { document.getElementById('prices').innerHTML = ''; });
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('err');
+    el.hidden = false;
+    el.textContent = msg;
+  }
+
+  /* ---------- boot ---------- */
+  const src = document.getElementById('source');
+  src.textContent = 'Connecting…';
+
+  const startView = new URLSearchParams(location.search).get('view') === 'map' ? 'map' : 'globe';
+  Globe.ready
+    .then(() => { globeOk = true; })
+    .catch(err => showError(`The globe couldn't start (${err.message}), so this is the flat map. The globe needs WebGL and an internet connection for three.js.`))
+    .then(() => { showView(startView); drawPlaces(); renderChokes(); return API.ready(); })
+    .then(() => {
+      src.textContent = API.source;
+      src.classList.toggle('live', API.isLive);
+      src.classList.toggle('warn', API.fellBack);
+      if (API.fellBack) src.title = 'The backend did not answer, so this page is showing the example files. Venue Wi-Fi often blocks laptop-to-laptop traffic: try a shared phone hotspot.';
+      loadPrices();
+      if (API.isLive) {
+        setInterval(loadPrices, 60000);        // the backend refreshes its quotes every 5 minutes
+        setInterval(refreshShips, 60000);      // and its ship positions as the AIS feed comes in
+      }
+      return Promise.all([API.routeLines(), API.routes(), API.ships()]);
+    })
+    .then(([l, s, sh]) => {
+      lines = l; states = s; ships = keep(sh);
+      loadNotes();
+      drawRoutes(); drawPlaces(); renderChokes(); renderRoutes(); drawShips(); renderShipList();
+    })
+    .catch(err => { showError(`Couldn't load data: ${err.message}. ` +
+      (API.isLive ? 'Check the backend is running and reachable, or drop ?api= to use the example files.'
+                  : 'Serve the repo over HTTP (python3 -m http.server from the repo root); browsers block file:// fetches.')); });
+
+  async function refreshShips() {
+    if (busy) return;
+    try {
+      ships = keep(await API.ships());
+      drawShips(); renderShipList();
+      if (selected != null) { await loadRecs(); renderShipPanel(); }
+    } catch { /* keep the last positions */ }
+  }
+})();

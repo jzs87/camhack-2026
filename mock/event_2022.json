@@ -1,0 +1,327 @@
+{
+  "id": "2022",
+  "title": "2022 European energy crisis",
+  "months": [
+    {
+      "month": "2021-01",
+      "hh": 3.0,
+      "ttf": 6.0,
+      "jkm": 8.0,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.3,
+        "Asia": 0.5,
+        "Other": 0.2
+      }
+    },
+    {
+      "month": "2021-02",
+      "hh": 3.2,
+      "ttf": 7.7,
+      "jkm": 9.3,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.3,
+        "Asia": 0.5,
+        "Other": 0.2
+      }
+    },
+    {
+      "month": "2021-03",
+      "hh": 3.3,
+      "ttf": 9.5,
+      "jkm": 10.6,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.3,
+        "Asia": 0.5,
+        "Other": 0.2
+      }
+    },
+    {
+      "month": "2021-04",
+      "hh": 3.5,
+      "ttf": 11.2,
+      "jkm": 11.9,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.3,
+        "Asia": 0.5,
+        "Other": 0.2
+      }
+    },
+    {
+      "month": "2021-05",
+      "hh": 3.7,
+      "ttf": 13.0,
+      "jkm": 13.2,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.3,
+        "Asia": 0.5,
+        "Other": 0.2
+      }
+    },
+    {
+      "month": "2021-06",
+      "hh": 3.9,
+      "ttf": 14.7,
+      "jkm": 14.5,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.3,
+        "Asia": 0.5,
+        "Other": 0.2
+      }
+    },
+    {
+      "month": "2021-07",
+      "hh": 4.0,
+      "ttf": 16.4,
+      "jkm": 15.8,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.3,
+        "Asia": 0.5,
+        "Other": 0.2
+      }
+    },
+    {
+      "month": "2021-08",
+      "hh": 4.2,
+      "ttf": 18.2,
+      "jkm": 17.1,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.3,
+        "Asia": 0.5,
+        "Other": 0.2
+      }
+    },
+    {
+      "month": "2021-09",
+      "hh": 4.4,
+      "ttf": 19.9,
+      "jkm": 18.4,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.3,
+        "Asia": 0.5,
+        "Other": 0.2
+      }
+    },
+    {
+      "month": "2021-10",
+      "hh": 4.6,
+      "ttf": 21.7,
+      "jkm": 19.7,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.3,
+        "Asia": 0.5,
+        "Other": 0.2
+      }
+    },
+    {
+      "month": "2021-11",
+      "hh": 4.7,
+      "ttf": 23.4,
+      "jkm": 21.0,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.3,
+        "Asia": 0.5,
+        "Other": 0.2
+      }
+    },
+    {
+      "month": "2021-12",
+      "hh": 4.9,
+      "ttf": 25.1,
+      "jkm": 22.3,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.3,
+        "Asia": 0.5,
+        "Other": 0.2
+      }
+    },
+    {
+      "month": "2022-01",
+      "hh": 5.1,
+      "ttf": 26.9,
+      "jkm": 23.7,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.3,
+        "Asia": 0.5,
+        "Other": 0.2
+      }
+    },
+    {
+      "month": "2022-02",
+      "hh": 5.3,
+      "ttf": 28.6,
+      "jkm": 25.0,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.3,
+        "Asia": 0.5,
+        "Other": 0.2
+      }
+    },
+    {
+      "month": "2022-03",
+      "hh": 5.4,
+      "ttf": 30.3,
+      "jkm": 26.3,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.39,
+        "Asia": 0.42,
+        "Other": 0.19
+      }
+    },
+    {
+      "month": "2022-04",
+      "hh": 5.6,
+      "ttf": 32.1,
+      "jkm": 27.6,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.47,
+        "Asia": 0.35,
+        "Other": 0.18
+      }
+    },
+    {
+      "month": "2022-05",
+      "hh": 5.8,
+      "ttf": 33.8,
+      "jkm": 28.9,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.56,
+        "Asia": 0.28,
+        "Other": 0.16
+      }
+    },
+    {
+      "month": "2022-06",
+      "hh": 6.0,
+      "ttf": 35.6,
+      "jkm": 30.2,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.65,
+        "Asia": 0.2,
+        "Other": 0.15
+      }
+    },
+    {
+      "month": "2022-07",
+      "hh": 6.1,
+      "ttf": 37.3,
+      "jkm": 31.5,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.65,
+        "Asia": 0.2,
+        "Other": 0.15
+      }
+    },
+    {
+      "month": "2022-08",
+      "hh": 6.3,
+      "ttf": 39.0,
+      "jkm": 32.8,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.65,
+        "Asia": 0.2,
+        "Other": 0.15
+      }
+    },
+    {
+      "month": "2022-09",
+      "hh": 6.5,
+      "ttf": 40.8,
+      "jkm": 34.1,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.65,
+        "Asia": 0.2,
+        "Other": 0.15
+      }
+    },
+    {
+      "month": "2022-10",
+      "hh": 6.7,
+      "ttf": 42.5,
+      "jkm": 35.4,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.65,
+        "Asia": 0.2,
+        "Other": 0.15
+      }
+    },
+    {
+      "month": "2022-11",
+      "hh": 6.8,
+      "ttf": 44.3,
+      "jkm": 36.7,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.65,
+        "Asia": 0.2,
+        "Other": 0.15
+      }
+    },
+    {
+      "month": "2022-12",
+      "hh": 7.0,
+      "ttf": 46.0,
+      "jkm": 38.0,
+      "jkm_estimated": true,
+      "flows": {
+        "Europe": 0.65,
+        "Asia": 0.2,
+        "Other": 0.15
+      }
+    }
+  ],
+  "routes_by_date": [
+    {
+      "date": "2021-01-01",
+      "panama": "open",
+      "suez": "open",
+      "hormuz": "open"
+    }
+  ],
+  "gap_opened": "2022-01",
+  "flows_shifted": "2022-04",
+  "lag_months": 3,
+  "tracks": null,
+  "why": {
+    "lag_months": 3,
+    "gap": 2.4,
+    "gap_total_usd": 1200000000,
+    "estimated": true,
+    "reasons": [
+      {
+        "factor": "Contracts",
+        "effect_months": 2,
+        "effect": 1.6,
+        "signal": "Spot share of US cargoes was 30% that month"
+      },
+      {
+        "factor": "Decision lag",
+        "effect_months": 1,
+        "effect": 0.8,
+        "signal": "Cargoes sold 1 to 3 months before loading"
+      }
+    ],
+    "summary": "Possible reasons: ..."
+  }
+}
