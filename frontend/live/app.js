@@ -14,7 +14,7 @@
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const C = { eu: css('--eu'), as: css('--as'), us: css('--us'), closed: css('--closed'), restricted: css('--restricted'),
               open: css('--open'), bg: css('--bg'), agree: css('--agree'), disagree: css('--disagree'),
-              undecided: css('--undecided'), outside: css('--outside'), route: css('--route'), routeOpen: css('--route-open') };
+              undecided: css('--undecided'), outside: css('--outside'), route: css('--route'), routeOpen: css('--route-open'), bestRoute: css('--best-route') };
   const destColor = d => d === 'Europe' ? C.eu : C.as;
   const destCls = d => d === 'Europe' ? 'eu' : d === 'Asia' ? 'as' : '';
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -250,7 +250,7 @@
   function renderShipPanel() {
     const sec = document.getElementById('shipSec');
     const s = ships.find(x => x.mmsi === selected);
-    if (!s) { sec.hidden = true; views().forEach(v => v.emphasize(null)); return; }
+    if (!s) { sec.hidden = true; views().forEach(v => v.focus(null, null, {})); return; }
     sec.hidden = false;
     const v = verdict(s);
     // Qatari cargoes near Hormuz are outside the US model: the backend's netbacks for them are
@@ -311,8 +311,15 @@
       tb.addEventListener('mouseover', e => { const tr = e.target.closest('tr[data-id]'); if (tr) views().forEach(x => x.highlight(tr.dataset.id, true)); });
       tb.addEventListener('mouseout', e => { const tr = e.target.closest('tr[data-id]'); if (tr) views().forEach(x => x.highlight(tr.dataset.id, false)); });
     }
-    const bestLine = lineFor(best);
-    views().forEach(x => x.emphasize(bestLine ? bestLine.id : null));
+    // On the map: best route light green (max profit), the route it's on dashed red ("CURRENT ROUTE").
+    const curOpt = (() => {
+      if (!s.guessed_dest || !nb || !nb.length) return null;
+      const d = recs && recs.diversion;
+      const r = d && d.options ? (d.options.find(o => o.dest === s.guessed_dest) || {}).route : null;
+      return nb.find(n => n.dest === s.guessed_dest && n.route === r) || nb.find(n => n.dest === s.guessed_dest);
+    })();
+    const bestLine = lineFor(best), curLine = lineFor(curOpt);
+    views().forEach(x => x.focus(bestLine ? bestLine.id : null, curLine ? curLine.id : null, { best: C.bestRoute, current: C.disagree }));
   }
 
   // The open ship's profit table (GET /api/recommendations) and "why" card (GET /api/explain).

@@ -18,6 +18,7 @@
   --open: #6fd3a0;
   --route: #a9b8bd;          /* restricted and closed routes */
   --route-open: #e9f0f1;     /* open routes: a lighter shade */
+  --best-route: #8ef5b0;     /* the open ship's most profitable route */
   --agree: #39ff88;
   --disagree: #ff3b30;
   --undecided: #8d9ba1;
@@ -133,6 +134,7 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
   font: 600 10px var(--f-display); letter-spacing: .12em; color: var(--route); background: var(--globe-sea); border-radius: 3px; }
 .route-lbl.faded span { opacity: .45; }
 .route-lbl.hl span { color: var(--bg); background: var(--route); }
+.route-lbl.cur span { color: var(--disagree); background: var(--globe-sea); border: 1px solid var(--disagree); }
 
 /* ship list */
 .sec h3.sub { margin: 14px 0 8px; font: 600 13px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
@@ -250,6 +252,8 @@ table.routes { width: 100%; border-collapse: collapse; font-size: 14px; }
 .sw { display: inline-block; width: 22px; height: 0; border-top: 3px solid; }
 .sw.eu { border-color: var(--eu); } .sw.as { border-color: var(--as); }
 .sw.route { border-color: var(--route-open); }
+.sw.best { border-color: var(--best-route); border-top-width: 4px; }
+.sw.current { border-top-style: dashed; border-color: var(--disagree); }
 .sw.restricted { border-top-style: dashed; border-color: var(--route); }
 .sw.partial { border-top-style: dashed; border-color: var(--route-open); border-image: repeating-linear-gradient(90deg, var(--route-open) 0 9px, transparent 9px 12px) 1; }
 .sw.closed { border-top-style: dotted; border-color: var(--route); opacity: .5; }

@@ -4,7 +4,7 @@
    No map tiles (CARTO's need an API key): land is drawn from land.js, the globe's outline. */
 const Flat = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  let map, routeLayer, placeLayer, shipLayer, labelLayer;
+  let map, routeLayer, placeLayer, shipLayer, labelLayer, focusLayer;
   let routeLabels = [];
   const HULL = '<svg class="hull" viewBox="0 0 12 34" aria-hidden="true"><path class="h" d="M6 0.6C9.2 4.6 10.6 9 10.6 13.4V30.2Q10.6 33.4 7.4 33.4H4.6Q1.4 33.4 1.4 30.2V13.4C1.4 9 2.8 4.6 6 0.6Z"/><circle class="t" cx="6" cy="9.6" r="2.6"/><circle class="t" cx="6" cy="15.4" r="2.6"/><circle class="t" cx="6" cy="21.2" r="2.6"/><circle class="t" cx="6" cy="27" r="2.6"/><rect class="b" x="3" y="30.4" width="6" height="2" rx=".6"/></svg>';
   const lines = {};            // id -> {pls: [polyline], style}
@@ -71,7 +71,7 @@ const Flat = (() => {
   // Route labels: keep as many as fit without overlapping, US Gulf routes first.
   function declutterRouteLabels(items, obstacles = []) {
     const placed = obstacles.slice();
-    items.slice().sort((a, b) => (b.us ? 1 : 0) - (a.us ? 1 : 0)).forEach(l => {
+    items.slice().sort((a, b) => (b.focus ? 2 : b.us ? 1 : 0) - (a.focus ? 2 : a.us ? 1 : 0)).forEach(l => {
       if (l.x == null) return;
       const hw = l.w / 2 + 4, hh = 9;
       const box = [l.x - hw, l.y - hh, l.x + hw, l.y + hh];
@@ -81,6 +81,22 @@ const Flat = (() => {
     });
   }
 
+
+  // A point a fraction f of the way along a waypoint list, and the segment it's on.
+  function along(wp, f) {
+    const seg = wp.slice(1).map((p, i) => Math.hypot(p[0] - wp[i][0], p[1] - wp[i][1]));
+    let at = seg.reduce((x, y) => x + y, 0) * f, i = 0;
+    while (i < seg.length - 1 && at > seg[i]) { at -= seg[i]; i++; }
+    const t = seg[i] ? at / seg[i] : 0, A = wp[i], B = wp[i + 1];
+    return { pos: [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], A, B };
+  }
+  const labelCount = wp => Math.max(1, Math.round(wp.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - wp[i][0], p[1] - wp[i][1]), 0) / 60));
+  function addLabel(layer, id, wp, f, text, opts = {}) {
+    const { pos, A, B } = along(wp, f);
+    const m = L.marker(pos, { interactive: false, keyboard: false,
+      icon: L.divIcon({ className: 'route-lbl' + (opts.cls ? ' ' + opts.cls : ''), iconSize: [0, 0], html: `<span>${esc(text)}</span>` }) }).addTo(layer);
+    routeLabels.push({ id, m, a: A, b: B, pos, us: !!opts.us, focus: !!opts.focus, w: text.length * 7 + 12 });
+  }
 
   function styleRoute(id) {
     const o = lines[id]; if (!o) return;
@@ -118,6 +134,7 @@ const Flat = (() => {
         { color: css('--globe-coast'), weight: 0.8, fillColor: css('--globe-land'), fillOpacity: 1, interactive: false }).addTo(map).bringToBack());
     }
     routeLayer = L.layerGroup().addTo(map);
+    focusLayer = L.layerGroup().addTo(map);
     labelLayer = L.layerGroup().addTo(map);
     placeLayer = L.layerGroup().addTo(map);
     shipLayer = L.layerGroup().addTo(map);
@@ -145,21 +162,11 @@ const Flat = (() => {
                         dashArray: r.dashed === 'dot' ? '1 6' : r.dashed === 'long' ? '16 5' : r.dashed ? '8 7' : null, lineCap: r.dashed === 'dot' ? 'round' : 'butt' };
         // labels every ~35° of route, in a gap in the line
         if (r.label) {
-          const wp = r.waypoints;
-          const seg = wp.slice(1).map((p, i) => Math.hypot(p[0] - wp[i][0], p[1] - wp[i][1]));
-          const len = seg.reduce((x, y) => x + y, 0), n = Math.max(1, Math.round(len / 60));
-          for (let k = 0; k < n; k++) {
-            let at = len * (k + 0.5) / n, i = 0;
-            while (i < seg.length - 1 && at > seg[i]) { at -= seg[i]; i++; }
-            const t = seg[i] ? at / seg[i] : 0, A = wp[i], B = wp[i + 1];
-            const pos = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
-            const m = L.marker(pos, { interactive: false, keyboard: false,
-              icon: L.divIcon({ className: 'route-lbl', iconSize: [0, 0], html: `<span>${esc(r.label)}</span>` }) }).addTo(labelLayer);
-            routeLabels.push({ id: r.id, m, a: A, b: B, pos, us: !!r.us, w: r.label.length * 7 + 12 });
-          }
+          const n = labelCount(r.waypoints);
+          for (let k = 0; k < n; k++) addLabel(labelLayer, r.id, r.waypoints, (k + 0.5) / n, r.label, { us: r.us });
         }
         const pls = [L.polyline(r.waypoints, style).bindTooltip(esc(r.tip || ''), { sticky: true }).addTo(routeLayer)];
-        lines[r.id] = { pls, style };
+        lines[r.id] = { pls, style, wp: r.waypoints };
       });
       Object.keys(lines).forEach(styleRoute);
       turnLabels();
@@ -186,6 +193,27 @@ const Flat = (() => {
                            nameH: sh.sub ? 28 : 16 });
       }));
       declutter();
+    },
+    // The open ship: best route bright green, current route dashed red with "CURRENT ROUTE" labels.
+    focus(bestId, curId, colors) {
+      this.emphasize(bestId || curId || null);
+      focusLayer.clearLayers();
+      routeLabels = routeLabels.filter(l => !l.focus);
+      const draw = (id, style) => {
+        const o = lines[id]; if (!o) return null;
+        L.polyline(o.wp, { color: '#05121a', weight: style.weight + 3, opacity: 0.6, interactive: false }).addTo(focusLayer);
+        L.polyline(o.wp, { ...style, interactive: false }).addTo(focusLayer);
+        return o.wp;
+      };
+      if (bestId) draw(bestId, { color: colors.best, weight: 5, opacity: 1 });
+      if (curId && curId !== bestId) {
+        const wp = draw(curId, { color: colors.current, weight: 4, opacity: 1, dashArray: '10 8' });
+        if (wp) {
+          const n = labelCount(wp);
+          for (let k = 0; k < n; k++) [(k + 0.22) / n, (k + 0.78) / n].forEach(f => addLabel(focusLayer, curId, wp, f, 'CURRENT ROUTE', { cls: 'cur', focus: true }));
+        }
+      }
+      turnLabels();
     },
     emphasize(id) {
       emphasized = id || null;

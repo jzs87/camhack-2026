@@ -29,6 +29,7 @@
   --open: #6fd3a0;
   --route: #a9b8bd;          /* restricted and closed routes */
   --route-open: #e9f0f1;     /* open routes: a lighter shade */
+  --best-route: #8ef5b0;     /* the open ship's most profitable route */
   --agree: #39ff88;
   --disagree: #ff3b30;
   --undecided: #8d9ba1;
@@ -144,6 +145,7 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
   font: 600 10px var(--f-display); letter-spacing: .12em; color: var(--route); background: var(--globe-sea); border-radius: 3px; }
 .route-lbl.faded span { opacity: .45; }
 .route-lbl.hl span { color: var(--bg); background: var(--route); }
+.route-lbl.cur span { color: var(--disagree); background: var(--globe-sea); border: 1px solid var(--disagree); }
 
 /* ship list */
 .sec h3.sub { margin: 14px 0 8px; font: 600 13px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
@@ -261,6 +263,8 @@ table.routes { width: 100%; border-collapse: collapse; font-size: 14px; }
 .sw { display: inline-block; width: 22px; height: 0; border-top: 3px solid; }
 .sw.eu { border-color: var(--eu); } .sw.as { border-color: var(--as); }
 .sw.route { border-color: var(--route-open); }
+.sw.best { border-color: var(--best-route); border-top-width: 4px; }
+.sw.current { border-top-style: dashed; border-color: var(--disagree); }
 .sw.restricted { border-top-style: dashed; border-color: var(--route); }
 .sw.partial { border-top-style: dashed; border-color: var(--route-open); border-image: repeating-linear-gradient(90deg, var(--route-open) 0 9px, transparent 9px 12px) 1; }
 .sw.closed { border-top-style: dotted; border-color: var(--route); opacity: .5; }
@@ -337,6 +341,8 @@ button.lbl.choke:disabled { cursor: progress; opacity: .6; }
         <div><i class="sdot agree"></i>Model agrees</div>
         <div><i class="sdot disagree"></i>Model disagrees</div>
         <div><i class="sdot undecided"></i>No destination yet, or outside the model</div>
+        <div><i class="sw best"></i>Open ship: most profitable route</div>
+        <div><i class="sw current"></i>Open ship: current route</div>
         <div><i class="sw route"></i>Route (open)</div>
         <div><i class="sw partial"></i>Route, partly restricted</div>
         <div><i class="sw restricted"></i>Route, restricted</div>
@@ -382,7 +388,7 @@ const Globe = (() => {
   const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
   let THREE, pxScale = 0.001, Line2 = null, LineMaterial = null, LineGeometry = null;
   let renderer, scene, camera, host, labelLayer, routeLabelLayer, shipLayer, w = 1, h = 1;
-  let ships = [], trails = [], routeLabels = [], emphasized = null, hovered = null;
+  let ships = [], trails = [], routeLabels = [], emphasized = null, hovered = null, focusLines = [];
   let flight = null;
   const routes = {};                      // id -> {line, under, style, mid}
   let labels = [];                        // {el, v: Vector3, dir}
@@ -434,6 +440,8 @@ const Globe = (() => {
 
   // The route files are drawn as straight lines on a flat map; follow the same path on the globe
   // by adding a point every ~1° of latitude or longitude. Lifted slightly off the surface.
+  const labelCount = pts => { let len = 0; pts.forEach((p, i) => { if (i) len += p.distanceTo(pts[i - 1]); }); return Math.max(1, Math.round(len / 0.6)); };
+
   function routePoints(waypoints) {
     const out = [];
     for (let i = 0; i < waypoints.length - 1; i++) {
@@ -585,7 +593,7 @@ const Globe = (() => {
   // Route labels: keep as many as fit without overlapping, US Gulf routes first.
   function declutterRouteLabels(items, obstacles = []) {
     const placed = obstacles.slice();
-    items.slice().sort((a, b) => (b.us ? 1 : 0) - (a.us ? 1 : 0)).forEach(l => {
+    items.slice().sort((a, b) => (b.focus ? 2 : b.us ? 1 : 0) - (a.focus ? 2 : a.us ? 1 : 0)).forEach(l => {
       if (l.x == null) return;
       const hw = l.w / 2 + 4, hh = 9;
       const box = [l.x - hw, l.y - hh, l.x + hw, l.y + hh];
@@ -619,6 +627,25 @@ const Globe = (() => {
       if (spot) { s.name.dataset.spot = spot; placed.push(boxes[spot]); }
     });
     return placed;
+  }
+
+  // Labels along a route at fractions of its length, turned to follow it, in a gap in the line.
+  function addRouteLabels(id, pts, text, fracs, opts = {}) {
+    let len = 0;
+    const cum = pts.map((p, i) => (len += i ? p.distanceTo(pts[i - 1]) : 0));
+    fracs.forEach(f => {
+      let i = cum.findIndex(c => c >= len * f);
+      if (i < 0) i = pts.length - 1;
+      i = Math.max(1, i);
+      const el = document.createElement('div');
+      el.className = 'route-lbl' + (opts.cls ? ' ' + opts.cls : '');
+      el.innerHTML = '<span></span>';
+      el.firstChild.textContent = text;
+      routeLabelLayer.appendChild(el);
+      routeLabels.push({ id, el, rot: el.firstChild, turn: 'route', v: pts[i - 1].clone(), ahead: pts[Math.min(pts.length - 1, i + 2)].clone(),
+                         us: !!opts.us, focus: !!opts.focus, w: text.length * 7 + 12 });
+    });
+    return len;
   }
 
   // Route styles: the normal look, a highlight on hover, and one route picked out (the
@@ -737,20 +764,8 @@ const Globe = (() => {
         const pts = routePoints(r.waypoints);
         // a label every ~35° along the route, in a gap: the label's background is the sea
         if (r.label) {
-          let len = 0;
-          const cum = pts.map((p, i) => (len += i ? p.distanceTo(pts[i - 1]) : 0));
-          const n = Math.max(1, Math.round(len / 0.6));
-          for (let k = 0; k < n; k++) {
-            const at = len * (k + 0.5) / n;
-            const i = Math.max(1, cum.findIndex(c => c >= at));
-            const el = document.createElement('div');
-            el.className = 'route-lbl';
-            el.innerHTML = '<span></span>';
-            el.firstChild.textContent = r.label;
-            routeLabelLayer.appendChild(el);
-            routeLabels.push({ id: r.id, el, rot: el.firstChild, turn: 'route', v: pts[i - 1].clone(), ahead: pts[Math.min(pts.length - 1, i + 2)].clone(),
-                               us: !!r.us, w: r.label.length * 7 + 12 });
-          }
+          const n = labelCount(pts);
+          addRouteLabels(r.id, pts, r.label, [...Array(n).keys()].map(k => (k + 0.5) / n), { us: r.us });
         }
         const under = makeLine(pts, { color: 0x05121a, width: r.width + 3, opacity: 0.55 }, 1);
         const line = makeLine(pts, r, 2);
@@ -797,6 +812,31 @@ const Globe = (() => {
                  nameW: Math.max(sh.name.length * (sh.selected ? 8.5 : 7.2), (sh.sub || '').length * 5.6) + 6,
                  nameH: sh.sub ? 28 : 16, selected: sh.selected };
       });
+    },
+    // The open ship: its best route bright green, the route it's on dashed red with "CURRENT ROUTE"
+    // labels between the usual ones; other routes fade (emphasize).
+    focus(bestId, curId, colors) {
+      this.emphasize(bestId || curId || null);
+      focusLines.forEach(l => scene.remove(l));
+      focusLines = [];
+      routeLabels.filter(l => l.focus).forEach(l => l.el.remove());
+      routeLabels = routeLabels.filter(l => !l.focus);
+      const draw = (id, style) => {
+        const o = routes[id]; if (!o) return null;
+        const pts = routePoints(o.style.waypoints);
+        focusLines.push(makeLine(pts, { color: 0x05121a, width: style.width + 3, opacity: 0.6 }, 4));
+        focusLines.push(makeLine(pts, style, 5));
+        return pts;
+      };
+      if (bestId) draw(bestId, { color: colors.best, width: 5, opacity: 1 });
+      if (curId && curId !== bestId) {
+        const pts = draw(curId, { color: colors.current, width: 4, opacity: 1, dashed: 'dash' });
+        if (pts) {
+          const n = labelCount(pts), fr = [];
+          for (let k = 0; k < n; k++) fr.push((k + 0.22) / n, (k + 0.78) / n);
+          addRouteLabels(curId, pts, 'CURRENT ROUTE', fr, { cls: 'cur', focus: true });
+        }
+      }
     },
     emphasize(id) {
       const prev = emphasized;
@@ -849,7 +889,7 @@ const Globe = (() => {
    No map tiles (CARTO's need an API key): land is drawn from land.js, the globe's outline. */
 const Flat = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  let map, routeLayer, placeLayer, shipLayer, labelLayer;
+  let map, routeLayer, placeLayer, shipLayer, labelLayer, focusLayer;
   let routeLabels = [];
   const HULL = '<svg class="hull" viewBox="0 0 12 34" aria-hidden="true"><path class="h" d="M6 0.6C9.2 4.6 10.6 9 10.6 13.4V30.2Q10.6 33.4 7.4 33.4H4.6Q1.4 33.4 1.4 30.2V13.4C1.4 9 2.8 4.6 6 0.6Z"/><circle class="t" cx="6" cy="9.6" r="2.6"/><circle class="t" cx="6" cy="15.4" r="2.6"/><circle class="t" cx="6" cy="21.2" r="2.6"/><circle class="t" cx="6" cy="27" r="2.6"/><rect class="b" x="3" y="30.4" width="6" height="2" rx=".6"/></svg>';
   const lines = {};            // id -> {pls: [polyline], style}
@@ -916,7 +956,7 @@ const Flat = (() => {
   // Route labels: keep as many as fit without overlapping, US Gulf routes first.
   function declutterRouteLabels(items, obstacles = []) {
     const placed = obstacles.slice();
-    items.slice().sort((a, b) => (b.us ? 1 : 0) - (a.us ? 1 : 0)).forEach(l => {
+    items.slice().sort((a, b) => (b.focus ? 2 : b.us ? 1 : 0) - (a.focus ? 2 : a.us ? 1 : 0)).forEach(l => {
       if (l.x == null) return;
       const hw = l.w / 2 + 4, hh = 9;
       const box = [l.x - hw, l.y - hh, l.x + hw, l.y + hh];
@@ -926,6 +966,22 @@ const Flat = (() => {
     });
   }
 
+
+  // A point a fraction f of the way along a waypoint list, and the segment it's on.
+  function along(wp, f) {
+    const seg = wp.slice(1).map((p, i) => Math.hypot(p[0] - wp[i][0], p[1] - wp[i][1]));
+    let at = seg.reduce((x, y) => x + y, 0) * f, i = 0;
+    while (i < seg.length - 1 && at > seg[i]) { at -= seg[i]; i++; }
+    const t = seg[i] ? at / seg[i] : 0, A = wp[i], B = wp[i + 1];
+    return { pos: [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], A, B };
+  }
+  const labelCount = wp => Math.max(1, Math.round(wp.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - wp[i][0], p[1] - wp[i][1]), 0) / 60));
+  function addLabel(layer, id, wp, f, text, opts = {}) {
+    const { pos, A, B } = along(wp, f);
+    const m = L.marker(pos, { interactive: false, keyboard: false,
+      icon: L.divIcon({ className: 'route-lbl' + (opts.cls ? ' ' + opts.cls : ''), iconSize: [0, 0], html: `<span>${esc(text)}</span>` }) }).addTo(layer);
+    routeLabels.push({ id, m, a: A, b: B, pos, us: !!opts.us, focus: !!opts.focus, w: text.length * 7 + 12 });
+  }
 
   function styleRoute(id) {
     const o = lines[id]; if (!o) return;
@@ -963,6 +1019,7 @@ const Flat = (() => {
         { color: css('--globe-coast'), weight: 0.8, fillColor: css('--globe-land'), fillOpacity: 1, interactive: false }).addTo(map).bringToBack());
     }
     routeLayer = L.layerGroup().addTo(map);
+    focusLayer = L.layerGroup().addTo(map);
     labelLayer = L.layerGroup().addTo(map);
     placeLayer = L.layerGroup().addTo(map);
     shipLayer = L.layerGroup().addTo(map);
@@ -990,21 +1047,11 @@ const Flat = (() => {
                         dashArray: r.dashed === 'dot' ? '1 6' : r.dashed === 'long' ? '16 5' : r.dashed ? '8 7' : null, lineCap: r.dashed === 'dot' ? 'round' : 'butt' };
         // labels every ~35° of route, in a gap in the line
         if (r.label) {
-          const wp = r.waypoints;
-          const seg = wp.slice(1).map((p, i) => Math.hypot(p[0] - wp[i][0], p[1] - wp[i][1]));
-          const len = seg.reduce((x, y) => x + y, 0), n = Math.max(1, Math.round(len / 60));
-          for (let k = 0; k < n; k++) {
-            let at = len * (k + 0.5) / n, i = 0;
-            while (i < seg.length - 1 && at > seg[i]) { at -= seg[i]; i++; }
-            const t = seg[i] ? at / seg[i] : 0, A = wp[i], B = wp[i + 1];
-            const pos = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
-            const m = L.marker(pos, { interactive: false, keyboard: false,
-              icon: L.divIcon({ className: 'route-lbl', iconSize: [0, 0], html: `<span>${esc(r.label)}</span>` }) }).addTo(labelLayer);
-            routeLabels.push({ id: r.id, m, a: A, b: B, pos, us: !!r.us, w: r.label.length * 7 + 12 });
-          }
+          const n = labelCount(r.waypoints);
+          for (let k = 0; k < n; k++) addLabel(labelLayer, r.id, r.waypoints, (k + 0.5) / n, r.label, { us: r.us });
         }
         const pls = [L.polyline(r.waypoints, style).bindTooltip(esc(r.tip || ''), { sticky: true }).addTo(routeLayer)];
-        lines[r.id] = { pls, style };
+        lines[r.id] = { pls, style, wp: r.waypoints };
       });
       Object.keys(lines).forEach(styleRoute);
       turnLabels();
@@ -1031,6 +1078,27 @@ const Flat = (() => {
                            nameH: sh.sub ? 28 : 16 });
       }));
       declutter();
+    },
+    // The open ship: best route bright green, current route dashed red with "CURRENT ROUTE" labels.
+    focus(bestId, curId, colors) {
+      this.emphasize(bestId || curId || null);
+      focusLayer.clearLayers();
+      routeLabels = routeLabels.filter(l => !l.focus);
+      const draw = (id, style) => {
+        const o = lines[id]; if (!o) return null;
+        L.polyline(o.wp, { color: '#05121a', weight: style.weight + 3, opacity: 0.6, interactive: false }).addTo(focusLayer);
+        L.polyline(o.wp, { ...style, interactive: false }).addTo(focusLayer);
+        return o.wp;
+      };
+      if (bestId) draw(bestId, { color: colors.best, weight: 5, opacity: 1 });
+      if (curId && curId !== bestId) {
+        const wp = draw(curId, { color: colors.current, weight: 4, opacity: 1, dashArray: '10 8' });
+        if (wp) {
+          const n = labelCount(wp);
+          for (let k = 0; k < n; k++) [(k + 0.22) / n, (k + 0.78) / n].forEach(f => addLabel(focusLayer, curId, wp, f, 'CURRENT ROUTE', { cls: 'cur', focus: true }));
+        }
+      }
+      turnLabels();
     },
     emphasize(id) {
       emphasized = id || null;
@@ -1247,7 +1315,7 @@ const API = (() => {
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const C = { eu: css('--eu'), as: css('--as'), us: css('--us'), closed: css('--closed'), restricted: css('--restricted'),
               open: css('--open'), bg: css('--bg'), agree: css('--agree'), disagree: css('--disagree'),
-              undecided: css('--undecided'), outside: css('--outside'), route: css('--route'), routeOpen: css('--route-open') };
+              undecided: css('--undecided'), outside: css('--outside'), route: css('--route'), routeOpen: css('--route-open'), bestRoute: css('--best-route') };
   const destColor = d => d === 'Europe' ? C.eu : C.as;
   const destCls = d => d === 'Europe' ? 'eu' : d === 'Asia' ? 'as' : '';
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1483,7 +1551,7 @@ const API = (() => {
   function renderShipPanel() {
     const sec = document.getElementById('shipSec');
     const s = ships.find(x => x.mmsi === selected);
-    if (!s) { sec.hidden = true; views().forEach(v => v.emphasize(null)); return; }
+    if (!s) { sec.hidden = true; views().forEach(v => v.focus(null, null, {})); return; }
     sec.hidden = false;
     const v = verdict(s);
     // Qatari cargoes near Hormuz are outside the US model: the backend's netbacks for them are
@@ -1544,8 +1612,15 @@ const API = (() => {
       tb.addEventListener('mouseover', e => { const tr = e.target.closest('tr[data-id]'); if (tr) views().forEach(x => x.highlight(tr.dataset.id, true)); });
       tb.addEventListener('mouseout', e => { const tr = e.target.closest('tr[data-id]'); if (tr) views().forEach(x => x.highlight(tr.dataset.id, false)); });
     }
-    const bestLine = lineFor(best);
-    views().forEach(x => x.emphasize(bestLine ? bestLine.id : null));
+    // On the map: best route light green (max profit), the route it's on dashed red ("CURRENT ROUTE").
+    const curOpt = (() => {
+      if (!s.guessed_dest || !nb || !nb.length) return null;
+      const d = recs && recs.diversion;
+      const r = d && d.options ? (d.options.find(o => o.dest === s.guessed_dest) || {}).route : null;
+      return nb.find(n => n.dest === s.guessed_dest && n.route === r) || nb.find(n => n.dest === s.guessed_dest);
+    })();
+    const bestLine = lineFor(best), curLine = lineFor(curOpt);
+    views().forEach(x => x.focus(bestLine ? bestLine.id : null, curLine ? curLine.id : null, { best: C.bestRoute, current: C.disagree }));
   }
 
   // The open ship's profit table (GET /api/recommendations) and "why" card (GET /api/explain).
