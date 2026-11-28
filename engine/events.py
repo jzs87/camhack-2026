@@ -34,7 +34,7 @@ from pathlib import Path
 
 from . import routes as R
 from .netback import Params, best, best_by_dest, evaluate
-from .prices import MonthlyPrices
+from .prices import FuturesKnownPrices, MonthlyPrices
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 ORIGIN = "us_gulf"
@@ -284,17 +284,18 @@ def left_on_table(rows: list[dict], gap_opened: str, target: str, params: Params
             "by_month": by_month, "estimated": True}
 
 
-def no_hindsight(rows: list[dict], start: str, end: str, params: Params) -> dict | None:
+def no_hindsight(rows: list[dict], start: str, end: str, params: Params, key: str = "netback_spot") -> dict | None:
     """The same months without hindsight: each month, follow the market that paid more on the prices
     known when the ship loaded (loading-month netbacks), and score it on what cargoes really earned on
     arrival. Cargoes that went to the other priced market count as a gain if the rule was right and a
-    loss if it was wrong. Unpriced destinations are left out."""
+    loss if it was wrong. Unpriced destinations are left out. key="netback_fut" uses the futures
+    prices known at loading instead of loading-month spot averages."""
     usd = gains = losses = 0.0
     n = 0
     for r in rows:
         if not (start <= r["month"] <= end) or not r["flows"] or not r.get("cargoes"):
             continue
-        s, nb = r.get("netback_spot") or {}, r["netback"]
+        s, nb = r.get(key) or {}, r["netback"]
         if not {"Europe", "Asia"} <= s.keys() or not {"Europe", "Asia"} <= nb.keys():
             continue
         pick = max(("Europe", "Asia"), key=lambda d: s[d])
@@ -305,7 +306,10 @@ def no_hindsight(rows: list[dict], start: str, end: str, params: Params) -> dict
         return None
     return {"from": start, "to": end, "months": n, "usd": round(usd), "gains_usd": round(gains),
             "losses_usd": round(losses), "estimated": True,
-            "method": "Follow the better market on loading-month prices; scored on realised arrival prices."}
+            "basis": "futures" if key == "netback_fut" else "loading_month",
+            "method": ("Follow the better market on the futures prices known at loading" if key == "netback_fut"
+                       else "Follow the better market on loading-month prices")
+                      + "; scored on realised arrival prices."}
 
 
 def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = None) -> dict | None:
@@ -323,6 +327,9 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
     if not months:
         return None
 
+    fut_path = data_dir / "futures_monthly.csv"
+    fprices = (FuturesKnownPrices(prices.rows, FuturesKnownPrices.load_futures(fut_path))
+               if fut_path.exists() else None)
     rows = []
     for m in months:
         mm = model_month(m, prices, status, params)
@@ -332,6 +339,7 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
                      "jkm": round(q["jkm"].price, 3), "jkm_estimated": q["jkm"].estimate,
                      "flows": shares(fl), "model_best": mm["best"], "netback": mm["netback"],
                      "netback_spot": mm["netback_spot"],
+                     **({"netback_fut": model_month(m, fprices, status, params)["netback"]} if fprices else {}),
                      "states": mm["states"], "cargoes": fl["cargoes"] if fl else None,
                      "spot_share": fl["spot_share"] if fl else None})
 
@@ -349,7 +357,8 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
     lot = left_on_table(arows, gap_opened, target, params) if gap_opened else None
     why["left_on_table"] = lot
     if lot:
-        lot["no_hindsight"] = no_hindsight(arows, gap_opened, lot["to"], params)
+        lot["no_hindsight"] = (fprices and no_hindsight(arows, gap_opened, lot["to"], params, "netback_fut")) \
+            or no_hindsight(arows, gap_opened, lot["to"], params)
     if lot and lot["usd"] > 0:
         why["summary"] += (f" From {lot['from']} to {lot['to']}, about {lot['avg_share_elsewhere']:.0%} of US cargoes "
                            f"still went elsewhere while {target} paid ${lot['avg_gap']:.2f}/MMBtu more: roughly "
