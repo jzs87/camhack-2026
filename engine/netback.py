@@ -1,0 +1,151 @@
+"""Netback model: what a cargo is worth at each destination after shipping.
+
+netback = (delivered volume x (price - regas fee) - voyage cost) / loaded volume
+
+It's computed twice: on today's spot prices and on prices for the arrival
+month. When the two pick different destinations, the cargo is "out of sync".
+All defaults are illustrative and live in Params, so the UI can expose them.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field, replace
+from datetime import date, timedelta
+
+from . import routes as R
+
+
+@dataclass(frozen=True)
+class Params:
+    cargo_mmbtu: float = 3_600_000      # ~174k m3 carrier
+    speed_kn: float = 17.5
+    boiloff_per_day: float = 0.0010     # 0.10 %/day while laden
+    charter_per_day: float = 31_000     # Atlantic spot, Spark via Reuters, 13 Nov 2026
+    fuel_per_day: float = 25_000
+    port_fees_usd: float = 500_000
+    regas_fee: float = 0.50             # $/MMBtu at destination
+    return_leg: bool = True             # charterer pays the ballast trip back
+    hh_multiplier: float = 1.15         # US FOB cost = 1.15 x Henry Hub ...
+    tolling_fee: float = 0.0            # ... + tolling fee (sunk for a spot decision)
+    qatar_fob: float = 6.00             # illustrative
+
+    def with_(self, **kw) -> "Params":
+        return replace(self, **kw)
+
+
+@dataclass
+class Option:
+    route_id: str
+    origin: str
+    dest: str            # contract label: "Europe" / "Asia"
+    route: str           # contract label: "Direct" / "Panama" / "Suez" / "Cape"
+    chokepoints: list[str]
+    available: bool
+    closed_by: list[str]
+    distance_nm: float
+    days: float          # laden days incl. chokepoint waits
+    arrival: str         # ISO date
+    price_spot: float | None = None
+    price_arrival: float | None = None
+    boiloff_pct: float | None = None
+    voyage_cost_usd: float | None = None
+    netback_spot: float | None = None
+    netback: float | None = None         # on arrival-date prices (the headline number)
+    margin: float | None = None
+    estimates: list[str] = field(default_factory=list)
+    rank: int | None = None
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def fob_cost(origin: str, prices, load_day: date, p: Params) -> float:
+    if origin == "us_gulf":
+        return p.hh_multiplier * prices.spot("hh", load_day).price + p.tolling_fee
+    if origin == "qatar":
+        return p.qatar_fob
+    raise ValueError(f"unknown origin {origin!r}")
+
+
+def voyage(route: R.Route, states: dict[str, str], p: Params) -> tuple[float, float, float]:
+    """Returns (laden_days, boiloff_fraction, voyage_cost_usd)."""
+    laden_days = route.distance_nm / (p.speed_kn * 24) + R.wait_days_one_way(route, states)
+    sailing_days = laden_days * (2 if p.return_leg else 1)
+    transits = 2 if p.return_leg else 1
+    cost = ((p.charter_per_day + p.fuel_per_day) * sailing_days
+            + R.transit_cost_one_way(route, states) * transits
+            + p.port_fees_usd)
+    return laden_days, p.boiloff_per_day * laden_days, cost
+
+
+def netback_at(price: float, boiloff: float, cost: float, p: Params) -> float:
+    delivered = p.cargo_mmbtu * (1 - boiloff)
+    return (delivered * (price - p.regas_fee) - cost) / p.cargo_mmbtu
+
+
+def evaluate(origin: str, load_day: date, route_states: dict[str, str] | None,
+             prices, params: Params | None = None) -> list[Option]:
+    """Every route from `origin`, ranked by netback on arrival-date prices.
+
+    Closed routes are returned with available=False so the UI can draw them dashed.
+    """
+    p = params or Params()
+    states = R.normalise_states(route_states)
+    fob = fob_cost(origin, prices, load_day, p)
+    out: list[Option] = []
+    for route in R.routes_from(origin):
+        laden_days, boiloff, cost = voyage(route, states, p)
+        arrival = load_day + timedelta(days=round(laden_days))
+        opt = Option(route_id=route.id, origin=origin, dest=route.dest_label, route=route.label,
+                     chokepoints=list(route.chokepoints), available=R.is_available(route, states),
+                     closed_by=R.closed_by(route, states), distance_nm=route.distance_nm,
+                     days=round(laden_days, 1), arrival=arrival.isoformat())
+        if opt.available:
+            hub = R.DESTINATIONS[route.destination]["hub"]
+            spot_q = prices.spot(hub, load_day)
+            arr_q = prices.arrival(hub, arrival, load_day)
+            opt.price_spot = round(spot_q.price, 3)
+            opt.price_arrival = round(arr_q.price, 3)
+            opt.boiloff_pct = round(boiloff * 100, 2)
+            opt.voyage_cost_usd = round(cost)
+            opt.netback_spot = round(netback_at(spot_q.price, boiloff, cost, p), 3)
+            opt.netback = round(netback_at(arr_q.price, boiloff, cost, p), 3)
+            opt.margin = round(opt.netback - fob, 3)
+            opt.estimates = [n for n in (spot_q.note, arr_q.note) if n] + \
+                            [f"{hub}_estimate"] * (spot_q.estimate or arr_q.estimate)
+        out.append(opt)
+    ranked = sorted((o for o in out if o.available), key=lambda o: o.netback, reverse=True)
+    for i, o in enumerate(ranked, 1):
+        o.rank = i
+    return ranked + [o for o in out if not o.available]
+
+
+def best(options: list[Option], on: str = "netback") -> Option | None:
+    avail = [o for o in options if o.available and getattr(o, on) is not None]
+    return max(avail, key=lambda o: getattr(o, on)) if avail else None
+
+
+def best_by_dest(options: list[Option], on: str = "netback") -> dict[str, Option]:
+    """Best available route to each destination."""
+    out: dict[str, Option] = {}
+    for o in options:
+        if o.available and (o.dest not in out or getattr(o, on) > getattr(out[o.dest], on)):
+            out[o.dest] = o
+    return out
+
+
+def out_of_sync(options: list[Option]) -> dict | None:
+    """If today's prices and arrival-date prices pick different destinations, say how."""
+    b_spot, b_arr = best(options, "netback_spot"), best(options, "netback")
+    if not b_spot or not b_arr or b_spot.dest == b_arr.dest:
+        return None
+    by = best_by_dest(options)
+    return {"spot_pick": b_spot.dest, "arrival_pick": b_arr.dest,
+            "arrival_days": b_arr.days,
+            "extra_usd_mmbtu": round(b_arr.netback - by[b_spot.dest].netback, 3)}
+
+
+def recommendations(origin: str, load_day: date, route_states, prices, params=None) -> list[dict]:
+    """Shape for GET /api/recommendations: available options, best first."""
+    return [{"dest": o.dest, "route": o.route, "netback": o.netback, "days": o.days,
+             "arrival": o.arrival}
+            for o in evaluate(origin, load_day, route_states, prices, params) if o.available]

@@ -53,6 +53,8 @@ Right now Europe (about $28/MMBtu) and Asia (JKM $28.40) pay almost the same, wh
 
 ## API contract (and your mock files)
 
+> **Source of truth:** the JSON contract now lives in the build plan doc (section "Teammate handover: the JSON contract", https://claude.ai/artifact/FBvHtHrMc9FpFkYTF3fSM3). Where this file differs, the plan wins. Route line shapes for the map are in `data/route_lines.json` (each route has `dest` and `route` labels matching the contract).
+
 Save each example as a file in `mock/` and point the UI at it until 18:00. **All values below are made-up placeholders for the mocks, not real data.**
 
 `GET /api/ships/live`

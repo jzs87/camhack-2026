@@ -1,0 +1,96 @@
+"""Price sources for the netback model. Everything is returned in USD/MMBtu.
+
+Two kinds of source share one interface:
+
+- SnapshotPrices: today's spot prices plus whatever forward curves we have
+  (live mode). A missing forward month falls back to spot and is flagged.
+- MonthlyPrices: monthly history from data/prices_monthly.csv (history mode).
+  "Arrival" prices are the realised average for the arrival month, which is a
+  perfect-foresight stand-in for the forward curve we don't have; flagged.
+"""
+from __future__ import annotations
+
+import csv
+import json
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+def ttf_eur_mwh_to_usd_mmbtu(eur_mwh: float, eurusd: float) -> float:
+    return eur_mwh * eurusd / 3.412
+
+
+def month_key(d: date) -> str:
+    return f"{d.year:04d}-{d.month:02d}"
+
+
+@dataclass
+class Quote:
+    price: float
+    estimate: bool = False
+    note: str = ""
+
+
+@dataclass
+class SnapshotPrices:
+    spot_usd: dict[str, float]                     # hub -> USD/MMBtu (hh, ttf, jkm)
+    curves: dict[str, dict[str, float]] = field(default_factory=dict)  # hub -> {YYYY-MM: USD/MMBtu}
+    estimated_hubs: set[str] = field(default_factory=set)              # e.g. {"jkm"} if built from TTF + spread
+    as_of: str = ""
+
+    def spot(self, hub: str, day: date) -> Quote:
+        return Quote(self.spot_usd[hub])
+
+    def arrival(self, hub: str, arrival_day: date, load_day: date) -> Quote:
+        curve = self.curves.get(hub, {})
+        key = month_key(arrival_day)
+        if key in curve:
+            return Quote(curve[key], estimate=hub in self.estimated_hubs,
+                         note="estimated curve" if hub in self.estimated_hubs else "")
+        return Quote(self.spot_usd[hub], estimate=True,
+                     note=f"no {hub.upper()} forward for {key}; using spot (flat curve)")
+
+    @classmethod
+    def from_market_json(cls, path: str | Path) -> "SnapshotPrices":
+        """Build from data/market_data_YYYY-MM-DD.json."""
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
+        fx = d["fx"]["EURUSD"]
+        hh = d["henry_hub"]["dec_2026_settle"]
+        ttf = ttf_eur_mwh_to_usd_mmbtu(d["ttf"]["front_month_eur_mwh"], fx)
+        jkm = d["jkm"]["jan_2027_delivery"]
+        curves = {"hh": dict(d["henry_hub"].get("forward_curve_approx", {}))}
+        return cls({"hh": hh, "ttf": ttf, "jkm": jkm}, curves, set(), as_of=Path(path).name)
+
+
+@dataclass
+class MonthlyPrices:
+    rows: dict[str, dict[str, Quote]]  # YYYY-MM -> hub -> Quote
+
+    def _get(self, hub: str, key: str) -> Quote:
+        try:
+            return self.rows[key][hub]
+        except KeyError as e:
+            raise KeyError(f"no {hub} price for {key}") from e
+
+    def spot(self, hub: str, day: date) -> Quote:
+        return self._get(hub, month_key(day))
+
+    def arrival(self, hub: str, arrival_day: date, load_day: date) -> Quote:
+        q = self._get(hub, month_key(arrival_day))
+        return Quote(q.price, estimate=True,
+                     note="realised arrival-month average (stand-in for the forward curve)")
+
+    @classmethod
+    def from_csv(cls, path: str | Path) -> "MonthlyPrices":
+        """Columns: month, hh_usd, ttf_eur_mwh, eurusd, jkm_usd, jkm_estimate, source_url."""
+        rows: dict[str, dict[str, Quote]] = {}
+        with Path(path).open(newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                m = r["month"]
+                rows[m] = {
+                    "hh": Quote(float(r["hh_usd"])),
+                    "ttf": Quote(ttf_eur_mwh_to_usd_mmbtu(float(r["ttf_eur_mwh"]), float(r["eurusd"]))),
+                    "jkm": Quote(float(r["jkm_usd"]),
+                                 estimate=str(r.get("jkm_estimate", "")).lower() in ("true", "1", "yes")),
+                }
+        return cls(rows)

@@ -1,6 +1,6 @@
 # Engine spec: LNG Arbitrage Navigator - model, routes, explainer and history logic
 
-This is **your** spec (the Python side). You own the netback model, the shipping-route logic, the explainer that answers "why is this out of sync?", the lag calculation for historical events, the live AIS pipeline and the FastAPI backend. Your teammate owns the UI and collects the historical data into the CSVs described here. The JSON formats the UI expects are in `docs/teammate_handover_ui_and_data.md`; keep the two in step.
+This is **your** spec (the Python side). You own the netback model, the shipping-route logic, the explainer that answers "why is this out of sync?", the lag calculation for historical events, the live AIS pipeline and the FastAPI backend. Your teammate owns the UI and collects the historical data into the CSVs described here. The JSON formats the UI expects are in the build plan doc ("Teammate handover: the JSON contract"); that contract wins over any example in this file.
 
 Full plan: "LNG Arbitrage Navigator: Build Plan" doc in the CamHack 2026 project.
 Today's prices with sources: `market_data_2026-11-28.json` in the same project.
