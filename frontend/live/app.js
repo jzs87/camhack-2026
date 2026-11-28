@@ -150,21 +150,35 @@
     // US Gulf numbers, so they aren't shown.
     const nb = s.region === 'hormuz' ? [] : recs && recs.mmsi === s.mmsi ? (recs.netbacks || []) : null;
     const best = nb && nb[0];
+    // Profit per cargo in $ (profit_usd from the backend) is the headline number: simpler for an
+    // audience than $/MMBtu. Older backends without it fall back to netback in $/MMBtu.
+    const hasProfit = nb && nb.length && nb.every(n => n.profit_usd != null);
+    const money = v => `${v < 0 ? '−' : ''}$${(Math.abs(v) / 1e6).toFixed(1)}M`;
+    const val = n => hasProfit ? money(n.profit_usd) : n.netback.toFixed(2);
+    const gap = (n, b) => hasProfit ? money(n.profit_usd - b.profit_usd) : (n.netback - b.netback).toFixed(2);
     let table;
-    if (nb === null) table = '<p class="muted">Loading netbacks…</p>';
-    else if (!nb.length) table = `<p class="muted">${s.region === 'hormuz' ? 'No netbacks: this is a Qatari cargo, and the model prices US cargoes only.' : 'No open route to a market the model prices.'}</p>`;
-    else table = `<table class="nb"><thead><tr><th>To</th><th>Route</th><th class="r">$/MMBtu</th><th class="r" title="Difference from the best netback">Gap</th><th class="r">Days</th><th class="r">Arrives</th></tr></thead><tbody>${
-      nb.map((n, i) => {
-        const line = lineFor(n);
-        return `<tr class="${i === 0 ? 'best' : ''}"${line ? ` data-id="${esc(line.id)}"` : ''}>
-          <td class="${destCls(n.dest)}">${esc(n.dest)}${i === 0 ? ' <span class="tag">best</span>' : ''}</td>
-          <td>${esc(n.route)}</td>
-          <td class="r">${n.netback.toFixed(2)}</td>
-          <td class="r">${i === 0 ? '' : (n.netback - best.netback).toFixed(2)}</td>
-          <td class="r">${n.days.toFixed(0)}</td>
-          <td class="r">${fmtDate(n.arrival)}</td></tr>`;
-      }).join('')}</tbody></table>
-      <p class="fine">Netback: what the cargo is worth at the destination, minus shipping, in $ per MMBtu. Closed routes are left out.</p>`;
+    if (nb === null) table = '<p class="muted">Loading…</p>';
+    else if (!nb.length) table = `<p class="muted">${s.region === 'hormuz' ? 'No profit figures: this is a Qatari cargo, and the model covers US cargoes only.' : 'No open route to a market the model prices.'}</p>`;
+    else {
+      // one plain sentence first: what the ship is doing costs (or not) against the model's pick
+      const mine = s.guessed_dest && nb.find(n => n.dest === s.guessed_dest);
+      const lead = !hasProfit ? ''
+        : s.disagrees && mine ? `<p class="lead">Going to <b class="${destCls(mine.dest)}">${esc(mine.dest)}</b> makes <b class="neg">${money(best.profit_usd - mine.profit_usd)} less</b> profit than <b class="${destCls(best.dest)}">${esc(best.dest)}</b>.</p>`
+        : `<p class="lead">Best: <b class="${destCls(best.dest)}">${esc(best.dest)}</b>${best.route !== 'Direct' ? ' via ' + esc(best.route) : ''}, about <b>${money(best.profit_usd)}</b> profit on this cargo.</p>`;
+      table = `${lead}<table class="nb"><thead><tr><th>To</th><th>Route</th><th class="r">${hasProfit ? 'Profit' : '$/MMBtu'}</th><th class="r" title="Difference from the best option">vs best</th><th class="r">Days at sea</th></tr></thead><tbody>${
+        nb.map((n, i) => {
+          const line = lineFor(n);
+          return `<tr class="${i === 0 ? 'best' : ''}"${line ? ` data-id="${esc(line.id)}"` : ''}>
+            <td class="${destCls(n.dest)}">${esc(n.dest)}${i === 0 ? ' <span class="tag">best</span>' : ''}</td>
+            <td>${esc(n.route)}</td>
+            <td class="r">${val(n)}</td>
+            <td class="r">${i === 0 ? '' : gap(n, best)}</td>
+            <td class="r" title="Arrives ${fmtDate(n.arrival)}">${n.days.toFixed(0)}</td></tr>`;
+        }).join('')}</tbody></table>
+        <p class="fine">${hasProfit
+          ? `Profit on one standard cargo (3.6 million MMBtu): what it sells for at the destination, minus shipping and the cost of the US gas (Henry Hub + 15%, $${best.us_gas_cost != null ? best.us_gas_cost.toFixed(2) : '—'}/MMBtu). The liquefaction fee is left out: it's paid whether the cargo sails or not. Closed routes are left out.`
+          : 'Netback: what the cargo is worth at the destination, minus shipping, in $ per MMBtu. Closed routes are left out.'}</p>`;
+    }
     sec.innerHTML = `
       <div class="shiphead">
         <h2><i class="sdot ${v.key}"></i>${esc(s.name)}</h2>

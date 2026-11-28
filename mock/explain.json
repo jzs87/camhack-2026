@@ -1,7 +1,13 @@
 {
   "mmsi": 999000001,
-  "gap": 0.658,
+  "gap": 0.475,
+  "gap_usd": 1710000,
   "reasons": [
+    {
+      "factor": "Route constraints",
+      "effect": 0.468,
+      "signal": "Not fully open: panama (restricted), suez (restricted), hormuz (restricted)"
+    },
     {
       "factor": "Decision lag",
       "effect": null,
@@ -13,5 +19,5 @@
       "signal": "Most US LNG is sold under long-term contracts; the buyer picks the port"
     }
   ],
-  "summary": "Possible reasons: heading to Asia while the model prefers Europe by $0.66/MMBtu. Biggest measurable factor: contracts or timing we can't see."
+  "summary": "Possible reasons: heading to Asia, but Europe would earn about $1.7m more profit on this cargo ($0.48/MMBtu). Biggest measurable factor: route constraints."
 }

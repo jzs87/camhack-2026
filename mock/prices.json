@@ -14,7 +14,9 @@
       "quoted_at": null,
       "symbol": null,
       "source_url": null,
-      "estimate": false
+      "estimate": false,
+      "shock_pct": 0.0,
+      "usd_used": 3.269
     },
     "ttf": {
       "usd": 28.068,
@@ -22,7 +24,9 @@
       "quoted_at": null,
       "symbol": null,
       "source_url": null,
-      "estimate": false
+      "estimate": false,
+      "shock_pct": 0.0,
+      "usd_used": 28.068
     },
     "jkm": {
       "usd": 28.4,
@@ -30,7 +34,9 @@
       "quoted_at": null,
       "symbol": null,
       "source_url": null,
-      "estimate": false
+      "estimate": false,
+      "shock_pct": 0.0,
+      "usd_used": 28.4
     }
   },
   "curves": {
@@ -55,5 +61,6 @@
     "ttf": {},
     "jkm": {}
   },
-  "curves_note": null
+  "curves_note": null,
+  "what_if": false
 }

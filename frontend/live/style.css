@@ -167,6 +167,8 @@ table.nb { width: 100%; border-collapse: collapse; font-size: 13px; }
 .nb tr.best td { font-weight: 600; background: rgba(238,244,245,.06); }
 .nb .tag { font: 600 10px var(--f-display); letter-spacing: .1em; text-transform: uppercase; color: var(--bg); background: var(--ink); border-radius: 3px; padding: 1px 4px; margin-left: 4px; vertical-align: 1px; }
 .fine { margin: 8px 0 0; font-size: 12px; color: var(--faint); }
+.lead { margin: 4px 0 10px; font-size: 15px; line-height: 1.4; }
+.lead .neg { color: var(--disagree); }
 .state { font: 600 13px var(--f-display); letter-spacing: .1em; text-transform: uppercase; padding: 2px 8px; border-radius: 4px; }
 .state.open { color: var(--open); border: 1px solid var(--open); }
 .state.restricted { color: var(--bg); background: var(--restricted); }
