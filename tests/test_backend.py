@@ -71,7 +71,7 @@ def svc(tmp_path):
 
 SHIP_KEYS = {"mmsi", "name", "lat", "lon", "heading", "declared_dest", "guessed_dest",
              "best_dest", "disagrees", "likely_lng", "updated", "trail", "region", "divert_gain_usd",
-             "position", "last_seen", "est_track"}
+             "position", "last_seen", "est_track", "cargo_mmbtu", "cargo_m3", "cargo_estimated"}
 
 
 def test_ships_match_contract(svc):
@@ -375,3 +375,30 @@ def test_estimated_ship_faces_along_its_track_and_slows_in_the_panama_canal():
     # last seen at the Caribbean end of the canal at 14 kn, 1 hour ago: it moves at canal speed
     est = D.estimate("us_gulf", (9.4, -79.9), 14.0, 1.0, "Asia", {"panama": "open"})
     assert est["speed_kn"] == D.CANAL_SPEED_KN and est["heading"] is not None
+
+
+def test_cargo_size_from_ship_dimensions():
+    from engine import cargo as CG
+    assert CG.capacity(295, 46)["m3"] == 174_000
+    assert CG.capacity(299, 48.5)["m3"] == 180_000
+    assert CG.capacity(315, 50)["m3"] == 210_000
+    assert CG.capacity(None) is None and CG.capacity(120, 20) is None
+    assert CG.cargo_mmbtu(295, 46, 3_600_000) == 3_600_000
+    assert CG.cargo_mmbtu(315, 50, 3_600_000) > 4_300_000
+
+
+def test_bigger_ship_has_bigger_profit_and_gap(svc):
+    import sqlite3
+    base = svc.recommendations(2)
+    assert base["cargo"]["m3"] == 174_000                  # fixture ships are 290 m x 46 m: standard size
+    con = sqlite3.connect(svc.db_path)
+    con.execute("UPDATE static SET length=315, beam=50 WHERE mmsi=2")
+    con.commit(); con.close()
+    big = svc.recommendations(2)
+    assert big["cargo"]["m3"] == 210_000 and big["cargo"]["estimated"]
+    assert big["netbacks"][0]["profit_usd"] > base["netbacks"][0]["profit_usd"]
+    e = svc.explain(2)
+    assert e["gap_usd"] == round(e["gap"] * big["cargo"]["mmbtu"])
+    assert svc.params.cargo_mmbtu == 3_600_000                # the override doesn't leak
+    ship = next(s for s in svc.ships() if s["mmsi"] == 2)
+    assert ship["cargo_m3"] == 210_000

@@ -130,6 +130,9 @@
     return nm;
   }
   const movedText = s => { const nm = movedNm(s.est_track); return nm < 1 ? 'under 1 nm' : `about ${nm < 20 ? Math.round(nm) : Math.round(nm / 5) * 5} nm`; };
+  // "about 3.6 million MMBtu, ~174,000 m³ ship": the cargo the profit figures are for
+  const cargoText = c => c ? `about ${(c.mmbtu / 1e6).toFixed(1)} million MMBtu, a ~${Math.round(c.m3 / 1000)},000 m³ ship${c.estimated ? ', size estimated from AIS' : ''}`
+                           : 'one standard cargo, 3.6 million MMBtu';
   const money = v => { const a = Math.abs(v); if (a < 500) return '$0'; return `${v < 0 ? '−' : ''}$${a >= 1e6 ? (a / 1e6).toFixed(1) + 'm' : Math.round(a / 1e3) + 'k'}`; };
 
   function drawShips() {
@@ -316,7 +319,7 @@
             <td class="r" title="Arrives ${fmtDate(n.arrival)}">${n.days.toFixed(0)}</td></tr>`;
         }).join('')}</tbody></table>
         <p class="fine">${hasProfit
-          ? `Profit on one standard cargo (3.6 million MMBtu): what it sells for at the destination, minus shipping and the cost of the US gas (Henry Hub + 15%, $${best.us_gas_cost != null ? best.us_gas_cost.toFixed(2) : '—'}/MMBtu). The liquefaction fee is left out: it's paid whether the cargo sails or not. Closed routes are left out.`
+          ? `Profit on this cargo (${cargoText(recs && recs.cargo)}): what it sells for at the destination, minus shipping and the cost of the US gas (Henry Hub + 15%, $${best.us_gas_cost != null ? best.us_gas_cost.toFixed(2) : '—'}/MMBtu). The liquefaction fee is left out: it's paid whether the cargo sails or not. Closed routes are left out.`
           : 'Netback: what the cargo is worth at the destination, minus shipping, in $ per MMBtu. Closed routes are left out.'}</p>`;
     }
     sec.innerHTML = `
@@ -330,6 +333,9 @@
         <div><dt>Heading for</dt><dd class="${destCls(s.guessed_dest)}">${esc(s.guessed_dest || 'unknown')}</dd></div>
         <div><dt>Model's pick</dt><dd class="${destCls(s.best_dest)}">${esc(s.best_dest || '—')}</dd></div>
         <div><dt>Where</dt><dd>${esc(where(s))}</dd></div>
+        <div class="wide"><dt>Cargo</dt><dd>${recs && recs.mmsi === s.mmsi && recs.cargo
+          ? `about ${Math.round(recs.cargo.m3 / 1000)},000 m³ <span class="muted">(${esc(recs.cargo.estimated ? 'estimated from ship size: ' + recs.cargo.class : 'standard size: ship size not known')})</span>`
+          : s.cargo_m3 ? `about ${Math.round(s.cargo_m3 / 1000)},000 m³` : '—'}</dd></div>
         <div class="wide"><dt>Position</dt><dd>${isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}. Since then we think it has moved ${esc(movedText(s))} along its route: the dotted line runs from its last real position (hollow circle) to the ship` : 'Reported by AIS'}</dd></div>
       </dl>
       ${extras(s)}
