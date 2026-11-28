@@ -72,17 +72,27 @@ def run(data_dir: Path = DATA, params: Params | None = None) -> dict | None:
         nb = mm["netback"]
         if "Europe" not in nb or "Asia" not in nb:
             continue
+        q = prices.rows[m]
         rows.append({"month": m, "gap": round(nb["Europe"] - nb["Asia"], 3), "model_best": mm["best"],
+                     "spread": round(q["ttf"].price - q["jkm"].price, 3),
                      "europe_share": round(share, 4), "jkm_estimated": prices.rows[m]["jkm"].estimate})
     if len(rows) < 6:
         return None
 
     gaps = [r["gap"] for r in rows]
     shares = [r["europe_share"] for r in rows]
-    corr = {}
-    for lag in LAGS:
-        c = _corr(gaps[:len(gaps) - lag] if lag else gaps, shares[lag:])
-        corr[str(lag)] = round(c, 3) if c is not None else None
+
+    def corr_by_lag(signal):
+        out = {}
+        for lag in LAGS:
+            c = _corr(signal[:len(signal) - lag] if lag else signal, shares[lag:])
+            out[str(lag)] = round(c, 3) if c is not None else None
+        return out
+
+    corr = corr_by_lag(gaps)
+    # Baseline: the raw price spread (TTF - JKM, same month), no shipping, routes or timing.
+    spreads = [r["spread"] for r in rows]
+    base_corr = corr_by_lag(spreads)
 
     # Direction: when the gap moves clearly, does Europe's share move the same way? Same month and
     # next month are scored separately, each against a 50% coin flip (counting "either month" as a
@@ -98,9 +108,12 @@ def run(data_dir: Path = DATA, params: Params | None = None) -> dict | None:
             signals_next += 1
             next_month += (shares[i + 1] - shares[i]) * dg > 0
 
-    def avg_share(dest):
-        s = [r["europe_share"] for r in rows if r["model_best"] == dest]
+    def avg_share(dest, key="model_best"):
+        s = [r["europe_share"] for r in rows if r[key] == dest]
         return round(sum(s) / len(s), 4) if s else None
+
+    for r in rows:
+        r["spread_best"] = "Europe" if r["spread"] > 0 else "Asia"
 
     best_lag = max((k for k in corr if corr[k] is not None), key=lambda k: corr[k], default=None)
     return {
@@ -114,6 +127,13 @@ def run(data_dir: Path = DATA, params: Params | None = None) -> dict | None:
         "europe_share_when_model_picks": {"Europe": avg_share("Europe"), "Asia": avg_share("Asia")},
         "months_model_picked": {"Europe": sum(r["model_best"] == "Europe" for r in rows),
                                 "Asia": sum(r["model_best"] == "Asia" for r in rows)},
+        "baseline_raw_spread": {
+            "what": "TTF - JKM, same month: prices only, no shipping cost, routes or voyage time",
+            "correlation_by_lag": base_corr,
+            "europe_share_when_it_picks": {"Europe": avg_share("Europe", "spread_best"),
+                                           "Asia": avg_share("Asia", "spread_best")},
+            "months_picked": {"Europe": sum(r["spread_best"] == "Europe" for r in rows),
+                              "Asia": sum(r["spread_best"] == "Asia" for r in rows)}},
         "rows": rows,
         "estimated": True,
         "method": ("Monthly netback model (same as the live map) vs DOE US LNG exports by destination. "
@@ -135,6 +155,12 @@ def summary(res: dict) -> str:
     e = res["europe_share_when_model_picks"]
     lines.append(f"Europe's average share when the model picked Europe: {e['Europe']}, Asia: {e['Asia']} "
                  f"({res['months_model_picked']['Europe']} vs {res['months_model_picked']['Asia']} months)")
+    b = res["baseline_raw_spread"]
+    lines.append("Baseline, raw price spread only (TTF - JKM): correlation by lag "
+                 + ", ".join(f"{k}: {v}" for k, v in b["correlation_by_lag"].items())
+                 + f"; Europe share when it picked Europe {b['europe_share_when_it_picks']['Europe']}, "
+                   f"Asia {b['europe_share_when_it_picks']['Asia']} "
+                   f"({b['months_picked']['Europe']} vs {b['months_picked']['Asia']} months)")
     return "\n".join(lines)
 
 

@@ -55,3 +55,10 @@ def test_service_serves_backtest(tmp_path):
     svc = Service(tmp_path / "none.sqlite", live=False)
     svc.data_dir = make(tmp_path)
     assert svc.backtest()["n_months"] == 24
+
+
+def test_reports_raw_spread_baseline(tmp_path):
+    res = run(make(tmp_path))
+    b = res["baseline_raw_spread"]
+    assert set(b["correlation_by_lag"]) == {"0", "1", "2", "3"}
+    assert "Baseline" in summary(res)
