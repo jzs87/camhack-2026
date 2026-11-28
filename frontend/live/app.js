@@ -158,7 +158,7 @@
       <span class="sname">${esc(s.name)}</span>
       <span class="sdest">${s.guessed_dest ? '→ <b class="' + destCls(s.guessed_dest) + '">' + esc(s.guessed_dest) + '</b>' : '<span class="muted">no destination</span>'}</span>
       <span class="spick">${s.best_dest ? 'model: <b class="' + destCls(s.best_dest) + '">' + esc(s.best_dest) + '</b>' : '<span class="muted">outside model</span>'}</span>
-      <span class="stags"><span class="tag-area">${esc(where(s))}</span>${s.contract ? `<span class="tag-charter" title="${esc(s.contract.charterer)}">charter: ${esc(s.contract.charterer.split(' (')[0].replace(/ & Co\.?$/, ''))}</span>` : ''}${isEstimated(s) ? '<span class="tag-est">estimated</span>' : ''}${
+      <span class="stags"><span class="tag-area">${esc(where(s))}</span>${s.contract ? `<span class="tag-charter" title="${esc(s.contract.charterer)}">charter: ${esc(s.contract.charterer.split(' (')[0].replace(/ & Co\.?$/, ''))}</span>` : '<span class="tag-charter unknown" title="No public source names a charterer">charter: unknown</span>'}${isEstimated(s) ? '<span class="tag-est">estimated</span>' : ''}${
         s.divert_gain_usd ? `<span class="tag-div">turn → ${esc(s.best_dest)}: +${money(s.divert_gain_usd)}</span>` : ''}</span>
     </button></li>`;
   }
@@ -347,7 +347,7 @@
         <div><dt>Heading for</dt><dd class="${destCls(s.guessed_dest)}">${esc(s.guessed_dest || 'unknown')}</dd></div>
         <div><dt>Model's pick</dt><dd class="${destCls(s.best_dest)}">${esc(s.best_dest || '—')}</dd></div>
       </dl>
-      ${s.contract ? `<p class="charter">On charter to <b>${esc(s.contract.charterer.split(' (')[0])}</b>${esc(CHARTER_KIND[s.contract.kind] || CHARTER_KIND.buyer)}</p>` : ''}
+      ${s.contract ? `<p class="charter">On charter to <b>${esc(s.contract.charterer.split(' (')[0])}</b>${esc(CHARTER_KIND[s.contract.kind] || CHARTER_KIND.buyer)}</p>` : '<p class="charter unknown">Charter: unknown. No public source names who controls this cargo.</p>'}
       ${extras(s)}
       ${whyCard(s, why, money)}
       <details class="more"><summary>More about this ship</summary>
