@@ -20,7 +20,7 @@ mock = {str(p.relative_to(ROOT / "mock")): json.loads(p.read_text(encoding="utf-
 
 html = html.replace('<link rel="stylesheet" href="style.css">', "<style>\n" + read("style.css") + "</style>")
 html = html.replace("<title>Out of Sync: Prices vs Ships</title>", "<title>Out of Sync: Prices vs Ships (offline example)</title>")
-for name in ("land.js", "globe3d.js", "map2d.js", "config.js", "places.js", "api.js", "app.js", "history.js", "intro.js", "crisis.js", "game.js"):
+for name in ("land.js", "globe3d.js", "map2d.js", "config.js", "places.js", "api.js", "app.js", "history.js", "intro.js", "crisis.js", "game.js", "lag.js"):
     html = html.replace(f'<script src="{name}"></script>', f"<script>\n{read(name)}</script>")
 embedded = ("<script>\n// Example API responses from mock/ (made-up ships; see mock/README.md)\n"
             "window.MOCK_DATA = " + json.dumps(mock, separators=(",", ":")) + ";\n</script>")
