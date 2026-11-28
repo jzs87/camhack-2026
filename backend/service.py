@@ -627,6 +627,65 @@ class Service:
                             f"{then}, which {verdict}{extra}")
         return reason
 
+    # ---------- /api/sync ----------
+
+    def sync(self) -> dict:
+        """The "out of sync" meter for the live screen: which market today's prices favour, where
+        the ships we can see are actually heading, how late ships reacted in the backtest, and how
+        old the latest official export figures are."""
+        by = best_by_dest(self._options())
+        eu, asia = by.get("Europe"), by.get("Asia")
+        gap = round(eu.netback - asia.netback, 3) if eu and asia else None
+        pick = None if gap is None else ("Europe" if gap >= 0 else "Asia")
+        other = {"Europe": "Asia", "Asia": "Europe"}.get(pick)
+        heading = {"Europe": 0, "Asia": 0, "other": 0, "undecided": 0}
+        wrong_way, gain = [], 0
+        for s in self.ships():
+            d = s.get("guessed_dest")
+            heading[d if d in ("Europe", "Asia") else ("undecided" if not d else "other")] += 1
+            if s.get("disagrees"):
+                wrong_way.append(s["name"])
+                gain += max(0, s.get("divert_gain_usd") or 0)
+        decided = heading["Europe"] + heading["Asia"]
+        out = {
+            "pick": pick, "other": other,
+            "gap_usd_mmbtu": None if gap is None else abs(gap),
+            "gap_usd_cargo": None if gap is None else round(abs(gap) * self._params.cargo_mmbtu),
+            "ships": heading,
+            "share_to_pick": round(heading[pick] / decided, 3) if pick and decided else None,
+            "wrong_way": wrong_way,
+            "wrong_way_gain_usd": round(gain),
+            "lag": self._backtest_lag(),
+            "official": self._latest_doe_month(),
+            "estimated": True,
+        }
+        return out
+
+    def _backtest_lag(self) -> dict | None:
+        p = self.data_dir / "backtest.json"
+        if not p.exists():
+            return None
+        b = json.loads(p.read_text(encoding="utf-8"))
+        share = b.get("europe_share_when_model_picks") or {}
+        return {"months": b.get("best_lag_months"), "n_months": b.get("n_months"),
+                "eu_share_when_eu": share.get("Europe"), "eu_share_when_asia": share.get("Asia")}
+
+    def _latest_doe_month(self) -> dict | None:
+        p = self.data_dir / "doe_flows_monthly.csv"
+        if not p.exists():
+            return None
+        rows = list(csv.DictReader(p.open(encoding="utf-8")))
+        if not rows:
+            return None
+        month = max(r["month"] for r in rows)
+        cur = [r for r in rows if r["month"] == month]
+        tot = sum(float(r["bcf"] or 0) for r in cur) or 1
+        share = {r["region"]: round(float(r["bcf"] or 0) / tot, 3) for r in cur}
+        y, m = map(int, month.split("-"))
+        behind = (self.today.year - y) * 12 + self.today.month - m
+        return {"month": month, "share": share, "cargoes": sum(int(r["cargoes"] or 0) for r in cur),
+                "months_behind": behind, "source": cur[0].get("source_url")}
+
     # ---------- /api/backtest ----------
 
     def backtest(self) -> dict | None:

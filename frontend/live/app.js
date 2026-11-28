@@ -165,6 +165,7 @@
 
   // One list: ships the model disagrees with first (the backend sorts them), each tagged with its area.
   function renderShipList() {
+    loadSync();
     const n = ships.filter(s => s.disagrees).length;
     document.getElementById('shipsCount').textContent = ships.length ? `${ships.length} ships · ${n} the model disagrees with` : '';
     document.getElementById('shipsUs').innerHTML = ships.map(shipRow).join('') || '<li class="muted">No ships right now</li>';
@@ -466,6 +467,38 @@
       : `<span class="when" title="Not live: prices from ${esc(p.snapshot || 'the snapshot file')}">snapshot${day ? ' · ' + day[0] : ''}</span>`;
     el.innerHTML = items ? `${items}<span class="unit">$/MMBtu</span>${when}` : '';
   }
+
+  /* ---------- "out of sync right now": the theme as one live card ---------- */
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function renderSync(s) {
+    const el = document.getElementById('syncSec');
+    if (!s || !s.pick) { el.hidden = true; return; }
+    const pc = destCls(s.pick), oc = destCls(s.other), h = s.ships;
+    const total = h.Europe + h.Asia + h.other + h.undecided;
+    const seg = (n, cls, name) => n ? `<i class="${cls}" style="flex:${n}" title="${n} heading to ${name}">${n}</i>` : '';
+    const wrong = s.wrong_way.length;
+    const off = s.official, lag = s.lag;
+    const offMonth = off ? `${MONTHS[+off.month.slice(5) - 1]} ${off.month.slice(0, 4)}` : '';
+    const pct = v => `${Math.round((v || 0) * 100)}%`;
+    const pl = (n, one, many) => n === 1 ? one : many;
+    el.innerHTML = `
+      <h2>Out of sync right now <small>estimates</small></h2>
+      <p class="sy-signal">Prices say <b class="${pc}">${esc(s.pick)}</b>: a cargo earns about <b>${money(s.gap_usd_cargo)}</b> more there than in ${esc(s.other)} ($${s.gap_usd_mmbtu.toFixed(2)}/MMBtu).</p>
+      ${total ? `<div class="sy-bar" aria-label="Where the ships we can see are heading">
+        ${seg(h[s.pick], pc, s.pick)}${seg(h[s.other], oc + ' wrong', s.other)}${seg(h.other, 'oth', 'other places')}${seg(h.undecided, 'und', 'no destination yet')}
+      </div>
+      <p class="sy-cap">The ${total} ships we can see: <b class="${pc}">${h[s.pick]} to ${esc(s.pick)}</b> · <b class="wrongtxt">${h[s.other]} to ${esc(s.other)}</b>${h.other ? ` · ${h.other} elsewhere` : ''}${h.undecided ? ` · ${h.undecided} no destination yet` : ''}</p>` : ''}
+      ${wrong ? `<p class="sy-wrong"><b>${wrong} ${pl(wrong, 'ship is', 'ships are')} sailing to the lower-paying market.</b> Turning ${pl(wrong, 'it', 'them')} round would earn about <b>${money(s.wrong_way_gain_usd)}</b> more.</p>` : `<p class="sy-wrong ok">Every ship with a destination is heading where the money is.</p>`}
+      <ul class="sy-facts">
+        ${lag && lag.months != null ? `<li><b>Ships react about ${lag.months} ${pl(lag.months, 'month', 'months')} late.</b> Over ${lag.n_months} months of history, cargo flows matched the price signal best ${lag.months} ${pl(lag.months, 'month', 'months')} later.</li>` : ''}
+        ${off ? `<li><b>The official figures are ${off.months_behind} months old.</b> The latest US government month is ${offMonth}: ${pct(off.share.europe)} of US LNG went to Europe, ${pct(off.share.asia)} to Asia. This map is live.</li>` : ''}
+      </ul>
+      <details class="sy-who"><summary>Who this helps</summary>
+        <p><b>Traders</b> see which cargoes to turn round and what each turn is worth. <b>Analysts</b> see shifts in supply weeks before the official data. <b>Governments</b> see how much supply follows price and how much is locked in, ahead of a winter crisis.</p>
+      </details>`;
+    el.hidden = false;
+  }
+  function loadSync() { API.sync().then(renderSync).catch(() => { document.getElementById('syncSec').hidden = true; }); }
 
   function loadPrices() {
     API.prices().then(renderPrices).catch(() => { document.getElementById('prices').innerHTML = ''; });

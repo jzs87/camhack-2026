@@ -408,3 +408,20 @@ body.mode-2022 .panel > .sec:not(.historyside), body.mode-2022 .mapkey { display
 .eu { color: var(--eu); } .as { color: var(--as); }
 body.mode-2022 .bar .prices { visibility: hidden; }
 body.mode-2022 #err, body.mode-2022 .leaflet-control-zoom { display: none; }
+
+/* ---------- "Out of sync right now" card (app.js renderSync) ---------- */
+.syncsec h2 small { color: var(--muted); }
+.sy-signal { margin: 4px 0 10px; font-size: 16px; line-height: 1.4; }
+.sy-bar { display: flex; height: 22px; border-radius: 5px; overflow: hidden; gap: 2px; }
+.sy-bar i { display: flex; align-items: center; justify-content: center; font: 700 13px var(--f-display); font-style: normal; color: #05121a; min-width: 18px; }
+.sy-bar i.eu { background: var(--eu); } .sy-bar i.as { background: var(--as); }
+.sy-bar i.wrong { background: var(--disagree); color: #fff; }
+.sy-bar i.oth { background: #8a9ea6; } .sy-bar i.und { background: var(--line); color: var(--muted); }
+.sy-cap { margin: 6px 0 8px; font-size: 13px; color: var(--muted); }
+.sy-cap .wrongtxt, .sy-wrong b { color: var(--disagree); }
+.sy-wrong { margin: 0 0 8px; font-size: 14.5px; line-height: 1.4; }
+.sy-wrong.ok { color: var(--agree); }
+.sy-facts { margin: 0 0 8px; padding-left: 18px; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.sy-facts li { margin-bottom: 4px; } .sy-facts b { color: var(--ink); }
+.sy-who summary { cursor: pointer; font: 600 14px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
+.sy-who p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.45; }
