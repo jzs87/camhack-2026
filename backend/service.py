@@ -41,8 +41,10 @@ ORIGIN = "us_gulf"   # every ship we track is loading at a US Gulf terminal
 # Suez: LNG carriers still mostly avoid the Red Sea; a Qatari cargo via Suez in Oct was "a rare
 #   shipment" (oilprice.com, 19 Oct 2026), war-risk cover 1-2% (forwardernews.com, 19 Oct 2026).
 # Hormuz: LNG flows still over 75% below pre-war levels (oilprice.com, 19 Oct 2026).
-LIVE_DEFAULT_STATES = {"panama": "open", "suez": "restricted", "hormuz": "restricted"}
+LIVE_DEFAULT_STATES = {"panama": "restricted", "suez": "restricted", "hormuz": "restricted"}
 LIVE_DEFAULT_SOURCES = [
+    "https://www.hellenicshippingnews.com/sk-gas-pays-record-panama-canal-transit-fee/",
+    "https://pgjonline.com/news/2026/march/panama-canal-at-capacity-as-iran-war-drives-surge-in-lng-traffic",
     "https://oilprice.com/Latest-Energy-News/World-News/Qatari-LNG-Cargo-Heads-Through-Red-Sea-to-Europe-in-Rare-Suez-Run.html",
     "https://www.forwardernews.com/news/2026-10-18-red-sea-houthis-and-egypt-s-saudi-vote",
 ]

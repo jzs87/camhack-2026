@@ -30,9 +30,15 @@ CHOKEPOINTS: dict[str, Chokepoint] = {
     "hormuz": Chokepoint("hormuz", "Strait of Hormuz", 0, 0.0),
 }
 
-# Extra cost of a restricted chokepoint, per transit (illustrative, editable).
+# Extra cost of a restricted chokepoint, per transit (editable).
 RESTRICTED_EXTRA_WAIT_DAYS = 5.0
-RESTRICTED_EXTRA_COST_USD = 300_000   # extra fees + war-risk insurance
+RESTRICTED_EXTRA_COST_USD = 300_000   # extra fees + war-risk insurance (illustrative)
+# Per-chokepoint overrides: (extra wait days, extra cost per transit).
+# Panama 2026: one LNG slot a day, waits of up to 11 days without a reservation, and slot
+# auctions up to $5.3m (Argus via Hellenic Shipping News, 27 Aug 2026). A spot cargo without a
+# slot waits rather than paying the auction, so restricted Panama = 2 + 9 = 11 days.
+RESTRICTED_EXTRA = {"panama": (9.0, 0.0)}
+RESTRICTED_SOURCES = {"panama": "https://www.hellenicshippingnews.com/sk-gas-pays-record-panama-canal-transit-fee/"}
 
 TERMINALS = {
     "us_gulf": {"name": "Sabine Pass", "lat": 29.73, "lon": -93.87},
@@ -143,7 +149,7 @@ def wait_days_one_way(route: Route, states: dict[str, str]) -> float:
     for c in route.chokepoints:
         total += CHOKEPOINTS[c].wait_days
         if states.get(c, OPEN) == RESTRICTED:
-            total += RESTRICTED_EXTRA_WAIT_DAYS
+            total += RESTRICTED_EXTRA.get(c, (RESTRICTED_EXTRA_WAIT_DAYS, 0))[0]
     return total
 
 
@@ -152,7 +158,7 @@ def transit_cost_one_way(route: Route, states: dict[str, str]) -> float:
     for c in route.chokepoints:
         total += CHOKEPOINTS[c].fee_usd
         if states.get(c, OPEN) == RESTRICTED:
-            total += RESTRICTED_EXTRA_COST_USD
+            total += RESTRICTED_EXTRA.get(c, (0, RESTRICTED_EXTRA_COST_USD))[1]
     return total
 
 

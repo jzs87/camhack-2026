@@ -234,7 +234,7 @@ def test_decision_lag_missing_month_is_flagged(tmp_path, svc):
 
 
 def test_live_defaults_restrict_suez_and_hormuz(svc):
-    assert svc.get_route_states() == {"panama": "open", "suez": "restricted", "hormuz": "restricted"}
+    assert svc.get_route_states() == {"panama": "restricted", "suez": "restricted", "hormuz": "restricted"}
 
 
 def test_route_status_table_overrides_live_defaults(tmp_path, svc):
@@ -242,7 +242,7 @@ def test_route_status_table_overrides_live_defaults(tmp_path, svc):
     (s.data_dir / "route_status.csv").write_text(
         "chokepoint,state,start_date,end_date,note,source_url\n"
         "suez,open,2026-11-01,,reopened,https://example.org\n"
-        "panama,restricted,2023-08-01,2024-01-31,drought,https://example.org\n")
+        "panama,open,2023-08-01,2024-01-31,old row,https://example.org\n")
     s = Service(svc.db_path, data_dir=s.data_dir, today=DAY)
     # Suez row covers today; the old Panama row doesn't, so Panama and Hormuz keep the live defaults.
-    assert s.get_route_states() == {"panama": "open", "suez": "open", "hormuz": "restricted"}
+    assert s.get_route_states() == {"panama": "restricted", "suez": "open", "hormuz": "restricted"}
