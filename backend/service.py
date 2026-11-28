@@ -1,0 +1,261 @@
+"""Backend logic, framework-free: every API endpoint is one method returning plain dicts.
+
+backend/app.py (FastAPI) and backend/devserver.py (standard library only) both
+just call these methods, so the contract lives in one place.
+
+Data it reads (all optional except the market snapshot):
+  AIS_DB                      recorder SQLite (default: backend/ais_lng.sqlite)
+  data/market_data_*.json     today's prices (newest file wins)
+  data/forward_curves.json    futures curves (see the build plan, "Data files")
+  data/route_status.csv       route states by date (history mode)
+  data/freight_points.csv     reported charter rates (freight factor)
+  data/events/<id>.json       history events, served as-is
+"""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import sqlite3
+import statistics
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+from engine import routes as R
+from engine.netback import Params, best, best_by_dest, evaluate, out_of_sync, recommendations
+from engine.prices import SnapshotPrices, ttf_eur_mwh_to_usd_mmbtu
+
+from . import ais_lng_test as rec
+from .destinations import guess_dest, guess_from_course, is_undecided
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "data"
+TRAIL_POINTS = 20
+ORIGIN = "us_gulf"   # every ship we track is loading at a US Gulf terminal
+
+
+def load_prices(data_dir: Path = DATA) -> SnapshotPrices:
+    snaps = sorted(data_dir.glob("market_data_*.json"))
+    if not snaps:
+        raise FileNotFoundError(f"no market_data_*.json in {data_dir}")
+    prices = SnapshotPrices.from_market_json(snaps[-1])
+    fc = data_dir / "forward_curves.json"
+    if fc.exists():
+        d = json.loads(fc.read_text(encoding="utf-8"))
+        fx = d.get("eurusd", 1.0)
+        if "hh_usd" in d:
+            prices.curves["hh"] = {k: float(v) for k, v in d["hh_usd"].items()}
+        if "ttf_eur_mwh" in d:
+            prices.curves["ttf"] = {k: ttf_eur_mwh_to_usd_mmbtu(float(v), fx)
+                                    for k, v in d["ttf_eur_mwh"].items()}
+        if "jkm_usd" in d:
+            prices.curves["jkm"] = {k: float(v) for k, v in d["jkm_usd"].items()}
+            if d.get("jkm_estimate", True):
+                prices.estimated_hubs.add("jkm")
+    return prices
+
+
+def load_freight_median(path: Path, today: date, days: int = 90) -> float | None:
+    """Median Atlantic charter rate over the last `days` days, if we have any points."""
+    if not path.exists():
+        return None
+    with path.open(newline="", encoding="utf-8") as f:
+        vals = [float(r["usd_per_day"]) for r in csv.DictReader(f)
+                if r.get("basin", "atlantic") == "atlantic"
+                and today - timedelta(days=days) <= date.fromisoformat(r["date"]) <= today]
+    return statistics.median(vals) if vals else None
+
+
+class Service:
+    def __init__(self, db_path: Path, data_dir: Path = DATA, today: date | None = None,
+                 params: Params | None = None):
+        self.db_path = Path(db_path)
+        self.data_dir = Path(data_dir)
+        self._today = today
+        self.params = params or Params()
+        self.prices = load_prices(self.data_dir)
+        self.lng_names = rec.load_names(self.data_dir / "lng_carriers.txt") | rec.load_names()
+        status = R.load_status_table(self.data_dir / "route_status.csv")
+        self.route_states = R.states_on(self.today, status) if status else R.default_states()
+
+    @classmethod
+    def from_env(cls) -> "Service":
+        db = os.environ.get("AIS_DB", str(ROOT / "backend" / "ais_lng.sqlite"))
+        return cls(Path(db))
+
+    @property
+    def today(self) -> date:
+        return self._today or datetime.now(timezone.utc).date()
+
+    # ---------- model ----------
+
+    def _options(self, states=None, params=None, prices=None):
+        return evaluate(ORIGIN, self.today, states or self.route_states,
+                        prices or self.prices, params or self.params)
+
+    def best_dest(self) -> str | None:
+        b = best(self._options())
+        return b.dest if b else None
+
+    # ---------- /api/ships ----------
+
+    def _db(self):
+        if not self.db_path.exists():
+            return None
+        con = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True)
+        con.row_factory = sqlite3.Row
+        return con
+
+    def _ship_rows(self) -> list[dict]:
+        con = self._db()
+        if con is None:
+            return []
+        try:
+            rows = rec.summarise(con, self.lng_names)
+            out = []
+            for r in rows:
+                if not r.get("label") or r.get("lat") is None:
+                    continue
+                trail = con.execute(
+                    "SELECT lat, lon, cog FROM positions WHERE mmsi=? ORDER BY rowid DESC LIMIT ?",
+                    (r["mmsi"], TRAIL_POINTS)).fetchall()
+                r["trail"] = [[t["lat"], t["lon"]] for t in reversed(trail)]
+                r["cog"] = trail[0]["cog"] if trail else None
+                out.append(r)
+            return out
+        finally:
+            con.close()
+
+    def _guess(self, r: dict) -> str | None:
+        return guess_dest(r.get("destination")) or guess_from_course(
+            r.get("lat"), r.get("lon"), r.get("cog"), r.get("sog"))
+
+    def ships(self) -> list[dict]:
+        best_dest = self.best_dest()
+        out = []
+        for r in self._ship_rows():
+            guessed = self._guess(r)
+            out.append({
+                "mmsi": r["mmsi"],
+                "name": r.get("name"),
+                "lat": r["lat"],
+                "lon": r["lon"],
+                "heading": r.get("cog"),
+                "declared_dest": r.get("destination"),
+                "guessed_dest": guessed,
+                "best_dest": best_dest,
+                # Only Europe/Asia are priced, so only those can disagree with the model.
+                "disagrees": guessed in ("Europe", "Asia") and guessed != best_dest,
+                "likely_lng": r["label"] == "LIKELY",
+                "updated": r.get("last_ts"),
+                "trail": r["trail"],
+            })
+        out.sort(key=lambda s: (not s["likely_lng"], not s["disagrees"], s["name"] or ""))
+        return out
+
+    def _ship(self, mmsi: int) -> dict | None:
+        return next((r for r in self._ship_rows() if r["mmsi"] == mmsi), None)
+
+    # ---------- /api/recommendations ----------
+
+    def recommendations(self, mmsi: int) -> dict:
+        return {"mmsi": mmsi,
+                "netbacks": recommendations(ORIGIN, self.today, self.route_states,
+                                            self.prices, self.params)}
+
+    # ---------- /api/routes, /api/route_lines ----------
+
+    def get_route_states(self) -> dict:
+        return dict(self.route_states)
+
+    def set_route_states(self, changes: dict) -> dict:
+        merged = {**self.route_states, **(changes or {})}
+        self.route_states = R.normalise_states(merged)   # raises ValueError on bad input
+        return dict(self.route_states)
+
+    def route_lines(self) -> list[dict]:
+        return [r.to_dict() for r in R.ROUTES]
+
+    # ---------- /api/explain ----------
+
+    def _gap(self, opts, actual: str) -> float | None:
+        b, by = best(opts), best_by_dest(opts)
+        if not b or actual not in by:
+            return None
+        return b.netback - by[actual].netback
+
+    def explain(self, mmsi: int) -> dict:
+        ship = self._ship(mmsi)
+        declared = ship.get("destination") if ship else None
+        actual = self._guess(ship) if ship else None
+        opts = self._options()
+        best_opt = best(opts)
+        model_pick = best_opt.dest if best_opt else None
+        base = {"mmsi": mmsi, "gap": 0.0, "reasons": [], "summary": None}
+
+        if ship is None:
+            return {**base, "gap": None, "summary": "Ship not found in the live feed."}
+        if actual is None:
+            note = ("The ship hasn't committed to a destination yet (AIS says "
+                    f"\"{declared or 'nothing'}\"), so waiting keeps its options open.")
+            return {**base, "gap": None, "reasons": [
+                {"factor": "Keeping options open", "effect": None,
+                 "signal": f"AIS destination: {declared or 'blank'}"}], "summary": note}
+        if actual not in ("Europe", "Asia"):
+            return {**base, "gap": None, "summary": f"Heading to {actual}, which the live model doesn't price."}
+        if actual == model_pick:
+            return {**base, "summary": f"Heading to {actual}, which is also the model's pick."}
+
+        gap = self._gap(opts, actual)
+        reasons = []
+
+        # 1. Arrival vs today's prices: does the ship's choice look right on spot prices?
+        spot_opts = self._options()
+        for o in spot_opts:
+            o.netback = o.netback_spot
+        g = self._gap(spot_opts, actual)
+        if g is not None:
+            oos = out_of_sync(opts)
+            reasons.append({"factor": "Arrival vs today's prices", "effect": round(gap - g, 3),
+                            "signal": (f"Today's prices pick {oos['spot_pick']}, arrival-date prices pick "
+                                       f"{oos['arrival_pick']}") if oos else
+                                      "Today's and arrival-date prices pick the same market"})
+
+        # 2. Route constraints: would all-open routes close the gap?
+        g = self._gap(self._options(states=R.default_states()), actual)
+        if g is not None:
+            shut = [c for c, s in self.route_states.items() if s != R.OPEN]
+            reasons.append({"factor": "Route constraints", "effect": round(gap - g, 3),
+                            "signal": ("Not fully open: " + ", ".join(f"{c} ({self.route_states[c]})" for c in shut))
+                                      if shut else "All chokepoints open"})
+
+        # 3. Shipping cost and time: freight at its 90-day median instead of today's rate.
+        median = load_freight_median(self.data_dir / "freight_points.csv", self.today)
+        if median is not None:
+            g = self._gap(self._options(params=self.params.with_(charter_per_day=median)), actual)
+            if g is not None:
+                reasons.append({"factor": "Shipping cost and time", "effect": round(gap - g, 3),
+                                "signal": f"Charter ${self.params.charter_per_day:,.0f}/day vs 90-day median ${median:,.0f}"})
+
+        # 4. Decision lag needs price history for ~45 days ago: added once data/forward_curves.json
+        #    and monthly prices exist. Until then it's listed without a number.
+        reasons.append({"factor": "Decision lag", "effect": None,
+                        "signal": "Cargoes are usually sold 1 to 3 months before loading"})
+        reasons.append({"factor": "Contracts", "effect": None,
+                        "signal": "Most US LNG is sold under long-term contracts; the buyer picks the port"})
+
+        numbered = sorted((r for r in reasons if r["effect"] is not None and r["effect"] > 0.005),
+                          key=lambda r: r["effect"], reverse=True)
+        unnumbered = [r for r in reasons if r["effect"] is None]
+        top = numbered[0]["factor"].lower() if numbered else "contracts or timing we can't see"
+        summary = (f"Possible reasons: heading to {actual} while the model prefers {model_pick} "
+                   f"by ${gap:.2f}/MMBtu. Biggest measurable factor: {top}.")
+        return {"mmsi": mmsi, "gap": round(gap, 3), "reasons": numbered + unnumbered, "summary": summary}
+
+    # ---------- /api/events/{id} ----------
+
+    def event(self, event_id: str) -> dict | None:
+        if not event_id.replace("_", "").isalnum():
+            return None
+        p = self.data_dir / "events" / f"{event_id}.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None

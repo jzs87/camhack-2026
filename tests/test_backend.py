@@ -1,0 +1,134 @@
+import json
+import threading
+import urllib.request
+from datetime import date
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from backend import ais_lng_test as rec
+from backend import devserver
+from backend.destinations import guess_dest, guess_from_course, is_undecided
+from backend.service import Service
+
+DAY = date(2026, 11, 28)
+
+
+@pytest.mark.parametrize("raw,region", [
+    ("NL RTM", "Europe"), ("NLRTM", "Europe"), ("ROTTERDAM", "Europe"), ("USSAB>BEZEE", "Europe"),
+    ("GB ISG", "Europe"), ("ALIAGA TURKEY", "Europe"), ("JP FTT", "Asia"), ("FUTTSU JAPAN", "Asia"),
+    ("KR PTK", "Asia"), ("PANAMA CANAL", "Asia"), ("EG SOK", "Egypt"), ("AIN SOKHNA", "Egypt"),
+    ("BRRIO", "Other"), ("FOR ORDERS", None), ("", None), (None, None), ("US SAB", None),
+])
+def test_guess_dest(raw, region):
+    assert guess_dest(raw) == region
+
+
+def test_undecided():
+    assert is_undecided("FOR ORDERS") and is_undecided("  ") and not is_undecided("NL RTM")
+
+
+def test_guess_from_course():
+    assert guess_from_course(24.5, -81.0, 95, 15) == "Europe"
+    assert guess_from_course(23.0, -86.0, 170, 15) == "Asia"
+    assert guess_from_course(29.7, -93.9, 90, 0.2) is None     # moored
+
+
+def pos(mmsi, lat, lon, sog, cog, name):
+    return {"MessageType": "PositionReport",
+            "MetaData": {"MMSI": mmsi, "ShipName": name, "time_utc": "2026-11-28 12:00:00"},
+            "Message": {"PositionReport": {"Latitude": lat, "Longitude": lon, "Sog": sog, "Cog": cog}}}
+
+
+def static(mmsi, name, dest):
+    return {"MessageType": "ShipStaticData", "MetaData": {"MMSI": mmsi},
+            "Message": {"ShipStaticData": {"Name": name, "Type": 84, "Destination": dest,
+                                           "Dimension": {"A": 240, "B": 50, "C": 24, "D": 22},
+                                           "MaximumStaticDraught": 11.5}}}
+
+
+@pytest.fixture
+def svc(tmp_path):
+    db = rec.open_db(tmp_path / "ais.sqlite")
+    for i in range(3):
+        rec.handle_message(pos(1, 29.745, -93.872, 0.1, 90, "GAS EUROPA"), db)   # at Sabine Pass
+        rec.handle_message(pos(2, 29.745, -93.872, 0.1, 90, "GAS NIPPON"), db)
+        rec.handle_message(pos(3, 29.745, -93.872, 0.1, 90, "GAS WAITING"), db)
+    rec.handle_message(static(1, "GAS EUROPA", "NL RTM"), db)
+    rec.handle_message(static(2, "GAS NIPPON", "JP FTT"), db)
+    rec.handle_message(static(3, "GAS WAITING", "FOR ORDERS"), db)
+    db.commit()
+    db.close()
+    return Service(tmp_path / "ais.sqlite", today=DAY)
+
+
+SHIP_KEYS = {"mmsi", "name", "lat", "lon", "heading", "declared_dest", "guessed_dest",
+             "best_dest", "disagrees", "likely_lng", "updated", "trail"}
+
+
+def test_ships_match_contract(svc):
+    ships = {s["mmsi"]: s for s in svc.ships()}
+    assert set(ships) == {1, 2, 3}
+    assert all(set(s) == SHIP_KEYS for s in ships.values())
+    assert ships[1]["guessed_dest"] == "Europe" and ships[2]["guessed_dest"] == "Asia"
+    assert ships[3]["guessed_dest"] is None and ships[3]["disagrees"] is False
+    best = ships[1]["best_dest"]
+    assert ships[1]["disagrees"] == (best != "Europe") and ships[2]["disagrees"] == (best != "Asia")
+    assert len(ships[1]["trail"]) == 3
+
+
+def test_recommendations_and_routes(svc):
+    r = svc.recommendations(1)
+    assert r["mmsi"] == 1 and r["netbacks"][0]["netback"] >= r["netbacks"][-1]["netback"]
+    assert svc.set_route_states({"panama": "closed"})["panama"] == "closed"
+    assert all(n["route"] != "Panama" for n in svc.recommendations(1)["netbacks"])
+    with pytest.raises(ValueError):
+        svc.set_route_states({"panama": "sort of"})
+    assert {"id", "dest", "route", "waypoints"} <= set(svc.route_lines()[0])
+
+
+def test_explain_disagreeing_ship(svc):
+    best = svc.best_dest()
+    mmsi = 2 if best == "Europe" else 1
+    e = svc.explain(mmsi)
+    assert set(e) == {"mmsi", "gap", "reasons", "summary"}
+    assert e["gap"] > 0 and e["summary"].startswith("Possible reasons")
+    assert all(set(r) == {"factor", "effect", "signal"} for r in e["reasons"])
+
+
+def test_explain_route_constraint_shows_up(svc):
+    # With Panama closed, an Asia-bound ship's choice looks worse, and routes explain part of it.
+    svc.set_route_states({"panama": "closed"})
+    e = svc.explain(2)
+    rc = next(r for r in e["reasons"] if r["factor"] == "Route constraints")
+    assert rc["effect"] > 0
+
+
+def test_explain_undecided_and_unknown(svc):
+    assert svc.explain(3)["reasons"][0]["factor"] == "Keeping options open"
+    assert svc.explain(999)["gap"] is None
+
+
+def test_missing_db_gives_empty_ships(tmp_path):
+    assert Service(tmp_path / "nope.sqlite", today=DAY).ships() == []
+
+
+def test_devserver_end_to_end(svc):
+    devserver.svc = svc
+    server = ThreadingHTTPServer(("127.0.0.1", 0), devserver.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        get = lambda p: json.loads(urllib.request.urlopen(base + p).read())
+        assert len(get("/api/ships")) == 3
+        assert get("/api/recommendations?mmsi=1")["mmsi"] == 1
+        assert get("/api/routes")["suez"] == "open"
+        req = urllib.request.Request(base + "/api/routes", data=json.dumps({"suez": "restricted"}).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        assert json.loads(urllib.request.urlopen(req).read())["suez"] == "restricted"
+        assert len(get("/api/route_lines")) == 7
+        assert "reasons" in get("/api/explain?mmsi=2")
+        with pytest.raises(urllib.error.HTTPError):
+            get("/api/events/2022")
+    finally:
+        server.shutdown()

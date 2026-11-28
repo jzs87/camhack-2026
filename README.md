@@ -23,6 +23,9 @@ The work splits by language. The contract between the two halves is the JSON in 
 
 - Live AIS recorder: `python backend/ais_lng_test.py --minutes 120` (needs `pip install websockets certifi`, `AISSTREAM_API_KEY` and, on macOS, `export SSL_CERT_FILE=$(python3 -m certifi)`)
 - Model demo on today's prices: `python -m engine.demo`
+- API (all six endpoints from the build plan's contract), from the repo root:
+  - zero-install: `AIS_DB="/path/to/ais_lng.sqlite" python3 -m backend.devserver` -> http://localhost:8000/api/ships
+  - or FastAPI: `pip install fastapi uvicorn`, then `AIS_DB=... uvicorn backend.app:app --reload --port 8000`
 - Tests: `python -m pytest tests`
 
 Deadline: submissions close **14:30 Sunday 29 November**; feature freeze 11:30 Sunday.
