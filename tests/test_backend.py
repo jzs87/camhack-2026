@@ -175,3 +175,16 @@ def test_tugs_and_passing_tankers_are_not_likely(tmp_path):
     assert labels.get(10) is None and labels.get(11) is None
     assert labels[12] == "POSSIBLE"          # right size, but under way, not moored
     assert labels[13] == "LIKELY"            # moored at Sabine Pass, LNG-carrier length
+
+
+def test_lng_shaped_ship_heading_to_lng_port_is_likely(tmp_path):
+    db = rec.open_db(tmp_path / "ais.sqlite")
+    for i in range(3):
+        rec.handle_message(pos(20, 29.40, -93.66, 11.8, 315, "HL SEA EAGLE"), db)     # offshore, inbound
+        rec.handle_message(pos(21, 28.90, -93.00, 12.0, 90, "SOME TANKER"), db)
+    rec.handle_message(static(20, "HL SEA EAGLE", "USLCH"), db)
+    rec.handle_message(static(21, "SOME TANKER", "NL RTM"), db)
+    db.commit()
+    labels = {r["mmsi"]: r["label"] for r in rec.summarise(db, set())}
+    assert labels[20] == "LIKELY"       # arriving at Lake Charles to load
+    assert labels[21] == "POSSIBLE"     # right size, but heading away from a US LNG port

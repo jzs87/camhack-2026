@@ -172,11 +172,23 @@ def load_names(path=NAMES_PATH):
     return out
 
 
+# A US LNG export port in a ship's AIS destination (LOCODEs and plain names).
+US_LNG_PORT_WORDS = ("USSAB", "USNSS", "USLCH", "USCRP", "USFPO", "USPTA", "SABINE", "GOLDEN PASS",
+                     "CAMERON", "CALCASIEU", "HACKBERRY", "LAKE CHARLES", "FREEPORT", "QUINTANA",
+                     "CORPUS", "PLAQUEMINES", "RAS LAFFAN", "QARLF")
+
+
+def heading_to_lng_port(dest):
+    d = (dest or "").upper().replace(" ", "")
+    return any(w.replace(" ", "") in d for w in US_LNG_PORT_WORDS)
+
+
 def classify(row, names):
     """row: dict with static + last position fields. Returns (label, reasons).
 
     LIKELY needs positive evidence: on the names list, or moored at an LNG terminal
-    AND known to be a ship of LNG-carrier length. Ships that haven't sent their size
+    AND known to be a ship of LNG-carrier length, or LNG-carrier shaped AND declaring
+    an LNG export port as its destination (arriving to load). Ships that haven't sent their size
     yet (tugs, pilot boats, launches) never count. POSSIBLE = right size and shape
     for an LNG carrier, wherever it is.
     """
@@ -197,7 +209,10 @@ def classify(row, names):
                  and (d is None or d <= 13))
     if lng_shape:
         reasons.append("tanker with LNG-carrier size ({:.0f}x{:.0f} m)".format(L, B))
-    if on_list or (at_terminal and big and moored):
+    arriving = bool(lng_shape) and heading_to_lng_port(row.get("destination"))
+    if arriving:
+        reasons.append("LNG-carrier size, heading to an LNG port ({})".format(row.get("destination")))
+    if on_list or (at_terminal and big and moored) or arriving:
         return "LIKELY", reasons
     if reasons:
         return "POSSIBLE", reasons
