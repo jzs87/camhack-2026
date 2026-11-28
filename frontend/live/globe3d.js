@@ -18,7 +18,7 @@ const Globe = (() => {
   const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
   let THREE, pxScale = 0.001, Line2 = null, LineMaterial = null, LineGeometry = null;
   let renderer, scene, camera, host, labelLayer, routeLabelLayer, shipLayer, w = 1, h = 1;
-  let ships = [], trails = [], routeLabels = [], emphasized = null, hovered = null, focusLines = [];
+  let ships = [], trails = [], routeLabels = [], emphasized = null, hovered = null, focusLines = [], marks = [];
   let flight = null;
   const routes = {};                      // id -> {line, under, style, mid}
   let labels = [];                        // {el, v: Vector3, dir}
@@ -194,7 +194,7 @@ const Globe = (() => {
   const HULL = '<svg class="hull" viewBox="0 0 12 34" aria-hidden="true"><path class="h" d="M6 0.6C9.2 4.6 10.6 9 10.6 13.4V30.2Q10.6 33.4 7.4 33.4H4.6Q1.4 33.4 1.4 30.2V13.4C1.4 9 2.8 4.6 6 0.6Z"/><circle class="t" cx="6" cy="9.6" r="2.6"/><circle class="t" cx="6" cy="15.4" r="2.6"/><circle class="t" cx="6" cy="21.2" r="2.6"/><circle class="t" cx="6" cy="27" r="2.6"/><rect class="b" x="3" y="30.4" width="6" height="2" rx=".6"/></svg>';
   function placeLabels() {
     const cam = camera.position, v = tmp(), a = tmp();
-    labels.concat(ships, routeLabels).forEach(lb => {
+    labels.concat(marks, ships, routeLabels).forEach(lb => {
       // on the near side of the globe? (a surface point is visible when n·camera > 1)
       const facing = lb.v.clone().normalize().dot(cam) > 1.02;
       v.copy(lb.v).project(camera);
@@ -408,6 +408,14 @@ const Globe = (() => {
       shipLayer.innerHTML = '';
       trails.forEach(t => scene.remove(t));
       trails = [];
+      // hollow circle at each estimated ship's last real report
+      marks = list.filter(sh => sh.estimated && sh.estTrack && sh.estTrack.length > 1).map(sh => {
+        const el = document.createElement('div');
+        el.className = 'g-lbl';
+        el.innerHTML = `<i class="last-seen" style="--c:${sh.color}" title="Last real position (AIS)"></i>`;
+        shipLayer.appendChild(el);
+        return { el, v: toVec(sh.estTrack[0][0], sh.estTrack[0][1], 1.003) };
+      });
       ships = list.map(sh => {
         const el = document.createElement('div');
         el.className = 'g-lbl';

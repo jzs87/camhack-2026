@@ -327,6 +327,7 @@ button.lbl.choke:disabled { cursor: progress; opacity: .6; }
 .mk-line.best { border-color: var(--best-route); border-top-width: 4px; }
 .mk-line.current { height: 4px; border: 0; background: repeating-linear-gradient(90deg, var(--disagree) 0 8px, transparent 8px 13px); }
 .stage[data-view="globe"] .mapkey { bottom: 40px; }
+.last-seen { position: absolute; left: 0; top: 0; width: 10px; height: 10px; transform: translate(-50%, -50%); border: 2px solid var(--c); border-radius: 50%; background: #0a1821; pointer-events: auto; }
 </style>
 </head>
 <body>
@@ -359,7 +360,7 @@ button.lbl.choke:disabled { cursor: progress; opacity: .6; }
           <div><i class="mk-ship est" style="--c: var(--disagree)"></i>Faded: out of AIS range, position estimated</div>
           <div><i class="mk-ring"></i>The ship you clicked</div>
           <div><i class="mk-line solid"></i>Where it really went (AIS track)</div>
-          <div><i class="mk-line dashed"></i>Dotted: our estimate since we lost the signal</div>
+          <div><i class="mk-line dashed"></i>Dotted: our estimate since we lost the signal, from a hollow circle (last real position)</div>
           <div><i class="mk-line best"></i>Best route: most profit, what the model picks</div>
           <div><i class="mk-line current"></i>Long dashes: the route it's on now</div>
         </div>
@@ -431,7 +432,7 @@ const Globe = (() => {
   const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
   let THREE, pxScale = 0.001, Line2 = null, LineMaterial = null, LineGeometry = null;
   let renderer, scene, camera, host, labelLayer, routeLabelLayer, shipLayer, w = 1, h = 1;
-  let ships = [], trails = [], routeLabels = [], emphasized = null, hovered = null, focusLines = [];
+  let ships = [], trails = [], routeLabels = [], emphasized = null, hovered = null, focusLines = [], marks = [];
   let flight = null;
   const routes = {};                      // id -> {line, under, style, mid}
   let labels = [];                        // {el, v: Vector3, dir}
@@ -607,7 +608,7 @@ const Globe = (() => {
   const HULL = '<svg class="hull" viewBox="0 0 12 34" aria-hidden="true"><path class="h" d="M6 0.6C9.2 4.6 10.6 9 10.6 13.4V30.2Q10.6 33.4 7.4 33.4H4.6Q1.4 33.4 1.4 30.2V13.4C1.4 9 2.8 4.6 6 0.6Z"/><circle class="t" cx="6" cy="9.6" r="2.6"/><circle class="t" cx="6" cy="15.4" r="2.6"/><circle class="t" cx="6" cy="21.2" r="2.6"/><circle class="t" cx="6" cy="27" r="2.6"/><rect class="b" x="3" y="30.4" width="6" height="2" rx=".6"/></svg>';
   function placeLabels() {
     const cam = camera.position, v = tmp(), a = tmp();
-    labels.concat(ships, routeLabels).forEach(lb => {
+    labels.concat(marks, ships, routeLabels).forEach(lb => {
       // on the near side of the globe? (a surface point is visible when n·camera > 1)
       const facing = lb.v.clone().normalize().dot(cam) > 1.02;
       v.copy(lb.v).project(camera);
@@ -821,6 +822,14 @@ const Globe = (() => {
       shipLayer.innerHTML = '';
       trails.forEach(t => scene.remove(t));
       trails = [];
+      // hollow circle at each estimated ship's last real report
+      marks = list.filter(sh => sh.estimated && sh.estTrack && sh.estTrack.length > 1).map(sh => {
+        const el = document.createElement('div');
+        el.className = 'g-lbl';
+        el.innerHTML = `<i class="last-seen" style="--c:${sh.color}" title="Last real position (AIS)"></i>`;
+        shipLayer.appendChild(el);
+        return { el, v: toVec(sh.estTrack[0][0], sh.estTrack[0][1], 1.003) };
+      });
       ships = list.map(sh => {
         const el = document.createElement('div');
         el.className = 'g-lbl';
@@ -1115,6 +1124,10 @@ const Flat = (() => {
         if (sh.estimated && sh.estTrack && sh.estTrack.length > 1) {
           L.polyline(sh.estTrack.map(([la, lo]) => [la, lo + off]),
             { color: sh.color, weight: sh.selected ? 4 : 3, opacity: 0.95, dashArray: '0.1 7', lineCap: 'round', interactive: false }).addTo(shipLayer);
+          // hollow circle at the last real report, so the gap to the estimate shows even when it's short
+          const [la0, lo0] = sh.estTrack[0];
+          L.circleMarker([la0, lo0 + off], { radius: 5, color: sh.color, weight: 2, fillColor: '#0a1821', fillOpacity: 1, interactive: true })
+            .bindTooltip('Last real position (AIS)').addTo(shipLayer);
         }
         if (sh.trail && sh.trail.length > 1) {
           L.polyline(sh.trail.concat(sh.estimated ? [] : [[sh.lat, sh.lon]]).map(([la, lo]) => [la, lo + off]),
@@ -1476,6 +1489,20 @@ const API = (() => {
     const h = (ref - at) / 3.6e6;
     return `last seen ${h < 1 ? Math.max(1, Math.round(h * 60)) + 'min' : Math.round(h) + 'h'} ago`;
   }
+  // How far the estimate has moved the ship since its last real report (nautical miles, along the track).
+  function movedNm(track) {
+    if (!track || track.length < 2) return 0;
+    const R = 3440.065, rad = d => d * Math.PI / 180;
+    let nm = 0;
+    for (let i = 1; i < track.length; i++) {
+      const [a, b] = [track[i - 1], track[i]];
+      const dLa = rad(b[0] - a[0]), dLo = rad(b[1] - a[1]);
+      const h = Math.sin(dLa / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLo / 2) ** 2;
+      nm += 2 * R * Math.asin(Math.sqrt(h));
+    }
+    return nm;
+  }
+  const movedText = s => { const nm = movedNm(s.est_track); return nm < 1 ? 'under 1 nm' : `about ${nm < 20 ? Math.round(nm) : Math.round(nm / 5) * 5} nm`; };
   const money = v => { const a = Math.abs(v); return `${v < 0 ? '−' : ''}$${a >= 1e6 ? (a / 1e6).toFixed(1) + 'm' : Math.round(a / 1e3) + 'k'}`; };
 
   function drawShips() {
@@ -1484,7 +1511,7 @@ const API = (() => {
       const est = isEstimated(s);
       return { mmsi: s.mmsi, name: s.name, lat: s.lat, lon: s.lon, heading: s.heading, trail: s.trail,
                color: C[v.key], selected: s.mmsi === selected,
-               estimated: est, estTrack: est ? s.est_track : null, sub: est ? `estimated · ${lastSeen(s)}` : '',
+               estimated: est, estTrack: est ? s.est_track : null, sub: est ? `estimated · ${movedText(s)} since ${lastSeen(s).replace('last seen ', 'seen ')}` : '',
                title: `${s.name} · ${v.label}${est ? ' · estimated position, ' + lastSeen(s) : ''}` };
     });
     views().forEach(v => v.setShips(list, select));
@@ -1675,7 +1702,7 @@ const API = (() => {
         <div><dt>Heading for</dt><dd class="${destCls(s.guessed_dest)}">${esc(s.guessed_dest || 'unknown')}</dd></div>
         <div><dt>Model's pick</dt><dd class="${destCls(s.best_dest)}">${esc(s.best_dest || '—')}</dd></div>
         <div><dt>Where</dt><dd>${esc(where(s))}</dd></div>
-        <div class="wide"><dt>Position</dt><dd>${isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}; dotted line = our estimate from its last real position` : 'Reported by AIS'}</dd></div>
+        <div class="wide"><dt>Position</dt><dd>${isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}. Since then we think it has moved ${esc(movedText(s))} along its route: the dotted line runs from its last real position (hollow circle) to the ship` : 'Reported by AIS'}</dd></div>
       </dl>
       ${extras(s)}
       ${whyCard(s, why, money)}

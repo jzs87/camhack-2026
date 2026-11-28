@@ -180,6 +180,10 @@ const Flat = (() => {
         if (sh.estimated && sh.estTrack && sh.estTrack.length > 1) {
           L.polyline(sh.estTrack.map(([la, lo]) => [la, lo + off]),
             { color: sh.color, weight: sh.selected ? 4 : 3, opacity: 0.95, dashArray: '0.1 7', lineCap: 'round', interactive: false }).addTo(shipLayer);
+          // hollow circle at the last real report, so the gap to the estimate shows even when it's short
+          const [la0, lo0] = sh.estTrack[0];
+          L.circleMarker([la0, lo0 + off], { radius: 5, color: sh.color, weight: 2, fillColor: '#0a1821', fillOpacity: 1, interactive: true })
+            .bindTooltip('Last real position (AIS)').addTo(shipLayer);
         }
         if (sh.trail && sh.trail.length > 1) {
           L.polyline(sh.trail.concat(sh.estimated ? [] : [[sh.lat, sh.lon]]).map(([la, lo]) => [la, lo + off]),
