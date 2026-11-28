@@ -315,7 +315,7 @@
         <div><dt>Heading for</dt><dd class="${destCls(s.guessed_dest)}">${esc(s.guessed_dest || 'unknown')}</dd></div>
         <div><dt>Model's pick</dt><dd class="${destCls(s.best_dest)}">${esc(s.best_dest || '—')}</dd></div>
         <div><dt>Where</dt><dd>${esc(where(s))}</dd></div>
-        <div class="wide"><dt>Position</dt><dd>${isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}; dashed line = our estimate from its last real position` : 'Reported by AIS'}</dd></div>
+        <div class="wide"><dt>Position</dt><dd>${isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}; dotted line = our estimate from its last real position` : 'Reported by AIS'}</dd></div>
       </dl>
       ${extras(s)}
       ${whyCard(s, why, money)}

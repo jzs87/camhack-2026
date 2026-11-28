@@ -179,7 +179,7 @@ const Flat = (() => {
       OFFSETS.forEach(off => list.forEach(sh => {
         if (sh.estimated && sh.estTrack && sh.estTrack.length > 1) {
           L.polyline(sh.estTrack.map(([la, lo]) => [la, lo + off]),
-            { color: sh.color, weight: sh.selected ? 3.5 : 2.5, opacity: 0.9, dashArray: '7 6', interactive: false }).addTo(shipLayer);
+            { color: sh.color, weight: sh.selected ? 4 : 3, opacity: 0.95, dashArray: '0.1 7', lineCap: 'round', interactive: false }).addTo(shipLayer);
         }
         if (sh.trail && sh.trail.length > 1) {
           L.polyline(sh.trail.concat(sh.estimated ? [] : [[sh.lat, sh.lon]]).map(([la, lo]) => [la, lo + off]),

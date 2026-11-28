@@ -428,7 +428,7 @@ const Globe = (() => {
         shipLayer.appendChild(el);
         // estimated: the real trail stops at the last report; the estimate is a dashed line on from there
         if (sh.estimated && sh.estTrack && sh.estTrack.length > 1) {
-          trails.push(makeLine(routePoints(sh.estTrack), { color: sh.color, width: 2.5, opacity: 0.9, dashed: 'dash' }, 3));
+          trails.push(makeLine(routePoints(sh.estTrack), { color: sh.color, width: 2.5, opacity: 0.9, dashed: 'dot' }, 3));
         }
         if (sh.trail && sh.trail.length > 1) {
           const pts = sh.trail.map(([la, lo]) => toVec(la, lo, 1.003)).concat(sh.estimated ? [] : [toVec(sh.lat, sh.lon, 1.003)]);
