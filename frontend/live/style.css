@@ -316,3 +316,4 @@ button.lbl.choke:disabled { cursor: progress; opacity: .6; }
 .mk-line.best { border-color: var(--best-route); border-top-width: 4px; }
 .mk-line.current { height: 4px; border: 0; background: repeating-linear-gradient(90deg, var(--disagree) 0 8px, transparent 8px 13px); }
 .stage[data-view="globe"] .mapkey { bottom: 40px; }
+.last-seen { position: absolute; left: 0; top: 0; width: 10px; height: 10px; transform: translate(-50%, -50%); border: 2px solid var(--c); border-radius: 50%; background: #0a1821; pointer-events: auto; }

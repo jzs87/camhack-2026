@@ -116,6 +116,20 @@
     const h = (ref - at) / 3.6e6;
     return `last seen ${h < 1 ? Math.max(1, Math.round(h * 60)) + 'min' : Math.round(h) + 'h'} ago`;
   }
+  // How far the estimate has moved the ship since its last real report (nautical miles, along the track).
+  function movedNm(track) {
+    if (!track || track.length < 2) return 0;
+    const R = 3440.065, rad = d => d * Math.PI / 180;
+    let nm = 0;
+    for (let i = 1; i < track.length; i++) {
+      const [a, b] = [track[i - 1], track[i]];
+      const dLa = rad(b[0] - a[0]), dLo = rad(b[1] - a[1]);
+      const h = Math.sin(dLa / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLo / 2) ** 2;
+      nm += 2 * R * Math.asin(Math.sqrt(h));
+    }
+    return nm;
+  }
+  const movedText = s => { const nm = movedNm(s.est_track); return nm < 1 ? 'under 1 nm' : `about ${nm < 20 ? Math.round(nm) : Math.round(nm / 5) * 5} nm`; };
   const money = v => { const a = Math.abs(v); return `${v < 0 ? '−' : ''}$${a >= 1e6 ? (a / 1e6).toFixed(1) + 'm' : Math.round(a / 1e3) + 'k'}`; };
 
   function drawShips() {
@@ -124,7 +138,7 @@
       const est = isEstimated(s);
       return { mmsi: s.mmsi, name: s.name, lat: s.lat, lon: s.lon, heading: s.heading, trail: s.trail,
                color: C[v.key], selected: s.mmsi === selected,
-               estimated: est, estTrack: est ? s.est_track : null, sub: est ? `estimated · ${lastSeen(s)}` : '',
+               estimated: est, estTrack: est ? s.est_track : null, sub: est ? `estimated · ${movedText(s)} since ${lastSeen(s).replace('last seen ', 'seen ')}` : '',
                title: `${s.name} · ${v.label}${est ? ' · estimated position, ' + lastSeen(s) : ''}` };
     });
     views().forEach(v => v.setShips(list, select));
@@ -315,7 +329,7 @@
         <div><dt>Heading for</dt><dd class="${destCls(s.guessed_dest)}">${esc(s.guessed_dest || 'unknown')}</dd></div>
         <div><dt>Model's pick</dt><dd class="${destCls(s.best_dest)}">${esc(s.best_dest || '—')}</dd></div>
         <div><dt>Where</dt><dd>${esc(where(s))}</dd></div>
-        <div class="wide"><dt>Position</dt><dd>${isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}; dotted line = our estimate from its last real position` : 'Reported by AIS'}</dd></div>
+        <div class="wide"><dt>Position</dt><dd>${isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}. Since then we think it has moved ${esc(movedText(s))} along its route: the dotted line runs from its last real position (hollow circle) to the ship` : 'Reported by AIS'}</dd></div>
       </dl>
       ${extras(s)}
       ${whyCard(s, why, money)}
