@@ -10,7 +10,7 @@
 const API = (() => {
   const param = new URLSearchParams(location.search).get('api');
   const base = param && param !== 'mock' ? param.replace(/\/$/, '') : null;
-  const MOCK = '../../mock/';
+  const MOCK = window.MOCK_BASE || '../../mock/';   // preview builds override this
 
   // In mock mode, POST /api/routes just keeps the state in memory.
   let mockRoutes = null;

@@ -16,6 +16,12 @@
   // Wide enough to show the Panama route crossing the Pacific to Tokyo (-220°) and Qatar → Tokyo (140°).
   map.fitBounds([[-40, -225], [58, 145]]);
 
+  // Optional land outline (used by the preview build, where map tiles can't load).
+  if (window.LAND) {
+    [0, -360].forEach(off => L.polygon(window.LAND.map(poly => poly.map(ring => ring.map(([lon, lat]) => [lat, lon + off]))),
+      { color: '#34525d', weight: 0.8, fillColor: '#20363f', fillOpacity: 1, interactive: false }).addTo(map));
+  }
+
   const routeLayer = L.layerGroup().addTo(map);
   const placeLayer = L.layerGroup().addTo(map);
   const chokeLayer = L.layerGroup().addTo(map);
