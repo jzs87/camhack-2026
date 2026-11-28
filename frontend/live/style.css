@@ -671,3 +671,10 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
 .h-speed button { font: 600 13px var(--f-display); color: var(--muted); background: transparent; border: 0; padding: 6px 10px; cursor: pointer; }
 .h-speed button + button { border-left: 1px solid var(--line); }
 .h-speed button[aria-pressed="true"] { color: var(--bg); background: var(--ink); }
+/* short screens (e.g. a 1280x720 projector): a slimmer history strip leaves room for the map */
+@media (max-height: 820px) {
+  .h-chart { max-height: 130px; }
+  .h-strip { padding: 6px 12px 4px; }
+  .h-strip .h-key { font-size: 12px; }
+  .h-top .h-big { font-size: 40px; }
+}
