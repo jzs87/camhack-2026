@@ -400,6 +400,7 @@ body.mode-2022 .panel > .sec:not(.historyside), body.mode-2022 .mapkey { display
 .h-stat b { display: block; font: 700 28px var(--f-display); color: var(--ink); }
 .h-stat span { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
 .h-stat:first-child b { color: var(--disagree); }
+.h-note2 { margin: 0 0 12px; padding: 10px 12px; border-left: 3px solid #8a9ea6; background: var(--panel-2); border-radius: 0 8px 8px 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
 .h-story { font-size: 15px; line-height: 1.5; }
 .eu { color: var(--eu); } .as { color: var(--as); }
 body.mode-2022 .bar .prices { visibility: hidden; }
