@@ -244,6 +244,8 @@ class Service:
         r["position"] = "estimated"
         r["est_track"] = est["track"]
         r["est_hours"] = est["hours"]
+        if est.get("heading") is not None:      # face along the estimated track, not the old course
+            r["cog"] = est["heading"]
 
     def _ship_rows_from(self, path: Path) -> list[dict]:
         if not Path(path).exists():

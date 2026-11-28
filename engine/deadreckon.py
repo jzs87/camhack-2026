@@ -13,6 +13,11 @@ from .diversion import haversine_nm
 STALE_MINUTES = 30        # no report for this long while under way -> estimate
 MIN_SPEED_KN = 5.0        # slower than this, it's manoeuvring or at anchor: don't extrapolate
 MAX_HOURS = 24 * 45       # don't extrapolate beyond any voyage we model
+# The Panama Canal: about 50 nm of locks and lakes, a transit of 8-10 hours (about 5 kn), so a ship
+# last seen near it moves at canal speed, not its sea speed.
+PANAMA_CANAL = (9.1, -79.7)
+CANAL_RADIUS_NM = 40.0
+CANAL_SPEED_KN = 5.0
 
 
 def route_for(origin: str, dest: str, pos: tuple[float, float], states) -> R.Route | None:
@@ -55,6 +60,22 @@ def estimate(origin: str, pos: tuple[float, float], sog: float | None, hours: fl
     route = route_for(origin, dest, pos, R.normalise_states(states))
     if route is None:
         return None
+    if "panama" in route.chokepoints and haversine_nm(pos, PANAMA_CANAL) < CANAL_RADIUS_NM:
+        sog = min(sog, CANAL_SPEED_KN)
     est = advance(route, pos, sog * min(hours, MAX_HOURS))
-    est.update(route=route.label, hours=round(hours, 1), speed_kn=round(sog, 1))
+    est.update(route=route.label, hours=round(hours, 1), speed_kn=round(sog, 1),
+               heading=track_bearing(est["track"]))
     return est
+
+
+def track_bearing(track: list[list[float]]) -> float | None:
+    """Compass bearing (degrees) of the last leg of an estimated track: the way the ship faces now."""
+    import math
+    pts = [p for i, p in enumerate(track) if i == 0 or p != track[i - 1]]
+    if len(pts) < 2:
+        return None
+    (la1, lo1), (la2, lo2) = pts[-2], pts[-1]
+    p1, p2, dl = math.radians(la1), math.radians(la2), math.radians(lo2 - lo1)
+    y = math.sin(dl) * math.cos(p2)
+    x = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+    return round((math.degrees(math.atan2(y, x)) + 360) % 360, 1)

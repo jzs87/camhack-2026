@@ -365,3 +365,13 @@ def test_ocean_regions_and_several_extra_dbs(monkeypatch, tmp_path):
     monkeypatch.setenv("AIS_DB_EXTRA", f"{tmp_path / 'a.sqlite'}:{tmp_path / 'b c.sqlite'}")
     svc = Service.from_env()
     assert [p.name for p in svc.extra_dbs] == ["a.sqlite", "b c.sqlite"]
+
+
+def test_estimated_ship_faces_along_its_track_and_slows_in_the_panama_canal():
+    from engine import deadreckon as D
+    assert D.track_bearing([[0.0, 0.0], [0.0, 1.0]]) == 90.0          # due east
+    assert D.track_bearing([[1.0, 0.0], [0.0, 0.0]]) == 180.0         # due south
+    assert D.track_bearing([[0.0, 0.0], [0.0, 0.0]]) is None
+    # last seen at the Caribbean end of the canal at 14 kn, 1 hour ago: it moves at canal speed
+    est = D.estimate("us_gulf", (9.4, -79.9), 14.0, 1.0, "Asia", {"panama": "open"})
+    assert est["speed_kn"] == D.CANAL_SPEED_KN and est["heading"] is not None

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Out of Sync: Prices vs Ships</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <h1>Out of Sync: <span>Prices vs Ships</span></h1>
+    <span class="mode">Live</span>
+    <div class="prices" id="prices" aria-live="polite" aria-label="Today's gas prices"></div>
+    <div class="viewtoggle" role="group" aria-label="Map view">
+      <button type="button" data-view="globe" aria-pressed="true">Globe</button>
+      <button type="button" data-view="map" aria-pressed="false">Map</button>
+    </div>
+  </header>
+  <main class="main">
+    <div class="stage" data-view="globe">
+      <span class="source" id="source"></span>
+      <div id="globe" role="img" aria-label="Globe of US Gulf LNG terminals, destinations and shipping routes">
+        <div class="gzoom" role="group" aria-label="Zoom">
+          <button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in">+</button>
+          <button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out">−</button>
+        </div>
+        <p class="globe-hint">Drag to move · scroll to zoom · click a route in the panel to fly to it</p>
+      </div>
+      <div class="mapkey" id="mapkey">
+        <button type="button" class="mk-toggle" aria-expanded="true" aria-controls="mkBody">Key</button>
+        <div class="mk-body" id="mkBody">
+          <div><i class="mk-ship" style="--c: var(--disagree)"></i>Ship the model disagrees with</div>
+          <div><i class="mk-ship" style="--c: var(--agree)"></i>Ship the model agrees with</div>
+          <div><i class="mk-ship" style="--c: var(--undecided)"></i>No destination yet</div>
+          <div><i class="mk-ship est" style="--c: var(--disagree)"></i>Faded: out of AIS range, position estimated</div>
+          <div><i class="mk-ring"></i>The ship you clicked</div>
+          <div><i class="mk-line solid"></i>Where it really went (AIS track)</div>
+          <div><i class="mk-line dashed"></i>Our estimate since we lost the signal</div>
+          <div><i class="mk-line best"></i>Most profitable route</div>
+          <div><i class="mk-line current"></i>The route it's on now</div>
+        </div>
+      </div>
+      <div id="map" aria-label="Flat map of US Gulf LNG terminals, destinations and shipping routes"></div>
+    </div>
+    <aside class="panel">
+      <section class="sec shipsec" id="shipSec" hidden aria-live="polite"></section>
+      <section class="sec">
+        <h2>Chokepoints <small>click to change</small></h2>
+        <div class="chokes" id="chokes"></div>
+      </section>
+      <section class="sec">
+        <h2>LNG ships in the model <small id="shipsCount"></small></h2>
+        <ul class="ships" id="shipsUs"></ul>
+      </section>
+      <section class="sec">
+        <h2>Routes from the US Gulf</h2>
+        <table class="routes"><thead><tr><th>To</th><th>Route</th><th class="r">nm</th><th>Status</th></tr></thead><tbody id="routesUs"></tbody></table>
+      </section>
+      <section class="sec legend">
+        <div><i class="sdot agree"></i>Model agrees</div>
+        <div><i class="sdot disagree"></i>Model disagrees</div>
+        <div><i class="sdot undecided"></i>No destination yet, or outside the model</div>
+        <div><i class="sw best"></i>Open ship: most profitable route</div>
+        <div><i class="sw current"></i>Open ship: current route</div>
+        <div><i class="sw route"></i>Route (open)</div>
+        <div><i class="sw partial"></i>Route, partly restricted</div>
+        <div><i class="sw restricted"></i>Route, restricted</div>
+        <div><i class="sw closed"></i>Route, closed</div>
+        <div><i class="choke-sw" style="--c: var(--open)"></i><i class="choke-sw" style="--c: var(--partial)"></i><i class="choke-sw" style="--c: var(--restricted)"></i><i class="choke-sw" style="--c: var(--closed)"></i>Chokepoint open / partly restricted / restricted / closed</div>
+        <div><i class="dot term"></i>US export terminal</div>
+      </section>
+      <p class="err" id="err" hidden></p>
+    </aside>
+  </main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<!-- three.js and its line add-ons (globe3d.js). THREE itself is imported by full URL, so the
+     two entries must name the same version. -->
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+<script src="land.js"></script>
+<script src="globe3d.js"></script>
+<script src="map2d.js"></script>
+<script src="config.js"></script>
+<script src="places.js"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
