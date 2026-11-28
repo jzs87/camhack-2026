@@ -1,0 +1,59 @@
+{
+  "live": false,
+  "checked_at": null,
+  "snapshot": "market_data_2026-11-28.json",
+  "delay_note": null,
+  "eurusd": {
+    "value": 1.097,
+    "source": "snapshot"
+  },
+  "hubs": {
+    "hh": {
+      "usd": 3.269,
+      "source": "snapshot",
+      "quoted_at": null,
+      "symbol": null,
+      "source_url": null,
+      "estimate": false
+    },
+    "ttf": {
+      "usd": 28.068,
+      "source": "snapshot",
+      "quoted_at": null,
+      "symbol": null,
+      "source_url": null,
+      "estimate": false
+    },
+    "jkm": {
+      "usd": 28.4,
+      "source": "snapshot",
+      "quoted_at": null,
+      "symbol": null,
+      "source_url": null,
+      "estimate": false
+    }
+  },
+  "curves": {
+    "hh": {
+      "2027-01": {
+        "usd": 3.51,
+        "source": "snapshot"
+      },
+      "2027-02": {
+        "usd": 3.16,
+        "source": "snapshot"
+      },
+      "2027-03": {
+        "usd": 2.5,
+        "source": "snapshot"
+      },
+      "2027-04": {
+        "usd": 2.45,
+        "source": "snapshot"
+      }
+    },
+    "ttf": {},
+    "jkm": {}
+  },
+  "curves_note": null
+}

@@ -30,6 +30,16 @@ body { background: var(--bg); color: var(--ink); font: 16px/1.4 var(--f-body); }
 .bar { display: flex; align-items: baseline; gap: 14px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .bar h1 { margin: 0; font: 700 26px var(--f-display); letter-spacing: .05em; text-transform: uppercase; }
 .mode { font: 600 15px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--bg); background: var(--ink); padding: 2px 8px; border-radius: 4px; }
+/* price strip */
+.prices { display: flex; align-items: baseline; gap: 18px; margin-left: 10px; flex-wrap: wrap; }
+.px { display: inline-flex; align-items: baseline; gap: 6px; color: inherit; text-decoration: none; }
+a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.px .k { font: 600 13px var(--f-display); letter-spacing: .1em; text-transform: uppercase; }
+.px .v { font: 500 18px var(--f-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+.px .est { font: 600 11px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--restricted); border: 1px solid var(--restricted); border-radius: 3px; padding: 0 4px; }
+.px.us .k { color: var(--us); }
+.prices .unit, .prices .when { font-size: 12px; color: var(--faint); }
+.prices .when.live { color: var(--open); }
 .viewtoggle { margin-left: auto; display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; align-self: center; }
 .viewtoggle button { font: 600 14px var(--f-display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); background: transparent; border: 0; padding: 5px 14px; cursor: pointer; }
 .viewtoggle button + button { border-left: 1px solid var(--line); }

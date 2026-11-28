@@ -61,6 +61,8 @@ const API = (() => {
     get isLive() { return !!base; },
     get fellBack() { return fellBack; },
 
+    prices: () => base ? getJson(`${base}/api/prices`) : getJson(`${MOCK}prices.json`),
+
     ships: () => base ? getJson(`${base}/api/ships`) : getJson(`${MOCK}ships.json`),
 
     routeLines: () => base ? getJson(`${base}/api/route_lines`) : getJson(`${MOCK}route_lines.json`),

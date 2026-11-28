@@ -1,11 +1,11 @@
 {
-  "mmsi": 999000001,
+  "mmsi": 999000004,
   "gap": 0.658,
   "reasons": [
     {
       "factor": "Decision lag",
       "effect": null,
-      "signal": "Cargoes are usually sold 1 to 3 months before loading"
+      "signal": "Cargoes are usually sold 1 to 3 months before loading (no prices for 2026-10 in data/prices_monthly.csv yet)"
     },
     {
       "factor": "Contracts",

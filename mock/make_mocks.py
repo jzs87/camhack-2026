@@ -120,6 +120,7 @@ def main() -> None:
         ships = svc.ships()
         write("ships.json", ships)
         write("routes.json", svc.get_route_states())
+        write("prices.json", svc.price_status())
         write("route_lines.json", svc.route_lines())
 
         # Plan's single-file mocks use the first ship the model disagrees with.

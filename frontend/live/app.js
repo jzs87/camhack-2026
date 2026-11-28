@@ -84,6 +84,33 @@
     tb.addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) active().flyToRoute(tr.dataset.id); });
   });
 
+  /* ---------- price strip: GET /api/prices ---------- */
+  const HUBS = [['hh', 'Henry Hub', 'us'], ['ttf', 'TTF', 'eu'], ['jkm', 'JKM', 'as']];
+  const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+
+  function renderPrices(p) {
+    const el = document.getElementById('prices');
+    const items = HUBS.map(([k, name, cls]) => {
+      const h = p.hubs && p.hubs[k];
+      if (!h || h.usd == null) return '';
+      const where = h.source === 'live' ? `delayed quote${h.quoted_at ? ' at ' + h.quoted_at : ''}` : `from ${p.snapshot || 'the price snapshot'}`;
+      const title = `${name}: $${h.usd.toFixed(2)}/MMBtu, ${where}${h.estimate ? ' (estimate)' : ''}`;
+      const inner = `<span class="k">${name}</span><span class="v">$${h.usd.toFixed(2)}</span>${h.estimate ? '<span class="est">est.</span>' : ''}`;
+      return h.source_url
+        ? `<a class="px ${cls}" href="${esc(h.source_url)}" target="_blank" rel="noopener" title="${esc(title)}">${inner}</a>`
+        : `<span class="px ${cls}" title="${esc(title)}">${inner}</span>`;
+    }).join('');
+    const day = (p.snapshot || '').match(/\d{4}-\d{2}-\d{2}/);
+    const when = p.live && p.checked_at
+      ? `<span class="when live" title="${esc(p.delay_note || 'Delayed futures quotes')}">live · ${hhmm(p.checked_at)}</span>`
+      : `<span class="when" title="Not live: prices from ${esc(p.snapshot || 'the snapshot file')}">snapshot${day ? ' · ' + day[0] : ''}</span>`;
+    el.innerHTML = items ? `${items}<span class="unit">$/MMBtu</span>${when}` : '';
+  }
+
+  function loadPrices() {
+    API.prices().then(renderPrices).catch(() => { document.getElementById('prices').innerHTML = ''; });
+  }
+
   function showError(msg) {
     const el = document.getElementById('err');
     el.hidden = false;
@@ -104,6 +131,8 @@
       src.classList.toggle('live', API.isLive);
       src.classList.toggle('warn', API.fellBack);
       if (API.fellBack) src.title = 'The backend did not answer, so this page is showing the example files. Venue Wi-Fi often blocks laptop-to-laptop traffic: try a shared phone hotspot.';
+      loadPrices();
+      if (API.isLive) setInterval(loadPrices, 60000);   // the backend refreshes its quotes every 5 minutes
       return Promise.all([API.routeLines(), API.routes()]);
     })
     .then(([l, s]) => { lines = l; states = s; drawRoutes(); drawPlaces(); renderPanel(); })

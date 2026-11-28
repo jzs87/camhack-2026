@@ -1,5 +1,5 @@
 {
   "panama": "open",
-  "suez": "open",
-  "hormuz": "open"
+  "suez": "restricted",
+  "hormuz": "restricted"
 }

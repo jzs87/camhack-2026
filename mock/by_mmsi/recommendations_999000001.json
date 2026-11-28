@@ -25,9 +25,9 @@
     {
       "dest": "Asia",
       "route": "Suez",
-      "netback": 25.331,
-      "days": 35.5,
-      "arrival": "2027-01-03"
+      "netback": 24.87,
+      "days": 40.5,
+      "arrival": "2027-01-08"
     }
   ]
 }
