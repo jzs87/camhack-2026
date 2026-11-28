@@ -38,6 +38,21 @@ URL = "wss://stream.aisstream.io/v0/stream"
 # Format required by aisstream: [[lat1, lon1], [lat2, lon2]]
 BOUNDING_BOX = [[27.0, -98.0], [30.5, -88.0]]
 
+# Watched areas. us_gulf = US export cargoes (the core of the demo); the others are
+# "chokepoint watch" areas: Qatari LNG through Hormuz, and ships transiting Panama.
+REGIONS = {
+    "us_gulf": BOUNDING_BOX,
+    "hormuz": [[24.5, 50.5], [27.5, 57.5]],     # Ras Laffan to the Strait of Hormuz
+    "panama": [[7.5, -81.0], [10.5, -78.5]],    # both canal approaches
+}
+
+
+def region_of(lat, lon):
+    for name, ((la1, lo1), (la2, lo2)) in REGIONS.items():
+        if min(la1, la2) <= lat <= max(la1, la2) and min(lo1, lo2) <= lon <= max(lo1, lo2):
+            return name
+    return None
+
 # Approximate LNG export terminal locations - check on a map and adjust.
 TERMINALS = {
     "Sabine Pass LNG": (29.74, -93.87),
@@ -47,6 +62,7 @@ TERMINALS = {
     "Freeport LNG": (28.94, -95.31),
     "Corpus Christi LNG": (27.89, -97.27),
     "Plaquemines LNG": (29.60, -89.90),
+    "Ras Laffan LNG": (25.92, 51.58),     # Qatar
 }
 TERMINAL_RADIUS_KM = 6.0
 
@@ -196,6 +212,7 @@ def summarise(db, names):
            ON p.rowid = c.r"""):
         r = rows.setdefault(mmsi, dict(mmsi=mmsi, name=pname))
         term, km = nearest_terminal(lat, lon)
+        r.update(region=region_of(lat, lon))
         r.update(n_pos=n, last_ts=ts, lat=lat, lon=lon, sog=sog,
                  terminal=term, term_km=km)
         if not r.get("name"):
@@ -218,10 +235,16 @@ def print_report(db, names):
     print("\n=== AIS LNG feasibility report ({}) ===".format(now_iso()))
     print("Ships seen: {}   position reports: {}   tankers: {}   LNG candidates: {}"
           .format(len(rows), n_pos, len(tankers), len(lng)))
+    by_region = {}
+    for r in lng:
+        by_region[r.get("region") or "?"] = by_region.get(r.get("region") or "?", 0) + 1
+    if by_region:
+        print("LNG candidates by area: " + ", ".join(f"{k} {v}" for k, v in sorted(by_region.items())))
     if not lng:
         print("No LNG candidates yet. Give it 15+ minutes (static data is sent every ~6 min).")
     for r in lng:
-        print("\n[{}] {}  (MMSI {})".format(r["label"], r.get("name") or "?", r["mmsi"]))
+        print("\n[{}] {}  (MMSI {}, {})".format(r["label"], r.get("name") or "?", r["mmsi"],
+                                              r.get("region") or "?"))
         print("   destination: {}{}   ETA: {}".format(
             r.get("destination") or "-",
             "  <- undecided/vague" if is_vague_destination(r.get("destination")) else "",
@@ -251,7 +274,7 @@ async def stream(api_key, minutes, db, names):
 
     sub = {
         "APIKey": api_key,
-        "BoundingBoxes": [BOUNDING_BOX],
+        "BoundingBoxes": list(REGIONS.values()),
         "FilterMessageTypes": ["PositionReport", "ShipStaticData"],
     }
     deadline = time.time() + minutes * 60 if minutes else None

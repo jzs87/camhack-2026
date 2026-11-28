@@ -57,18 +57,23 @@ def svc(tmp_path):
     rec.handle_message(static(1, "GAS EUROPA", "NL RTM"), db)
     rec.handle_message(static(2, "GAS NIPPON", "JP FTT"), db)
     rec.handle_message(static(3, "GAS WAITING", "FOR ORDERS"), db)
+    for i in range(3):
+        rec.handle_message(pos(4, 25.92, 51.58, 0.1, 90, "QATAR GAS"), db)       # at Ras Laffan
+        rec.handle_message(pos(5, 9.0, -79.6, 8.0, 330, "CANAL GAS"), db)        # Panama approach
+    rec.handle_message(static(4, "QATAR GAS", "JP FTT"), db)
+    rec.handle_message(static(5, "CANAL GAS", "KR PTK"), db)
     db.commit()
     db.close()
     return Service(tmp_path / "ais.sqlite", today=DAY)
 
 
 SHIP_KEYS = {"mmsi", "name", "lat", "lon", "heading", "declared_dest", "guessed_dest",
-             "best_dest", "disagrees", "likely_lng", "updated", "trail"}
+             "best_dest", "disagrees", "likely_lng", "updated", "trail", "region"}
 
 
 def test_ships_match_contract(svc):
     ships = {s["mmsi"]: s for s in svc.ships()}
-    assert set(ships) == {1, 2, 3}
+    assert set(ships) == {1, 2, 3, 4, 5}
     assert all(set(s) == SHIP_KEYS for s in ships.values())
     assert ships[1]["guessed_dest"] == "Europe" and ships[2]["guessed_dest"] == "Asia"
     assert ships[3]["guessed_dest"] is None and ships[3]["disagrees"] is False
@@ -120,7 +125,7 @@ def test_devserver_end_to_end(svc):
     base = f"http://127.0.0.1:{server.server_address[1]}"
     try:
         get = lambda p: json.loads(urllib.request.urlopen(base + p).read())
-        assert len(get("/api/ships")) == 3
+        assert len(get("/api/ships")) == 5
         assert get("/api/recommendations?mmsi=1")["mmsi"] == 1
         assert get("/api/routes")["suez"] == "open"
         req = urllib.request.Request(base + "/api/routes", data=json.dumps({"suez": "restricted"}).encode(),
@@ -132,3 +137,21 @@ def test_devserver_end_to_end(svc):
             get("/api/events/2022")
     finally:
         server.shutdown()
+
+
+def test_chokepoint_watch_regions(svc):
+    ships = {s["mmsi"]: s for s in svc.ships()}
+    assert ships[1]["region"] == "us_gulf"
+    q = ships[4]
+    assert q["region"] == "hormuz" and q["likely_lng"] and q["best_dest"] is None and q["disagrees"] is False
+    p = ships[5]
+    assert p["region"] == "panama" and p["guessed_dest"] == "Asia"
+    assert p["disagrees"] == (p["best_dest"] != "Asia")
+    assert "outside the US model" in svc.explain(4)["summary"]
+
+
+def test_region_of():
+    assert rec.region_of(29.7, -93.9) == "us_gulf"
+    assert rec.region_of(26.5, 56.5) == "hormuz"
+    assert rec.region_of(9.35, -79.9) == "panama"
+    assert rec.region_of(51.9, 4.0) is None

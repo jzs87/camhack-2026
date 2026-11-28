@@ -135,6 +135,9 @@ class Service:
         out = []
         for r in self._ship_rows():
             guessed = self._guess(r)
+            region = r.get("region")
+            # Hormuz ships are Qatari cargoes: shown on the map, but outside the US model.
+            in_model = region != "hormuz"
             out.append({
                 "mmsi": r["mmsi"],
                 "name": r.get("name"),
@@ -143,12 +146,13 @@ class Service:
                 "heading": r.get("cog"),
                 "declared_dest": r.get("destination"),
                 "guessed_dest": guessed,
-                "best_dest": best_dest,
+                "best_dest": best_dest if in_model else None,
                 # Only Europe/Asia are priced, so only those can disagree with the model.
-                "disagrees": guessed in ("Europe", "Asia") and guessed != best_dest,
+                "disagrees": in_model and guessed in ("Europe", "Asia") and guessed != best_dest,
                 "likely_lng": r["label"] == "LIKELY",
                 "updated": r.get("last_ts"),
                 "trail": r["trail"],
+                "region": region,   # "us_gulf" | "panama" | "hormuz" (chokepoint watch)
             })
         out.sort(key=lambda s: (not s["likely_lng"], not s["disagrees"], s["name"] or ""))
         return out
@@ -195,6 +199,9 @@ class Service:
 
         if ship is None:
             return {**base, "gap": None, "summary": "Ship not found in the live feed."}
+        if ship.get("region") == "hormuz":
+            return {**base, "gap": None,
+                    "summary": "Qatari cargo passing Hormuz: shown for the chokepoint watch, outside the US model."}
         if actual is None:
             note = ("The ship hasn't committed to a destination yet (AIS says "
                     f"\"{declared or 'nothing'}\"), so waiting keeps its options open.")
