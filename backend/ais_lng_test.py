@@ -246,13 +246,15 @@ def classify(row, names):
         reasons.append("on your LNG list")
     t, L, B, d = (row.get("ship_type"), row.get("length"),
                   row.get("beam"), row.get("draught"))
-    tanker_or_unknown_type = t is None or 80 <= t <= 89
+    # AIS type 0 means "not available": some transponders send it after a reset, so treat it as unknown
+    unknown_type = t is None or t == 0
+    tanker_or_unknown_type = unknown_type or 80 <= t <= 89
     big = L is not None and L >= 250 and tanker_or_unknown_type
     moored = row.get("sog") is not None and row["sog"] < 1.0
     at_terminal = row.get("term_km") is not None and row["term_km"] <= TERMINAL_RADIUS_KM
     if at_terminal and big and moored:
         reasons.append("moored at {} ({:.1f} km)".format(row["terminal"], row["term_km"]))
-    lng_shape = (t and 80 <= t <= 89 and L and 270 <= L <= 350 and B and 40 <= B <= 56
+    lng_shape = (tanker_or_unknown_type and L and 270 <= L <= 350 and B and 40 <= B <= 56
                  and (d is None or d <= 13))
     if lng_shape:
         reasons.append("tanker with LNG-carrier size ({:.0f}x{:.0f} m)".format(L, B))

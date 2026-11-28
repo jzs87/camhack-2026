@@ -406,3 +406,13 @@ def test_bigger_ship_has_bigger_profit_and_gap(svc):
     assert svc.params.cargo_mmbtu == 3_600_000                # the override doesn't leak
     ship = next(s for s in svc.ships() if s["mmsi"] == 2)
     assert ship["cargo_m3"] == 210_000
+
+
+def test_ais_type_zero_counts_as_unknown():
+    # MARVEL EAGLE's transponder started sending type 0 ("not available") in the Panama Canal
+    # and it fell off the map. Type 0 should be treated like a missing type.
+    row = dict(mmsi=374375000, name="MARVEL EAGLE", ship_type=0, length=299.0, beam=48.0, draught=11.1,
+               destination="CRISTOBAL PANAMA", sog=1.0, lat=8.99, lon=-79.6, term_km=4000)
+    row_jp = dict(row, destination="JP FTT")
+    assert rec.classify(row_jp, set())[0] == "LIKELY"
+    assert rec.classify(dict(row_jp, ship_type=70), set())[0] is None    # a cargo ship is still not LNG
