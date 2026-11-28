@@ -1,8 +1,8 @@
-/* "Out of Sync": a 90-second game on real 2021-22 prices.
-   Time races (one second = one week). Cargoes pop out of Texas every couple of seconds: send each
+/* "Out of Sync": a 60-second game on real 2021-22 prices.
+   Time races (one second = ten days). Cargoes pop out of Texas every 1.5 seconds: send each
    one to Europe (→) or Asia (←). The price chart keeps moving while it sails, and you're paid at
    the price on ARRIVAL. When the better market flips, ships heading the wrong way flash
-   "OUT OF SYNC": click one to turn it round. Your score is how often you stayed in sync,
+   "OUT OF SYNC" for a moment: click one to turn it round. No hint says which port pays more: read the chart. Your score is how often you stayed in sync,
    against the real US cargoes in the same months (US government data).
 
    Economics are a simplified copy of the live model (engine/netback.py): US gas 1.15 x Henry Hub,
@@ -13,7 +13,7 @@
   const P = { cargo: 3.6e6, boil: 0.001, charter: 31000, fuel: 25000, port: 5e5, regas: 0.58, hh: 1.15, kn: 17.5, ballastKn: 16 };
   const ROUTE = { Europe: { nm: 5000, wait: 0, toll: 0 }, Asia: { nm: 9200, wait: 2, toll: 5e5 } };
   const START = Date.UTC(2021, 5, 1), END = Date.UTC(2022, 11, 31), DAY = 864e5;
-  const DAYS_PER_SEC = 7, SPAWN_MS = 2100, DECIDE_MS = 2600;
+  const DAYS_PER_SEC = 10, SPAWN_MS = 1500, DECIDE_MS = 1700, WARN_MS = 1800;
   const EVENTS = [
     { at: Date.UTC(2021, 11, 21), text: 'European gas hits a record high' },
     { at: Date.UTC(2022, 1, 24), text: 'Russia invades Ukraine' },
@@ -114,12 +114,13 @@
     g = fresh(); g.paused = true; draw(performance.now()); hud();
     over.className = 'g-over show';
     over.innerHTML = `
-      <p class="intro-kicker">90 seconds · real 2021-22 prices</p>
+      <p class="intro-kicker">60 seconds · real 2021-22 prices</p>
       <h2>Out of Sync</h2>
       <ul class="d-rules">
-        <li>Cargoes leave Texas every two seconds. Send each one: <b class="as">← Asia</b> or <b class="eu">Europe →</b>.</li>
-        <li>Prices keep moving while it sails. <b>You're paid on arrival</b>, not today.</li>
-        <li>When the market flips, wrong-way ships flash <b class="bad">OUT OF SYNC</b>. Click one to turn it round.</li>
+        <li>A cargo leaves Texas every 1.5 seconds. Send it fast: <b class="as">← Asia</b> or <b class="eu">Europe →</b>.</li>
+        <li>Prices keep moving while it sails. <b>You're paid on arrival</b>, not today. Read the chart: no one tells you which port pays more.</li>
+        <li>When the market flips, wrong-way ships flash <b class="bad">OUT OF SYNC</b> for a moment. Click one to turn it round.</li>
+        <li>Too slow and the cargo counts as out of sync.</li>
         <li>Stay in sync more often than the real US cargoes did in 2021-22.</li>
       </ul>
       <div class="intro-go"><button type="button" class="intro-btn" data-act="start">Start</button></div>`;
@@ -198,13 +199,13 @@
   function arrive(c, now) {
     c.state = 'done';
     const p = value(c.dest, c.loadT, g.t, c.laden, c.cost);
-    const inSync = c.dest === bestAtArrival(c);
+    const inSync = !c.slow && c.dest === bestAtArrival(c);
     g.cash += p; g.n++;
     if (inSync) { g.inSync++; g.streak++; g.best = Math.max(g.best, g.streak); beep(660 + Math.min(g.streak, 10) * 50, 110); }
     else { g.streak = 0; beep(120, 240, 'square', 0.05); g.shake = now; }
     if (!c.slow && (!g.worst || p - c.est < g.worst.miss)) g.worst = { miss: p - c.est, dest: c.dest, est: c.est, got: p, when: c.loadT };
     const [x, y] = PT[c.dest];
-    g.pops.push({ x, y: y - 26, text: money(p), good: inSync, at: now, tag: inSync ? 'IN SYNC' : 'OUT OF SYNC' });
+    g.pops.push({ x, y: y - 26, text: money(p), good: inSync, at: now, tag: inSync ? 'IN SYNC' : c.slow ? 'TOO SLOW' : 'OUT OF SYNC' });
   }
   // at the moment it arrives, would the other market have paid more for this same cargo?
   function bestAtArrival(c) {
@@ -310,8 +311,8 @@
     ctx.setLineDash([]);
     const bn = g.lastBest || (months.length ? betterNow(g.t) : null);
     port(PT.us, '#c9a7ff', 'US GULF', false);
-    port(PT.Europe, eu, 'EUROPE', bn === 'Europe');
-    port(PT.Asia, as, 'ASIA', bn === 'Asia');
+    port(PT.Europe, eu, 'EUROPE', false);
+    port(PT.Asia, as, 'ASIA', false);
 
     // ships
     for (const c of g.cargoes) {
@@ -324,7 +325,7 @@
         ctx.fillStyle = '#e8eef2'; ctx.font = '700 14px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('← WHERE TO? →', x, y - 32);
         continue;
       }
-      const wrong = bn && c.dest !== bn && !c.turned;
+      const wrong = bn && c.dest !== bn && !c.turned && g.flash && now - g.flash < WARN_MS;
       const col = c.slow ? '#8a9aa5' : c.dest === 'Europe' ? eu : as;
       if (wrong) {
         ctx.strokeStyle = bad; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(now / 90); ctx.lineWidth = 3;
@@ -379,7 +380,6 @@
   // ---------- input ----------
   function steer(dest) { if (!g || g.done) return; const c = g.cargoes.find(c => c.state === 'dock'); if (c) send(c, dest, false); }
   el.addEventListener('click', e => {
-    if (e.target === el) return close();
     const b = e.target.closest('button');
     if (b) {
       if (b.classList.contains('intro-x')) return close();
@@ -406,7 +406,7 @@
   // "Play" in the top bar, and on the intro card
   const btn = document.createElement('button');
   btn.type = 'button'; btn.className = 'aboutbtn playbtn'; btn.textContent = 'Play';
-  btn.title = 'Out of Sync: a 90-second game on real 2021-22 prices';
+  btn.title = 'Out of Sync: a 60-second game on real 2021-22 prices';
   btn.addEventListener('click', open);
   const toggle = document.querySelector('.modetoggle');
   toggle.parentNode.insertBefore(btn, toggle);
