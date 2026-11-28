@@ -707,7 +707,8 @@ class Service:
         return {"months": lag, "n_months": b.get("n_months"),
                 "eu_share_when_eu": share.get("Europe"), "eu_share_when_asia": share.get("Asia"),
                 "corr_model": corr(b.get("correlation_by_lag")),
-                "corr_price_gap": corr(base.get("correlation_by_lag"))}
+                # fair comparison: the price gap at its own best lag, not at the model's
+                "corr_price_gap": max((base.get("correlation_by_lag") or {}).values(), default=None)}
 
     def _latest_doe_month(self) -> dict | None:
         p = self.data_dir / "doe_flows_monthly.csv"
