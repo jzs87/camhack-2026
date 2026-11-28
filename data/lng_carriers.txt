@@ -1,0 +1,10 @@
+# Ships confirmed as LNG carriers (name or MMSI, one per line). The recorder and the API count
+# these as LNG carriers even with a vague destination ("FOR ORDERS"). Checked 28 Nov 2026.
+ASTERIX I        # Capital Product Partners LNG carrier, MMSI 241832000
+VENTURE GATOR    # Venture Global LNG carrier, MMSI 636023418
+VENTURE IBERIA   # Venture Global LNG carrier, MMSI 538011693
+CELSIUS CANBERRA # Celsius Shipping LNG carrier
+CELSIUS GALWAY   # Celsius Shipping LNG carrier
+ENERGOS MARIA    # Energos Infrastructure LNG carrier
+# Left out on purpose: FRONT SIENA (Frontline oil tanker), ZARYA (sanctioned Russian Arctic LNG 2
+# carrier, not a US cargo), ATARAKTOS (not confirmed yet).
