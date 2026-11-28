@@ -445,3 +445,5 @@ def test_contracts_file_has_sources():
     from backend.service import load_contracts, DATA
     c = load_contracts(DATA / "ship_contracts.csv")
     assert c and all(v["source"].startswith("https://") for v in c.values())
+    from backend.service import CHARTER_KIND
+    assert all(v["kind"] in CHARTER_KIND for v in c.values())

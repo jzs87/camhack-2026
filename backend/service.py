@@ -102,13 +102,22 @@ def load_freight_median(path: Path, today: date, days: int = 90) -> float | None
     return statistics.median(vals) if vals else None
 
 
+# What a charterer of each kind usually does with the cargo (data/ship_contracts.csv, kind column).
+CHARTER_KIND = {
+    "buyer": "The charterer picks the port, often to supply its own buyers, whatever prices say",
+    "seller": "The US exporter picks the port itself, for its own customers and contracts",
+    "trader": "A trading house can send the cargo wherever pays most, so it usually follows prices",
+}
+
+
 def load_contracts(path: Path) -> dict:
     """Sourced charters, keyed by MMSI and by name."""
     out = {}
     if not Path(path).exists():
         return out
     for row in csv.DictReader(Path(path).open(encoding="utf-8")):
-        c = {"charterer": row["charterer"], "about": row["about"], "source": row["source_url"]}
+        c = {"charterer": row["charterer"], "about": row["about"], "source": row["source_url"],
+             "kind": (row.get("kind") or "buyer").strip()}
         out[row["mmsi"].strip()] = c
         out[row["name"].strip().upper()] = c
     return out
@@ -535,8 +544,8 @@ class Service:
         con = self.contract(ship)
         reasons.append({"factor": "Contracts and other reasons", "effect": rest,
                         "signal": (f"What is left once the reasons above are taken away. This ship is on charter to "
-                                   f"{con['charterer']} ({con['about']}), so the charterer picks the port, usually "
-                                   f"to supply its own buyers" if con else
+                                   f"{con['charterer']} ({con['about']}). {CHARTER_KIND.get(con.get('kind'), CHARTER_KIND['buyer'])}"
+                                   if con else
                                    "What is left once the reasons above are taken away. Most US LNG is sold "
                                    "under long-term contracts and the buyer picks the port"),
                         **({"source": con["source"]} if con else {})})

@@ -275,6 +275,11 @@
       out.push(`<p class="xline"><b>Turn now?</b> Switching to <b class="${destCls(d.best_dest)}">${esc(d.best_dest)}</b>${d.best_route && d.best_route !== 'Direct' ? ' via ' + esc(d.best_route) : ''} from here: <b class="pos">+${money(d.gain_usd)}</b> <span class="muted">(remaining voyage only; estimate)</span></p>`);
     return out.length ? `<div class="extras">${out.join('')}</div>` : '';
   }
+  const CHARTER_KIND = {
+    buyer: ', who chooses where the cargo goes, often to its own buyers.',
+    seller: ', the US exporter itself, which sends cargoes to its own customers.',
+    trader: ', a trading house, which usually sends the cargo wherever pays most.',
+  };
   function flipLine(s) {
     const f = recs && recs.mmsi === s.mmsi ? recs.flip_risk : null;
     return f && f.probability != null
@@ -342,7 +347,7 @@
         <div><dt>Heading for</dt><dd class="${destCls(s.guessed_dest)}">${esc(s.guessed_dest || 'unknown')}</dd></div>
         <div><dt>Model's pick</dt><dd class="${destCls(s.best_dest)}">${esc(s.best_dest || '—')}</dd></div>
       </dl>
-      ${s.contract ? `<p class="charter">On charter to <b>${esc(s.contract.charterer.split(' (')[0])}</b>, who chooses where the cargo goes, often to its own buyers.</p>` : ''}
+      ${s.contract ? `<p class="charter">On charter to <b>${esc(s.contract.charterer.split(' (')[0])}</b>${esc(CHARTER_KIND[s.contract.kind] || CHARTER_KIND.buyer)}</p>` : ''}
       ${extras(s)}
       ${whyCard(s, why, money)}
       <details class="more"><summary>More about this ship</summary>
@@ -352,7 +357,7 @@
         <div class="wide"><dt>Cargo</dt><dd>${recs && recs.mmsi === s.mmsi && recs.cargo
           ? `about ${Math.round(recs.cargo.m3 / 1000)},000 m³ <span class="muted">(${esc(recs.cargo.estimated ? 'estimated from ship size: ' + recs.cargo.class : 'standard size: ship size not known')})</span>`
           : s.cargo_m3 ? `about ${Math.round(s.cargo_m3 / 1000)},000 m³` : '—'}</dd></div>
-        ${s.contract ? `<div class="wide"><dt>Charter</dt><dd><b>${esc(s.contract.charterer)}</b>. ${esc(s.contract.about)}. <a href="${esc(s.contract.source)}" target="_blank" rel="noopener">source</a></dd></div>` : ''}
+        <div class="wide"><dt>Charter</dt><dd>${s.contract ? `<b>${esc(s.contract.charterer)}</b>. ${esc(s.contract.about)}. <a href="${esc(s.contract.source)}" target="_blank" rel="noopener">source</a>` : '<span class="muted">No public source names a charterer for this ship.</span>'}</dd></div>
         <div class="wide"><dt>Position</dt><dd>${isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}. Since then we think it has moved ${esc(movedText(s))} along its route: the dotted line runs from its last real position (hollow circle) to the ship` : 'Reported by AIS'}</dd></div>
       </dl>
       ${flipLine(s)}
