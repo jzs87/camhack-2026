@@ -61,8 +61,8 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
 .stage { position: relative; min-height: 0; }
 .stage > #globe, .stage > #map { position: absolute; inset: 0; }
 .stage[data-view="globe"] > #map, .stage[data-view="map"] > #globe { visibility: hidden; pointer-events: none; }
-#map { background: var(--bg); }
-.leaflet-container { background: var(--bg); font-family: var(--f-body); }
+#map { background: var(--globe-sea); }
+.leaflet-container { background: var(--globe-sea); font-family: var(--f-body); }
 .leaflet-tooltip.lbl::before { display: none; }
 .leaflet-tooltip.lbl { box-shadow: none; }
 .leaflet-control-zoom a { background: var(--panel) !important; color: var(--ink) !important; border-color: var(--line) !important; }

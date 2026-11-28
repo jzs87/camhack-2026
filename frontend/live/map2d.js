@@ -1,8 +1,7 @@
 /* The flat map view (Leaflet), the alternative to the globe. Same interface as Globe, so app.js
    draws both:  Flat.setRoutes([...]);  Flat.setPlaces([...]);  Flat.setShips([...], onClick);
                 Flat.highlight(id, on);  Flat.emphasize(id | null);  Flat.flyToRoute(id);  Flat.flyTo(lat, lon).
-   Dark CARTO tiles; if they can't load (no internet, or a preview build), it falls back to the land
-   outline from land.js. */
+   No map tiles (CARTO's need an API key): land is drawn from land.js, the globe's outline. */
 const Flat = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let map, routeLayer, placeLayer, shipLayer, labelLayer;
@@ -99,13 +98,13 @@ const Flat = (() => {
 
   function init() {
     map = L.map('map', { zoomSnap: 0.25, worldCopyJump: false, minZoom: 2 });
-    const tiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd', maxZoom: 10,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    }).addTo(map);
-    tiles.once('tileerror', () => {
-      map.removeLayer(tiles);
-      if (!window.GLOBE_LAND) return;
+    // No map tiles: CARTO's now need an API key. The land is drawn from land.js (Natural Earth),
+    // the same outline as the globe, so it needs no key, works offline, and the two views match.
+    map.attributionControl.addAttribution('Land: <a href="https://www.naturalearthdata.com/">Natural Earth</a>');
+    // Wide enough to show the Panama route crossing the Pacific to Tokyo (-220°) and Qatar → Tokyo (140°).
+    // (Set before drawing anything: Leaflet needs a view first.)
+    map.fitBounds([[-40, -225], [58, 145]]);
+    if (window.GLOBE_LAND) {
       const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
       // Make each outline continuous across the date line (Russia runs past 180°), and skip
       // Antarctica, which wraps round the pole and smears across a flat map.
@@ -116,9 +115,7 @@ const Flat = (() => {
       const land = window.GLOBE_LAND.filter(poly => Math.max(...poly[0].map(c => c[1])) > -60).map(poly => poly.map(unwrap));
       [0, -360].forEach(off => L.polygon(land.map(poly => poly.map(ring => ring.map(([lon, lat]) => [lat, lon + off]))),
         { color: css('--globe-coast'), weight: 0.8, fillColor: css('--globe-land'), fillOpacity: 1, interactive: false }).addTo(map).bringToBack());
-    });
-    // Wide enough to show the Panama route crossing the Pacific to Tokyo (-220°) and Qatar → Tokyo (140°).
-    map.fitBounds([[-40, -225], [58, 145]]);
+    }
     routeLayer = L.layerGroup().addTo(map);
     labelLayer = L.layerGroup().addTo(map);
     placeLayer = L.layerGroup().addTo(map);
