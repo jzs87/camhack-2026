@@ -40,6 +40,14 @@ def post_routes(states: dict[str, str] = Body(...)):
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@app.get("/api/backtest")
+def backtest():
+    res = svc.backtest()
+    if res is None:
+        raise HTTPException(status_code=404, detail="needs data/prices_monthly.csv")
+    return res
+
+
 @app.get("/api/route_notes")
 def route_notes():
     return svc.route_notes()

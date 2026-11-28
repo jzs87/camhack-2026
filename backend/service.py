@@ -523,6 +523,15 @@ class Service:
                             f"{then}, which {verdict}{extra}")
         return reason
 
+    # ---------- /api/backtest ----------
+
+    def backtest(self) -> dict | None:
+        """Model's Europe-vs-Asia gap vs where US LNG actually went, month by month (cached)."""
+        if getattr(self, "_backtest", None) is None:
+            from engine.backtest import run
+            self._backtest = run(self.data_dir, self.params)
+        return self._backtest
+
     # ---------- /api/events/{id} ----------
 
     def event(self, event_id: str) -> dict | None:
