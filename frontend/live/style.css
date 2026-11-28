@@ -666,3 +666,4 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
 .sync .intro-x { top: 10px; right: 12px; width: 34px; height: 34px; font-size: 26px; color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 50%; z-index: 3; }
 .sync .intro-x:hover { border-color: var(--ink); }
 .sync .g-mute { right: 56px; top: 16px; }
+.g-turn small { margin-left: 6px; font-size: 11px; opacity: .65; letter-spacing: 0; }
