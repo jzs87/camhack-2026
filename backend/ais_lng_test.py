@@ -338,6 +338,20 @@ def print_report(db, names):
 
 # ---------- streaming ----------
 
+def _ssl_context():
+    """certifi if installed, else the macOS / Linux system bundle (python.org builds ship none)."""
+    import ssl
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        pass
+    for path in ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"):
+        if os.path.exists(path):
+            return ssl.create_default_context(cafile=path)
+    return ssl.create_default_context()
+
+
 async def stream(api_key, minutes, db, names, regions=None):
     import websockets  # pip install websockets
 
@@ -353,7 +367,8 @@ async def stream(api_key, minutes, db, names, regions=None):
 
     while deadline is None or time.time() < deadline:
         try:
-            async with websockets.connect(URL, ping_interval=20, ping_timeout=20) as ws:
+            async with websockets.connect(URL, ping_interval=20, ping_timeout=20,
+                                          ssl=_ssl_context()) as ws:
                 await ws.send(json.dumps(sub))  # must be sent within 3 s of connecting
                 print("Connected. Recording... (Ctrl+C to stop)")
                 backoff = 2
@@ -379,8 +394,8 @@ async def stream(api_key, minutes, db, names, regions=None):
         except (OSError, asyncio.TimeoutError, Exception) as e:  # reconnect on drops
             if isinstance(e, KeyboardInterrupt):
                 raise
-            print("Connection dropped ({}). Reconnecting in {} s...".format(
-                type(e).__name__, backoff))
+            print("Connection dropped ({}: {}). Reconnecting in {} s...".format(
+                type(e).__name__, str(e)[:120], backoff))
             db.commit()
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 60)
