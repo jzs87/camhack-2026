@@ -127,10 +127,10 @@ def test_devserver_end_to_end(svc):
         get = lambda p: json.loads(urllib.request.urlopen(base + p).read())
         assert len(get("/api/ships")) == 5
         assert get("/api/recommendations?mmsi=1")["mmsi"] == 1
-        assert get("/api/routes")["suez"] == "open"
-        req = urllib.request.Request(base + "/api/routes", data=json.dumps({"suez": "restricted"}).encode(),
+        assert get("/api/routes")["suez"] == "restricted"
+        req = urllib.request.Request(base + "/api/routes", data=json.dumps({"suez": "open"}).encode(),
                                      headers={"Content-Type": "application/json"}, method="POST")
-        assert json.loads(urllib.request.urlopen(req).read())["suez"] == "restricted"
+        assert json.loads(urllib.request.urlopen(req).read())["suez"] == "open"
         assert len(get("/api/route_lines")) == 7
         assert "reasons" in get("/api/explain?mmsi=2")
         with pytest.raises(urllib.error.HTTPError):
@@ -231,3 +231,18 @@ def test_decision_lag_missing_month_is_flagged(tmp_path, svc):
     s = lag_service(tmp_path, svc, ["2022-01,4.0,80,1.13,30,true,https://example.org\n"])
     lag = next(r for r in s.explain(2)["reasons"] if r["factor"] == "Decision lag")
     assert lag["effect"] is None and "no prices for 2026-10" in lag["signal"]
+
+
+def test_live_defaults_restrict_suez_and_hormuz(svc):
+    assert svc.get_route_states() == {"panama": "open", "suez": "restricted", "hormuz": "restricted"}
+
+
+def test_route_status_table_overrides_live_defaults(tmp_path, svc):
+    s = lag_service(tmp_path, svc, [])
+    (s.data_dir / "route_status.csv").write_text(
+        "chokepoint,state,start_date,end_date,note,source_url\n"
+        "suez,open,2026-11-01,,reopened,https://example.org\n"
+        "panama,restricted,2023-08-01,2024-01-31,drought,https://example.org\n")
+    s = Service(svc.db_path, data_dir=s.data_dir, today=DAY)
+    # Suez row covers today; the old Panama row doesn't, so Panama and Hormuz keep the live defaults.
+    assert s.get_route_states() == {"panama": "open", "suez": "open", "hormuz": "restricted"}

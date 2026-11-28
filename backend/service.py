@@ -34,6 +34,15 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 TRAIL_POINTS = 20
 ORIGIN = "us_gulf"   # every ship we track is loading at a US Gulf terminal
+# Live toggle defaults when data/route_status.csv has nothing for today (checked 28 Nov 2026).
+# Suez: LNG carriers still mostly avoid the Red Sea; a Qatari cargo via Suez in Oct was "a rare
+#   shipment" (oilprice.com, 19 Oct 2026), war-risk cover 1-2% (forwardernews.com, 19 Oct 2026).
+# Hormuz: LNG flows still over 75% below pre-war levels (oilprice.com, 19 Oct 2026).
+LIVE_DEFAULT_STATES = {"panama": "open", "suez": "restricted", "hormuz": "restricted"}
+LIVE_DEFAULT_SOURCES = [
+    "https://oilprice.com/Latest-Energy-News/World-News/Qatari-LNG-Cargo-Heads-Through-Red-Sea-to-Europe-in-Rare-Suez-Run.html",
+    "https://www.forwardernews.com/news/2026-10-18-red-sea-houthis-and-egypt-s-saudi-vote",
+]
 DECISION_LAG_DAYS = 45           # cargoes are usually sold 1-3 months before loading
 DECISION_LAG_CHECKS = (30, 60)   # also reported in the signal, so the card shows the range
 
@@ -80,7 +89,7 @@ class Service:
         self.prices = load_prices(self.data_dir)
         self.lng_names = rec.load_names(self.data_dir / "lng_carriers.txt") | rec.load_names()
         status = R.load_status_table(self.data_dir / "route_status.csv")
-        self.route_states = R.states_on(self.today, status) if status else R.default_states()
+        self.route_states = R.states_on(self.today, status, base=LIVE_DEFAULT_STATES)
         mp = self.data_dir / "prices_monthly.csv"
         self.monthly_prices = MonthlyPrices.from_csv(mp) if mp.exists() else None
 
