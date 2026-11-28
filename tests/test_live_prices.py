@@ -57,3 +57,13 @@ def test_jkm_curve_estimated_from_live_ttf_curve():
     assert "jkm" in prices.estimated_hubs and status["hubs"]["jkm"]["estimate"]
     assert status["curves"]["jkm"]["2027-01"]["source"] == "estimate"
     assert status["curves_note"]["jkm"].startswith("estimate")
+
+
+def test_live_jkm_from_tradingview():
+    lp = live({"tv:NYMEX:JKM1!": 27.17, "tv:NYMEX:JKMF2027": 27.17, "tv:NYMEX:JKMG2027": 25.83,
+               "TTFF27.NYM": 84.85})
+    prices, status = lp.snapshot()
+    assert prices.spot_usd["jkm"] == 27.17 and prices.curves["jkm"]["2027-02"] == 25.83
+    assert "jkm" not in prices.estimated_hubs and status["curves_note"] is None
+    assert status["hubs"]["jkm"]["source"] == "live" and not status["hubs"]["jkm"]["estimate"]
+    assert status["hubs"]["jkm"]["source_url"] == "https://www.tradingview.com/symbols/NYMEX-JKM1!/"

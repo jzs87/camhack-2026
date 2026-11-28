@@ -26,16 +26,19 @@ from engine.prices import SnapshotPrices, ttf_eur_mwh_to_usd_mmbtu
 
 CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&range=5d"
 SOURCE_PAGE = "https://finance.yahoo.com/quote/{symbol}"
+TV_SCAN_URL = "https://scanner.tradingview.com/futures/scan"
+TV_PAGE = "https://www.tradingview.com/symbols/{page}/"
 REFRESH_SECONDS = 300
 CURVE_MONTHS = 4          # Jan-Apr from late Nov: covers every arrival date the model uses
 
-# Checked from the Mac on 28 Nov 2026: NG=F, TTF=F, EURUSD=X and the NG/TTF monthly contracts
-# return prices; JKM=F and JKM monthly contracts return nothing (JKM data is paid).
-SPOT_SYMBOLS = {"hh": "NG=F", "ttf": "TTF=F", "jkm": "JKM=F", "eurusd": "EURUSD=X"}
+# Checked from the Mac on 28 Nov 2026. Yahoo: NG=F, TTF=F, EURUSD=X and the NG/TTF monthly
+# contracts work; Yahoo has no JKM. TradingView's public scanner ("tv:" prefix) has NYMEX JKM
+# futures: JKM1! (front month) and JKMF2027-style monthly contracts.
+SPOT_SYMBOLS = {"hh": "NG=F", "ttf": "TTF=F", "jkm": "tv:NYMEX:JKM1!", "eurusd": "EURUSD=X"}
 # Monthly contracts, e.g. NGF27.NYM = Henry Hub Jan 2027. None = no curve for that hub.
-CURVE_SYMBOL = {"hh": "NG{code}{yy}.NYM", "ttf": "TTF{code}{yy}.NYM", "jkm": None}
-# With no JKM quotes, the JKM curve is estimated as the live TTF curve plus today's JKM-TTF
-# spread (the build plan's method), and flagged as an estimate.
+CURVE_SYMBOL = {"hh": "NG{code}{yy}.NYM", "ttf": "TTF{code}{yy}.NYM", "jkm": "tv:NYMEX:JKM{code}{yyyy}"}
+# If no JKM contract can be had, the JKM curve is estimated as the live TTF curve plus today's
+# JKM-TTF spread (the build plan's method), and flagged as an estimate.
 MONTH_CODES = "FGHJKMNQUVXZ"
 
 Fetcher = Callable[[str], "Quote | None"]
@@ -54,6 +57,33 @@ def _ssl_context():
         return ssl.create_default_context(cafile=certifi.where())
     except ImportError:
         return ssl.create_default_context()
+
+
+def tradingview_quote(ticker: str, timeout: float = 8.0) -> Quote | None:
+    """Delayed close for one TradingView futures ticker, e.g. NYMEX:JKMF2027."""
+    body = json.dumps({"symbols": {"tickers": [ticker]}, "columns": ["close", "currency"]}).encode()
+    req = urllib.request.Request(TV_SCAN_URL, data=body, method="POST",
+                                 headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as r:
+            rows = json.load(r).get("data") or []
+        close, currency = rows[0]["d"]
+        if close is None or close <= 0:
+            return None
+        return Quote(float(close), datetime.now(timezone.utc).isoformat(timespec="seconds"), currency)
+    except Exception:
+        return None
+
+
+def any_quote(symbol: str) -> Quote | None:
+    """Routes "tv:EXCHANGE:TICKER" to TradingView and everything else to Yahoo."""
+    return tradingview_quote(symbol[3:]) if symbol.startswith("tv:") else yahoo_quote(symbol)
+
+
+def source_url(symbol: str) -> str:
+    if symbol.startswith("tv:"):
+        return TV_PAGE.format(page=symbol[3:].replace(":", "-"))
+    return SOURCE_PAGE.format(symbol=symbol)
 
 
 def yahoo_quote(symbol: str, timeout: float = 8.0) -> Quote | None:
@@ -87,7 +117,7 @@ def contract_months(today: date, n: int = CURVE_MONTHS) -> list[tuple[str, str, 
 class LivePrices:
     base: SnapshotPrices
     base_eurusd: float
-    fetch: Fetcher = yahoo_quote
+    fetch: Fetcher = any_quote
     today: Callable[[], date] = lambda: datetime.now(timezone.utc).date()
     prices: SnapshotPrices = None                     # what the model uses (base + live overlay)
     status: dict = field(default_factory=dict)        # what /api/prices reports
@@ -117,7 +147,7 @@ class LivePrices:
             if not pattern:
                 continue
             for month, code, yy in contract_months(self.today()):
-                q = self.fetch(pattern.format(code=code, yy=yy))
+                q = self.fetch(pattern.format(code=code, yy=yy, yyyy=month[:4]))
                 if q is not None:
                     p.curves.setdefault(hub, {})[month] = self._usd(hub, q.price, fx)
                     live_curve.setdefault(hub, {})[month] = q
@@ -135,7 +165,7 @@ class LivePrices:
         status = self._report(p, fx, live_spot, live_curve, datetime.now(timezone.utc))
         if jkm_from_ttf:
             status["curves_note"] = {"jkm": "estimate: live TTF curve plus today's JKM-TTF spread "
-                                            f"(${spread:+.2f}/MMBtu); no free JKM futures quotes"}
+                                            f"(${spread:+.2f}/MMBtu); JKM futures quotes unavailable"}
             for m in live_curve["ttf"]:
                 status["curves"]["jkm"][m]["source"] = "estimate"
         with self._lock:
@@ -154,7 +184,7 @@ class LivePrices:
                 "source": "live" if q else "snapshot",
                 "quoted_at": q.when if q else None,
                 "symbol": SPOT_SYMBOLS[hub] if q else None,
-                "source_url": SOURCE_PAGE.format(symbol=SPOT_SYMBOLS[hub]) if q else None,
+                "source_url": source_url(SPOT_SYMBOLS[hub]) if q else None,
                 "estimate": hub in p.estimated_hubs,
             }
         if spot.get("ttf"):
@@ -193,8 +223,8 @@ class LivePrices:
 if __name__ == "__main__":
     # Quick check of every symbol: python3 -m backend.live_prices
     today = datetime.now(timezone.utc).date()
-    syms = list(SPOT_SYMBOLS.values()) + [pat.format(code=c, yy=yy) for pat in CURVE_SYMBOL.values() if pat
-                                          for _, c, yy in contract_months(today)]
+    syms = list(SPOT_SYMBOLS.values()) + [pat.format(code=c, yy=yy, yyyy=m[:4]) for pat in CURVE_SYMBOL.values() if pat
+                                          for m, c, yy in contract_months(today)]
     for s in syms:
-        q = yahoo_quote(s)
+        q = any_quote(s)
         print(f"{s:12} " + (f"{q.price:>9.3f} {q.currency or '':4} {q.when}" if q else "     none"))
