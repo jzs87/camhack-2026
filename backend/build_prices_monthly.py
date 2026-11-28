@@ -45,7 +45,7 @@ FX_URL = "https://query1.finance.yahoo.com/v8/finance/chart/EURUSD=X?interval=1d
 FUT_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&range=10y"
 FUT_SYMBOLS = {"hh": "NG=F", "ttf_eur": "TTF=F"}
 COLUMNS = {"hh": "Natural gas, US", "ttf": "Natural gas, Europe", "lng_japan": "Liquefied natural gas, Japan"}
-DEFAULT_RANGES = ["2020-07:2022-12", "2025-07:2026-12"]
+DEFAULT_RANGES = ["2020-07:2026-12"]   # every month: the backtest needs the full history
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 
 

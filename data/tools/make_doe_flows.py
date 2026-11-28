@@ -4,7 +4,7 @@
 usage (from the repo root; download the workbook from
 https://www.energy.gov/hgeo/articles/natural-gas-imports-and-exports-monthly-2026 first):
     python3 data/tools/make_doe_flows.py <workbook.xlsx> <its URL> data/doe_flows_monthly.csv \
-        2021-01 2022-12 2025-10 2026-12
+        2021-01 2026-12
 
 Region groups: Europe includes the UK and Turkiye; Asia is South, Southeast and East Asia;
 Middle East, Latin America, Africa (except Egypt) and Canada count as "other".
