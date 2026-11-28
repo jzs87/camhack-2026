@@ -9,6 +9,7 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from .live_prices import REFRESH_SECONDS
 from .service import Service
 
 svc = None
@@ -83,7 +84,7 @@ def main():
     args = ap.parse_args()
     svc = Service.from_env()
     print(f"API on http://localhost:{args.port}/api/ships  (AIS_DB={svc.db_path})")
-    print("Live prices: " + ("on, refreshing every 5 min (LIVE_PRICES=0 to switch off)" if svc.live else "off"))
+    print("Live prices: " + (f"on, refreshing every {REFRESH_SECONDS}s (LIVE_PRICES=0 to switch off)" if svc.live else "off"))
     ThreadingHTTPServer(("0.0.0.0", args.port), Handler).serve_forever()
 
 

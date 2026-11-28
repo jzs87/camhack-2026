@@ -1,6 +1,6 @@
 """Near-live prices: free delayed futures quotes (about 10-15 minutes old) layered over the snapshot.
 
-Every few minutes a background thread asks Yahoo Finance's public chart endpoint for:
+Every minute a background thread asks Yahoo Finance's public chart endpoint for:
   - front-month Henry Hub, TTF and JKM futures, and EURUSD (the "spot" the model uses)
   - the next few monthly contracts of each (the forward curve, for arrival-date prices)
 Anything that fails keeps the value from data/market_data_*.json / forward_curves.json,
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import ssl
 import threading
 import time
@@ -28,7 +29,8 @@ CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval
 SOURCE_PAGE = "https://finance.yahoo.com/quote/{symbol}"
 TV_SCAN_URL = "https://scanner.tradingview.com/futures/scan"
 TV_PAGE = "https://www.tradingview.com/symbols/{page}/"
-REFRESH_SECONDS = 300
+# Seconds between refreshes (one refresh is ~16 small requests). LIVE_REFRESH_SECONDS overrides.
+REFRESH_SECONDS = max(15, int(os.environ.get("LIVE_REFRESH_SECONDS", "60")))
 CURVE_MONTHS = 4          # Jan-Apr from late Nov: covers every arrival date the model uses
 
 # Checked from the Mac on 28 Nov 2026. Yahoo: NG=F, TTF=F, EURUSD=X and the NG/TTF monthly
