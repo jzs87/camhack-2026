@@ -127,6 +127,9 @@
     layers.eu = pin(EU, 'eu', '<i></i><div class="h-tag"></div>');
     layers.as = pin(AS, 'as', '<i></i><div class="h-tag"></div>');
     layers.oth = pin(OTH, 'oth', '<i></i><div class="h-tag">Other places<br><small>mostly Latin America · no price in the model</small></div>');
+    // a cargo count on each route, updated every month
+    layers.counts = {};
+    [['eu', 0.55], ['as', 0.5], ['oth', 0.62]].forEach(([k, f]) => { layers.counts[k] = pin(along(routes[k], f), 'count ' + k, '<span></span>'); });
     layers.callouts = Object.entries(EVENTS).map(([month, e]) => ({ month, m: pin(e.at, 'callout', `<div class="h-call">${esc(label(month))}: ${esc(e.text)}</div>`) }));
     map.fitBounds([[-6, -224], [60, 12]], { paddingTopLeft: [20, 150], paddingBottomRight: [20, 350] });
 
@@ -151,6 +154,16 @@
     canvas.style.width = el.clientWidth + 'px'; canvas.style.height = el.clientHeight + 'px';
     draw();
   }
+
+  // Cargoes on a route in month j (DOE share × the month's cargo count).
+  function flow(k, j) {
+    const m = ev.months[j], f = m.flows || {}, c = m.cargoes || 0;
+    if (k === 'eu') return c * (f.Europe || 0);
+    if (k === 'as') return c * (f.Asia || 0);
+    return c * Math.max(0, 1 - (f.Europe || 0) - (f.Asia || 0));
+  }
+  let mxCache = 0;
+  const maxFlow = () => mxCache || (mxCache = Math.max(1, ...ev.months.flatMap((m, j) => ['eu', 'as', 'oth'].map(k => flow(k, j)))));
 
   /* ---------- playback ---------- */
   const n = () => ev.months.length;
@@ -185,13 +198,11 @@
     const ms = ev.months, frac = Math.min(1, t - i);
     const sofar = ms.slice(0, i).reduce((s, r) => s + (r.left_usd || 0), 0) + (ms[i].left_usd || 0) * frac;
     const big = document.getElementById('hBig'); if (big) big.textContent = bn(sofar);
-    // route widths follow the share of US cargoes, blended into next month's
-    const share = (k, j) => { const m = ms[Math.min(n() - 1, j)]; return m.flows ? (m.flows[k] || 0) : 0; };
-    const otherShare = j => 1 - share('Europe', j) - share('Asia', j);
-    [['eu', 'Europe'], ['as', 'Asia'], ['oth', null]].forEach(([k, name]) => {
-      const sh = j => name ? share(name, j) : Math.max(0, otherShare(j));
-      const s = sh(i) * (1 - frac) + sh(i + 1) * frac;
-      layers.lines[k].setStyle({ weight: 2 + 16 * s });
+    // route widths follow the number of cargoes on each route, blended into next month's
+    const mx = maxFlow();
+    ['eu', 'as', 'oth'].forEach(k => {
+      const c = flow(k, i) * (1 - frac) + flow(k, Math.min(n() - 1, i + 1)) * frac;
+      layers.lines[k].setStyle({ weight: 1.5 + 26 * c / mx });
     });
     // cursor on the strip
     const cur = document.getElementById('hCursor');
@@ -251,6 +262,11 @@
     tag(layers.gulf, `US Gulf<br><b>Henry Hub ${usd(m.hh)}</b>`);
     tag(layers.eu, `${pick === 'Europe' ? '<em>Model pick</em>' : ''}Europe<br><b>TTF ${usd(m.ttf)}</b>`, pick === 'Europe');
     tag(layers.as, `${pick === 'Asia' ? '<em>Model pick</em>' : ''}Asia<br><b>JKM ${usd(m.jkm)}</b>${m.jkm_estimated ? ' <small>est.</small>' : ''}`, pick === 'Asia');
+    Object.entries(layers.counts).forEach(([k, mk]) => {
+      const el = mk.getElement(); if (!el) return;
+      const c = Math.round(flow(k, i));
+      el.querySelector('span').textContent = c ? `${c} cargo${c === 1 ? '' : 'es'}` : '';
+    });
     layers.callouts.forEach(c => { const el = c.m.getElement(); if (el) el.classList.toggle('on', c.month === m.month); });
     renderTop(i);
   }

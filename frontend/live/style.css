@@ -392,6 +392,9 @@ body.mode-2022 .panel > .sec:not(.historyside), body.mode-2022 .mapkey { display
 .h-pin.eu .h-tag { left: auto; right: 14px; }
 .h-pin.gulf .h-tag { top: 12px; left: -40px; }
 .h-pin.eu .h-tag b { color: var(--eu); } .h-pin.as .h-tag b { color: var(--as); } .h-pin.gulf .h-tag b { color: var(--us); }
+.h-pin.count span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font: 700 15px var(--f-display); letter-spacing: .04em; padding: 1px 7px; border-radius: 5px; background: rgba(10,24,33,.85); }
+.h-pin.count.eu span { color: var(--eu); } .h-pin.count.as span { color: var(--as); } .h-pin.count.oth span { color: #b4c3c9; }
+.h-pin.count span:empty { display: none; }
 .h-pin.callout .h-call { position: absolute; left: -10px; top: 20px; width: 230px; font: 600 14px var(--f-body); color: var(--ink); background: rgba(40,8,10,.92); border: 1px solid var(--disagree); border-radius: 8px; padding: 7px 10px; opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; }
 .h-pin.callout.on .h-call { opacity: 1; transform: none; }
 .historyside h2 { margin-top: 0; }
