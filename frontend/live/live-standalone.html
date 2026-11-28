@@ -654,6 +654,26 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
 .d-rank li b { margin-left: auto; font: 700 24px var(--f-display); }
 .d-rank li.me { border-color: var(--as); }
 @media (max-width: 900px) { .d-main { grid-template-columns: 1fr; } .d-side { max-height: none; } }
+
+/* Out of Sync game (game.js) */
+.sync .sync-card { width: min(1000px, 100%); }
+.game .good { color: var(--agree); }
+.s-hud { display: flex; align-items: center; gap: 18px; margin: 0 36px 8px 0; }
+.s-date { font: 700 26px/1 var(--f-display); min-width: 120px; }
+.s-meter { flex: 1; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.s-meter b { font: 700 22px/1 var(--f-display); color: var(--ink); min-width: 52px; text-align: right; }
+.s-bar { flex: 1; height: 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.s-bar i { display: block; height: 100%; width: 0; background: var(--muted); transition: width .3s, background .3s; }
+.s-bar i.good { background: var(--agree); } .s-bar i.mid { background: #ffb547; } .s-bar i.bad { background: var(--disagree); }
+.s-cash span { display: block; font-size: 12px; color: var(--muted); }
+.s-cash b { font: 700 22px/1 var(--f-display); color: var(--agree); }
+.s-cash b.neg { color: var(--disagree); }
+.s-streak { min-width: 120px; font-size: 13px; color: var(--muted); }
+.s-streak b { font: 700 22px/1 var(--f-display); color: #ffb547; margin-right: 4px; }
+.s-stage { position: relative; }
+.s-stage canvas { display: block; width: 100%; height: auto; background: radial-gradient(ellipse at 50% 70%, #12303f 0%, #0a1821 75%); border-radius: 10px; border: 1px solid var(--line); cursor: pointer; }
+.sync .g-score { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 700px) { .s-hud { flex-wrap: wrap; gap: 10px; } .sync .g-score { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -2950,141 +2970,101 @@ const API = (() => {
 })();
 </script>
 <script>
-/* "LNG Desk: 2022" — a trading game on real 2021-22 prices.
-   You run four LNG carriers out of the US Gulf from June 2021 to December 2022. When a ship has
-   loaded, pick where it goes (Europe direct, Asia via Panama, Asia via the Cape) and how fast.
-   You're paid at the price when it ARRIVES, not today's, so the market can turn under you.
-   Divert ships at sea, sign or refuse fixed-price contracts, and ride the 2022 crisis.
-   At the end you're compared with our model on autopilot and with what real US cargoes did.
+/* "Out of Sync": a 90-second game on real 2021-22 prices.
+   Time races (one second = one week). Cargoes pop out of Texas every couple of seconds: send each
+   one to Europe (→) or Asia (←). The price chart keeps moving while it sails, and you're paid at
+   the price on ARRIVAL. When the better market flips, ships heading the wrong way flash
+   "OUT OF SYNC": click one to turn it round. Your score is how often you stayed in sync,
+   against the real US cargoes in the same months (US government data).
 
-   Economics are a simplified copy of the live model (engine/netback.py): US gas = 1.15 x Henry
-   Hub, boil-off 0.1%/day, charter $31k/day for the round trip, ballast fuel $25k/day, port fees
-   $0.5m, Panama toll $0.5m + 2 days, Europe regas $0.58/MMBtu. Monthly average prices from the
-   2022 event data (TTF, JKM, Henry Hub), interpolated by day. Contract offers are illustrative.
-   Remove this file's <script> tag in index.html to take the feature out. */
+   Economics are a simplified copy of the live model (engine/netback.py): US gas 1.15 x Henry Hub,
+   boil-off 0.1%/day, charter $31k/day for the round trip, ballast fuel $25k/day, port fees $0.5m,
+   Panama toll $0.5m + 2 days, Europe regas $0.58/MMBtu. Monthly average prices (2022 event data)
+   interpolated by day. Remove this file's <script> tag in index.html to take the feature out. */
 (() => {
-  // ---------- economics ----------
-  const P = { cargo: 3.6e6, boil: 0.001, charter: 31000, fuelBallast: 25000, port: 5e5, regas: 0.58, hhMult: 1.15, loadDays: 3, unloadDays: 2, ballastKn: 16 };
-  const SPEEDS = { normal: { kn: 17.5, label: 'Normal 17.5 kn', fuel: 0 }, fast: { kn: 19.5, label: 'Fast 19.5 kn', fuel: 40000 } };
-  const ROUTES = {
-    eu: { dest: 'Europe', name: 'Europe · direct', nm: 5000, wait: 0, toll: 0 },
-    pan: { dest: 'Asia', name: 'Asia · via Panama', nm: 9200, wait: 2, toll: 5e5 },
-    cape: { dest: 'Asia', name: 'Asia · via the Cape', nm: 16000, wait: 0, toll: 0 },
-  };
+  const P = { cargo: 3.6e6, boil: 0.001, charter: 31000, fuel: 25000, port: 5e5, regas: 0.58, hh: 1.15, kn: 17.5, ballastKn: 16 };
+  const ROUTE = { Europe: { nm: 5000, wait: 0, toll: 0 }, Asia: { nm: 9200, wait: 2, toll: 5e5 } };
   const START = Date.UTC(2021, 5, 1), END = Date.UTC(2022, 11, 31), DAY = 864e5;
-  const LAST_ORDER = Date.UTC(2022, 10, 30);
-  const DAYS_PER_SEC = 3;
-
-  const CONTRACTS = [
-    { at: Date.UTC(2021, 10, 10), buyer: 'A Japanese utility', dest: 'Asia', price: 30, cargoes: 3,
-      pitch: 'Asian prices are near record highs. Lock in $30/MMBtu delivered for your next 3 cargoes from one ship?' },
-    { at: Date.UTC(2022, 0, 20), buyer: 'A German utility', dest: 'Europe', price: 35, cargoes: 3,
-      pitch: 'Europe is nervous about Russia. $35/MMBtu delivered for your next 3 cargoes from one ship?' },
-  ];
+  const DAYS_PER_SEC = 7, SPAWN_MS = 2100, DECIDE_MS = 2600;
   const EVENTS = [
     { at: Date.UTC(2021, 11, 21), text: 'European gas hits a record high' },
     { at: Date.UTC(2022, 1, 24), text: 'Russia invades Ukraine' },
-    { at: Date.UTC(2022, 5, 8), text: 'Fire shuts Freeport LNG in Texas: loading delayed', delay: 10 },
+    { at: Date.UTC(2022, 5, 8), text: 'Fire shuts Freeport LNG in Texas' },
     { at: Date.UTC(2022, 7, 15), text: 'Europe races to fill storage for winter' },
   ];
-  const NAMES = ['GULF STAR', 'BAYOU SPIRIT', 'LONE PIONEER', 'SABINE DAWN'];
 
-  // ---------- schematic map (canvas px): Asia appears on both edges, like the flat map ----------
-  const W = 1000, H = 460;
-  const PT = { us: [420, 250], eu: [770, 135], asiaL: [55, 205], asiaR: [950, 320], mid: [540, 230], panama: [320, 300], cape: [700, 440], cape2: [840, 400] };
-  const PATHS = {
-    eu: [PT.us, PT.mid, [650, 160], PT.eu],
-    pan: [PT.us, PT.panama, [180, 280], PT.asiaL],
-    cape: [PT.us, PT.mid, [580, 380], PT.cape, PT.cape2, PT.asiaR],
-  };
-  const SHARED_NM = 2000;   // Europe and Cape routes share the first stretch across the Atlantic
-
-  // ---------- prices ----------
+  // ---------- prices and economics ----------
   let months = [], real = {};
   function price(hub, t) {
-    // monthly averages, centred mid-month, linear in between
-    const d = new Date(t), y = d.getUTCFullYear(), m = d.getUTCMonth();
-    const idx = (y - 2021) * 12 + m - 5 + (d.getUTCDate() - 15) / 30;
-    const i = Math.max(0, Math.min(months.length - 1, Math.floor(idx))), j = Math.min(months.length - 1, i + 1);
-    const f = Math.max(0, Math.min(1, idx - i));
+    const d = new Date(t), idx = (d.getUTCFullYear() - 2021) * 12 + d.getUTCMonth() - 5 + (d.getUTCDate() - 15) / 30;
+    const i = Math.max(0, Math.min(months.length - 1, Math.floor(idx))), j = Math.min(months.length - 1, i + 1), f = Math.max(0, Math.min(1, idx - i));
     return months[i][hub] * (1 - f) + months[j][hub] * f;
   }
-  const hubOf = dest => dest === 'Europe' ? 'ttf' : 'jkm';
-
-  function voyage(routeKey, speedKey) {
-    const r = ROUTES[routeKey], s = SPEEDS[speedKey];
-    const laden = r.nm / (s.kn * 24) + r.wait, ballast = r.nm / (P.ballastKn * 24);
-    return { laden, ballast, cost: P.charter * (laden + ballast + P.loadDays + P.unloadDays) + P.fuelBallast * ballast + s.fuel * laden + P.port + r.toll };
+  function voyage(dest) {
+    const r = ROUTE[dest], laden = r.nm / (P.kn * 24) + r.wait, ballast = r.nm / (P.ballastKn * 24);
+    return { laden, cost: P.charter * (laden + ballast + 5) + P.fuel * ballast + P.port + r.toll };
   }
-  // profit if sold at the price on `priceDay` (today's for an estimate, arrival's for the real thing)
-  function profit(dest, ladenDays, cost, loadT, priceT, fixed) {
-    const delivered = P.cargo * (1 - P.boil * ladenDays);
-    const unit = fixed != null ? fixed : price(hubOf(dest), priceT) - (dest === 'Europe' ? P.regas : 0);
-    return delivered * unit - P.cargo * P.hhMult * price('hh', loadT) - cost;
+  // profit of a cargo loaded at loadT, sold at sellT, after `laden` days at sea
+  function value(dest, loadT, sellT, laden, cost) {
+    const unit = dest === 'Europe' ? price('ttf', sellT) - P.regas : price('jkm', sellT);
+    return P.cargo * (1 - P.boil * laden) * unit - P.cargo * P.hh * price('hh', loadT) - cost;
+  }
+  // which market pays more for a cargo leaving at t (judged at each one's arrival)
+  function better(t) {
+    const e = voyage('Europe'), a = voyage('Asia');
+    return value('Europe', t, t + e.laden * DAY, e.laden, e.cost) >= value('Asia', t, t + a.laden * DAY, a.laden, a.cost) ? 'Europe' : 'Asia';
+  }
+  // which market pays more right now, for a cargo leaving today, at today's prices (what you'd see)
+  function betterNow(t) {
+    const e = voyage('Europe'), a = voyage('Asia');
+    return value('Europe', t, t, e.laden, e.cost) >= value('Asia', t, t, a.laden, a.cost) ? 'Europe' : 'Asia';
   }
 
-  // ---------- helpers ----------
-  const money = v => { const a = Math.abs(v); const s = a >= 1e9 ? `$${(a / 1e9).toFixed(2)}bn` : a >= 1e6 ? `$${(a / 1e6).toFixed(1)}m` : `$${Math.round(a / 1e3)}k`; return (v < 0 ? '−' : '') + s; };
-  const fmtDate = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const money = v => { const a = Math.abs(v); const s = a >= 1e9 ? `$${(a / 1e9).toFixed(2)}bn` : a >= 1e6 ? `$${Math.round(a / 1e6)}m` : `$${Math.round(a / 1e3)}k`; return (v < 0 ? '−' : '+') + s; };
+  const fmt = t => new Date(t).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  function pathLen(pts) { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return L; }
-  function along(pts, f) {
-    const L = pathLen(pts) * Math.max(0, Math.min(1, f)); let acc = 0;
-    for (let i = 1; i < pts.length; i++) {
-      const seg = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-      if (acc + seg >= L) { const k = seg ? (L - acc) / seg : 0; return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k]; }
-      acc += seg;
-    }
-    return pts[pts.length - 1];
-  }
+  const css = (n, d) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || d;
 
   // ---------- sound ----------
   let audio = null, muted = false;
-  function beep(freq, ms, type = 'sine', vol = 0.07) {
+  function beep(f, ms, type = 'sine', vol = 0.06) {
     if (muted) return;
     try {
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();
       const o = audio.createOscillator(), g = audio.createGain();
-      o.type = type; o.frequency.value = freq; g.gain.value = vol; o.connect(g); g.connect(audio.destination);
+      o.type = type; o.frequency.value = f; g.gain.value = vol; o.connect(g); g.connect(audio.destination);
       g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + ms / 1000); o.start(); o.stop(audio.currentTime + ms / 1000);
     } catch { }
   }
 
   // ---------- DOM ----------
+  const W = 1000, H = 560, CH = 170;   // canvas, with the price chart in the top CH px
+  const PT = { us: [500, 470], Europe: [900, 300], Asia: [100, 300] };
   const el = document.createElement('div');
-  el.className = 'intro game desk';
+  el.className = 'intro game sync';
   el.hidden = true;
-  el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'LNG Desk 2022');
+  el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Out of Sync game');
   el.innerHTML = `
-    <div class="intro-card game-card desk-card">
+    <div class="intro-card game-card sync-card">
       <button type="button" class="intro-x" aria-label="Close">×</button>
-      <div class="d-top">
-        <div class="d-date"></div>
-        <div class="d-px"></div>
-        <div class="d-cash"><span>Profit</span><b>$0</b></div>
-        <div class="d-ctl"><button type="button" data-ctl="pause">❚❚</button><button type="button" data-ctl="speed">1×</button><button type="button" data-ctl="mute">♪</button></div>
+      <button type="button" class="g-mute" title="Sound on/off">♪</button>
+      <div class="s-hud">
+        <div class="s-date"></div>
+        <div class="s-meter"><span>In sync</span><div class="s-bar"><i></i></div><b></b></div>
+        <div class="s-cash"><span>Profit</span><b></b></div>
+        <div class="s-streak"></div>
       </div>
-      <div class="d-main">
-        <div class="d-stage"><canvas width="${W}" height="${H}"></canvas><div class="d-banner" hidden></div><div class="g-over"></div></div>
-        <aside class="d-side"><div class="d-fleet"></div><div class="d-panel"></div></aside>
+      <div class="s-stage"><canvas width="${W}" height="${H}"></canvas><div class="g-over"></div></div>
+      <div class="g-controls s-controls">
+        <button type="button" class="intro-btn g-as" data-go="Asia">◀ Asia</button>
+        <span class="g-keys">← → to send · click a flashing ship to turn it round</span>
+        <button type="button" class="intro-btn g-eu" data-go="Europe">Europe ▶</button>
       </div>
     </div>`;
   document.body.appendChild(el);
-  const cv = el.querySelector('canvas'), ctx = cv.getContext('2d');
-  const over = el.querySelector('.g-over'), fleetEl = el.querySelector('.d-fleet'), panel = el.querySelector('.d-panel');
-  const banner = el.querySelector('.d-banner');
+  const cv = el.querySelector('canvas'), ctx = cv.getContext('2d'), over = el.querySelector('.g-over');
 
-  // ---------- game state ----------
   let g = null, raf = 0, last = 0;
-
-  function newGame() {
-    return {
-      t: START, speed: 1, paused: false, cash: 0, log: [], pops: [], offers: CONTRACTS.map(c => ({ ...c, state: 'pending' })),
-      events: EVENTS.map(e => ({ ...e, fired: false })), selected: null, done: false,
-      ships: NAMES.map((name, i) => ({ id: i, name, state: 'loading', until: START + (i * 7 + P.loadDays) * DAY, loadT: START + i * 7 * DAY, voyages: 0, contract: null, delayed: 0 })),
-    };
-  }
 
   async function open() {
     el.hidden = false;
@@ -3094,7 +3074,7 @@ const API = (() => {
         const e = await API.event('2022');
         months = e.months.filter(m => m.month >= '2021-06' && m.month <= '2022-12');
         months.forEach(m => { real[m.month] = m; });
-        while (months.length < 20) months.push(months[months.length - 1]);   // a little room for late arrivals
+        months.push(months[months.length - 1], months[months.length - 1]);
       } catch (err) { over.innerHTML = `<p class="g-load">Couldn't load prices (${esc(err.message)}).</p>`; return; }
     }
     title();
@@ -3103,367 +3083,313 @@ const API = (() => {
 
   function title() {
     cancelAnimationFrame(raf);
-    g = newGame(); g.paused = true;
-    draw(); renderTop(); renderFleet(); panel.innerHTML = '';
+    g = fresh(); g.paused = true; draw(performance.now()); hud();
     over.className = 'g-over show';
     over.innerHTML = `
-      <p class="intro-kicker">Trading game · about 3 minutes</p>
-      <h2>LNG Desk: 2022</h2>
+      <p class="intro-kicker">90 seconds · real 2021-22 prices</p>
+      <h2>Out of Sync</h2>
       <ul class="d-rules">
-        <li>You run <b>4 LNG tankers</b> out of Texas, June 2021 to December 2022. Real prices.</li>
-        <li>When a ship has loaded, pick <b>where</b> (Europe, or Asia via Panama or the Cape) and <b>how fast</b>.</li>
-        <li>You're paid at the price <b>when it arrives</b>, weeks later. The market can turn while you're at sea.</li>
-        <li>Click a ship at sea to <b>divert</b> it. Buyers will offer <b>fixed-price contracts</b>: safe, but locked.</li>
+        <li>Cargoes leave Texas every two seconds. Send each one: <b class="as">← Asia</b> or <b class="eu">Europe →</b>.</li>
+        <li>Prices keep moving while it sails. <b>You're paid on arrival</b>, not today.</li>
+        <li>When the market flips, wrong-way ships flash <b class="bad">OUT OF SYNC</b>. Click one to turn it round.</li>
+        <li>Stay in sync more often than the real US cargoes did in 2021-22.</li>
       </ul>
-      <div class="intro-go"><button type="button" class="intro-btn" data-act="start">Start trading</button></div>`;
+      <div class="intro-go"><button type="button" class="intro-btn" data-act="start">Start</button></div>`;
   }
 
+  function fresh() {
+    return { t: START, cargoes: [], pops: [], cash: 0, n: 0, inSync: 0, streak: 0, best: 0, slow: 0, flips: 0, nextSpawn: 0, ev: 0, banner: null, done: false, flash: 0, lastBest: null, worst: null };
+  }
   function start() {
-    g = newGame();
-    over.className = 'g-over'; over.innerHTML = '';
-    last = performance.now();
+    g = fresh(); over.className = 'g-over'; over.innerHTML = '';
+    g.t0 = performance.now() + 2000; last = performance.now();
     cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
-    renderFleet(); renderPanel();
   }
 
-  // ---------- simulation ----------
   function loop(now) {
     raf = requestAnimationFrame(loop);
     if (!g) return;
-    const dt = Math.min(100, now - last); last = now;
-    if (!g.paused && !g.done) step(dt / 1000 * DAYS_PER_SEC * g.speed * DAY);
-    draw(); renderTop();
+    if (now < g.t0) { draw(now); hud(); countdown(Math.ceil((g.t0 - now) / 670)); return; }
+    if (over.classList.contains('count')) { over.className = 'g-over'; over.innerHTML = ''; }
+    const dt = Math.min(80, now - last); last = now;
+    if (!g.done) tick(now, dt);
+    draw(now); hud();
+  }
+  function countdown(n) {
+    if (g.cd === n) return; g.cd = n; beep(n === 1 ? 990 : 520, 90);
+    over.className = 'g-over show count'; over.innerHTML = `<div class="g-count">${n}</div>`;
   }
 
-  function step(ms) {
-    g.t += ms;
-    for (const e of g.events) if (!e.fired && g.t >= e.at) {
-      e.fired = true; showBanner(e.text); beep(330, 200, 'triangle');
-      if (e.delay) g.ships.filter(s => s.state === 'loading').forEach(s => { s.until += e.delay * DAY; s.delayed = e.delay; });
+  function tick(now, dt) {
+    const prevT = g.t;
+    if (g.t < END) g.t = Math.min(END, g.t + dt / 1000 * DAYS_PER_SEC * DAY);
+    // events
+    while (g.ev < EVENTS.length && g.t >= EVENTS[g.ev].at) { g.banner = { text: EVENTS[g.ev].text, at: now }; g.ev++; beep(330, 200, 'triangle'); }
+    // the market flips (for cargoes at sea: which market pays more on arrival, at today's prices)
+    const bn = betterNow(g.t);
+    if (g.lastBest && bn !== g.lastBest) { g.flash = now; g.flips++; beep(220, 120, 'sawtooth', 0.05); beep(440, 120, 'sawtooth', 0.05); }
+    g.lastBest = bn;
+    // spawn
+    g.nextSpawn -= dt;
+    if (g.t < END - 20 * DAY && g.nextSpawn <= 0 && !g.cargoes.some(c => c.state === 'dock')) {
+      g.cargoes.push({ id: g.ids = (g.ids || 0) + 1, state: 'dock', born: now, loadT: g.t });
+      g.nextSpawn = SPAWN_MS; beep(880, 40, 'sine', 0.03);
     }
-    for (const o of g.offers) if (o.state === 'pending' && g.t >= o.at) { o.state = 'open'; g.paused = true; g.offer = o; beep(520, 120); beep(780, 160); renderPanel(); }
-    for (const s of g.ships) advance(s);
-    if (g.t > LAST_ORDER && g.ships.every(s => s.state !== 'laden' && s.state !== 'unloading')) finish();
-  }
-
-  function advance(s) {
-    if (s.state === 'ready' || g.t < s.until) return;
-    if (s.state === 'loading') {
-      if (g.t > LAST_ORDER) { s.state = 'idle'; renderFleet(); return; }
-      s.state = 'ready'; s.loadT = g.t; g.paused = true; g.selected = s.id; beep(880, 80); beep(1100, 80);
-      renderFleet(); renderPanel();
-    } else if (s.state === 'laden') {
-      s.state = 'unloading'; s.until = g.t + P.unloadDays * DAY;
-      const v = s.v, p = profit(v.dest, v.laden, v.cost, s.loadT, g.t, v.fixed);
-      g.cash += p; s.voyages++;
-      g.log.push({ ship: s.name, dest: v.dest, route: v.route, profit: p, est: v.est, fixed: v.fixed, diverted: v.diverted, arrive: g.t });
-      const at = v.path[v.path.length - 1];
-      g.pops.push({ x: at[0], y: at[1] - 16, text: (p >= 0 ? '+' : '') + money(p), good: p >= 0, at: performance.now() });
-      beep(p >= 0 ? 740 : 160, 200, p >= 0 ? 'sine' : 'square');
-      if (s.contract) { s.contract.left--; if (s.contract.left <= 0) s.contract = null; }
-      renderFleet();
-    } else if (s.state === 'unloading') {
-      s.state = 'ballast'; s.from = g.t; s.until = g.t + s.v.ballast * DAY; s.backPath = PATHS[s.v.route].slice().reverse();
-    } else if (s.state === 'ballast') {
-      s.state = 'loading'; s.until = g.t + P.loadDays * DAY; renderFleet();
-    }
-  }
-
-  function order(s, routeKey, speedKey) {
-    const r = ROUTES[routeKey], vy = voyage(routeKey, speedKey);
-    const fixed = s.contract ? s.contract.price : null;
-    s.v = { route: routeKey, dest: r.dest, speed: speedKey, laden: vy.laden, ballast: vy.ballast, cost: vy.cost, fixed, path: PATHS[routeKey], nm: r.nm,
-      est: profit(r.dest, vy.laden, vy.cost, g.t, g.t, fixed), arrive: g.t + vy.laden * DAY };
-    s.state = 'laden'; s.from = g.t; s.until = s.v.arrive;
-    beep(600, 90);
-    const next = g.ships.find(x => x.state === 'ready');
-    g.selected = next ? next.id : null;
-    if (!next && !g.offer) g.paused = false;
-    renderFleet(); renderPanel();
-  }
-
-  // divert a laden ship: back-track to where the routes split, then the new route
-  function divertPlan(s, routeKey) {
-    const v = s.v, k = (g.t - s.from) / (v.arrive - s.from), sailed = k * v.nm;
-    const shared = (['eu', 'cape'].includes(v.route) && ['eu', 'cape'].includes(routeKey)) ? SHARED_NM : 0;
-    const keep = Math.min(sailed, shared), back = sailed - keep;
-    const nm = back + ROUTES[routeKey].nm - keep;
-    const kn = SPEEDS[v.speed].kn, left = nm / (kn * 24) + ROUTES[routeKey].wait;
-    const ladenSoFar = (g.t - s.from) / DAY;
-    const ballast = ROUTES[routeKey].nm / (P.ballastKn * 24);
-    const cost = P.charter * (ladenSoFar + left + ballast + P.loadDays + P.unloadDays) + P.fuelBallast * ballast + SPEEDS[v.speed].fuel * (ladenSoFar + left) + P.port + ROUTES[routeKey].toll + (v.route === 'pan' && ladenSoFar > 6 ? 5e5 : 0);
-    return { nm, left, laden: ladenSoFar + left, cost, ballast, est: profit(ROUTES[routeKey].dest, ladenSoFar + left, cost, s.loadT, g.t, null) };
-  }
-  function divert(s, routeKey) {
-    const plan = divertPlan(s, routeKey);
-    const here = shipPos(s);
-    const tail = PATHS[routeKey].slice(['eu', 'cape'].includes(s.v.route) && ['eu', 'cape'].includes(routeKey) ? 1 : 0);
-    s.v = { ...s.v, route: routeKey, dest: ROUTES[routeKey].dest, laden: plan.laden, ballast: plan.ballast, cost: plan.cost, path: [here, ...tail], nm: plan.nm, est: plan.est, diverted: true, arrive: g.t + plan.left * DAY };
-    s.from = g.t; s.until = s.v.arrive;
-    beep(500, 90); beep(700, 90);
-    const next = g.ships.find(x => x.state === 'ready');
-    g.selected = next ? next.id : null; g.paused = !!next || !!g.offer;
-    renderFleet(); renderPanel();
-  }
-
-  function shipPos(s) {
-    if (s.state === 'laden') return along(s.v.path, (g.t - s.from) / (s.v.arrive - s.from));
-    if (s.state === 'unloading') return s.v.path[s.v.path.length - 1];
-    if (s.state === 'ballast') return along(s.backPath, (g.t - s.from) / (s.until - s.from));
-    return [PT.us[0] - 45 + s.id * 30, PT.us[1] + 52];
-  }
-
-  // ---------- autopilots for the score: our model, and the real market ----------
-  function autopilot(mode) {
-    const ships = NAMES.map((_, i) => ({ t: START + (i * 7 + P.loadDays) * DAY })), total = { profit: 0, n: 0 };
-    for (const s of ships) {
-      while (s.t <= LAST_ORDER) {
-        const opts = ['eu', 'pan', 'cape'].map(k => { const vy = voyage(k, 'normal'); return { k, vy, est: profit(ROUTES[k].dest, vy.laden, vy.cost, s.t, s.t, null), act: profit(ROUTES[k].dest, vy.laden, vy.cost, s.t, s.t + vy.laden * DAY, null) }; });
-        const bestOf = d => opts.filter(o => ROUTES[o.k].dest === d).sort((a, b) => b.est - a.est)[0];
-        const eu = bestOf('Europe'), as = bestOf('Asia');
-        let pick, p;
-        if (mode === 'best') { pick = opts.slice().sort((a, b) => (b.act / (b.vy.laden + b.vy.ballast)) - (a.act / (a.vy.laden + a.vy.ballast)))[0]; p = pick.act; }
-        else {
-          // the real market: split like real US cargoes did that month (Europe vs Asia share)
-          const m = real[new Date(s.t).toISOString().slice(0, 7)] || months[months.length - 1];
-          const e = m.flows.Europe || 0, a = m.flows.Asia || 0, w = e + a ? e / (e + a) : 0.5;
-          p = w * eu.act + (1 - w) * as.act; pick = w >= 0.5 ? eu : as;
-        }
-        total.profit += p; total.n++;
-        s.t += (pick.vy.laden + pick.vy.ballast + P.unloadDays + P.loadDays) * DAY;
+    for (const c of g.cargoes) {
+      if (c.state === 'dock' && now - c.born > DECIDE_MS) {
+        // too slow: it does what most real US cargoes did that month
+        const m = real[new Date(c.loadT).toISOString().slice(0, 7)];
+        send(c, m && (m.flows.Asia || 0) > (m.flows.Europe || 0) ? 'Asia' : 'Europe', true);
+      }
+      if (c.state === 'sea') {
+        c.k += (g.t - prevT) / (c.laden * DAY);
+        if (c.k >= 1) arrive(c, now);
       }
     }
-    return total;
+    g.cargoes = g.cargoes.filter(c => c.state !== 'done');
+    if (g.t >= END && !g.cargoes.length) finish();
+  }
+
+  function send(c, dest, slow) {
+    const v = voyage(dest);
+    Object.assign(c, { state: 'sea', dest, k: 0, laden: v.laden, cost: v.cost, slow, turned: false, est: value(dest, c.loadT, c.loadT, v.laden, v.cost) });
+    if (slow) { g.slow++; beep(140, 200, 'sawtooth', 0.04); } else beep(600, 70);
+  }
+
+  // turn a ship round mid-voyage: sail back the way it came, then the other route
+  function turn(c) {
+    if (c.state !== 'sea' || c.turned) return;
+    const other = c.dest === 'Europe' ? 'Asia' : 'Europe';
+    const sailedDays = c.k * c.laden, back = c.k * ROUTE[c.dest].nm, v = voyage(other);
+    const leftDays = (back + ROUTE[other].nm) / (P.kn * 24) + ROUTE[other].wait;
+    Object.assign(c, { from: c.dest, dest: other, turned: true, k0: c.k, k: 0, laden: sailedDays + leftDays, legDays: leftDays, cost: v.cost + P.charter * (sailedDays + back / (P.kn * 24)) });
+    c.k = sailedDays / c.laden;
+    beep(500, 80); beep(760, 100);
+  }
+
+  function arrive(c, now) {
+    c.state = 'done';
+    const p = value(c.dest, c.loadT, g.t, c.laden, c.cost);
+    const inSync = c.dest === bestAtArrival(c);
+    g.cash += p; g.n++;
+    if (inSync) { g.inSync++; g.streak++; g.best = Math.max(g.best, g.streak); beep(660 + Math.min(g.streak, 10) * 50, 110); }
+    else { g.streak = 0; beep(120, 240, 'square', 0.05); g.shake = now; }
+    if (!c.slow && (!g.worst || p - c.est < g.worst.miss)) g.worst = { miss: p - c.est, dest: c.dest, est: c.est, got: p, when: c.loadT };
+    const [x, y] = PT[c.dest];
+    g.pops.push({ x, y: y - 26, text: money(p), good: inSync, at: now, tag: inSync ? 'IN SYNC' : 'OUT OF SYNC' });
+  }
+  // at the moment it arrives, would the other market have paid more for this same cargo?
+  function bestAtArrival(c) {
+    const other = c.dest === 'Europe' ? 'Asia' : 'Europe';
+    const unit = d => d === 'Europe' ? price('ttf', g.t) - P.regas - 0.46 : price('jkm', g.t) - 0.88;   // shipping per MMBtu, rough
+    return unit(c.dest) >= unit(other) ? c.dest : other;
+  }
+
+  // real US cargoes: share that went to the better market in the months you played
+  function realSync() {
+    let w = 0, s = 0;
+    for (const m of months.slice(0, 19)) {
+      const t = Date.UTC(+m.month.slice(0, 4), +m.month.slice(5) - 1, 15), b = better(t);
+      const e = m.flows.Europe || 0, a = m.flows.Asia || 0;
+      if (e + a) { s += (b === 'Europe' ? e : a) / (e + a); w++; }
+    }
+    return w ? s / w : null;
   }
 
   function finish() {
     if (g.done) return;
     g.done = true;
-    const best = autopilot('best'), mkt = autopilot('market');
-    const n = g.log.length, avg = n ? g.cash / n : 0;
-    const surprises = g.log.filter(l => l.fixed == null).map(l => ({ ...l, miss: l.profit - l.est })).sort((a, b) => a.miss - b.miss);
-    const worst = surprises[0];
-    const rank = [{ who: 'You', v: g.cash }, { who: 'Real US cargoes (same fleet, split like the real ones)', v: mkt.profit }].sort((a, b) => b.v - a.v);
+    const mine = g.n ? g.inSync / g.n : 0, theirs = realSync();
+    const grade = mine >= 0.85 ? 'Perfectly in sync' : mine >= 0.7 ? 'Sharp trader' : mine >= 0.55 ? 'Slightly out of sync' : 'Badly out of sync';
+    const w = g.worst;
     over.className = 'g-over show';
     over.innerHTML = `
-      <p class="intro-kicker">Desk closed · 31 Dec 2022</p>
-      <h2>You made ${money(g.cash)} on ${n} cargoes</h2>
-      <ol class="d-rank">${rank.map((r, i) => `<li class="${r.who === 'You' ? 'me' : ''}"><span>${i + 1}</span>${esc(r.who)}<b>${money(r.v)}</b></li>`).join('')}
-        <li class="ref"><span>★</span>Perfect hindsight: every cargo to whatever paid most on arrival<b>${money(best.profit)}</b></li></ol>
-      <p class="g-res">Left on the table vs perfect hindsight: <b>you ${money(best.profit - g.cash)}</b>, real cargoes ${money(best.profit - mkt.profit)}.</p>
-      ${worst && worst.miss < -5e6 ? `<p class="g-res">Your most out-of-sync cargo: <b>${esc(worst.ship)}</b> to ${esc(worst.dest)}, expected ${money(worst.est)} when you sent it, got ${money(worst.profit)} on arrival. Prices moved while it sailed.</p>` : ''}
-      <p class="g-res">${g.cash >= mkt.profit ? 'You beat the real market.' : 'The real market beat you this time.'} Every cargo you sent was priced on today's market but paid on arrival: that gap is being out of sync. <b>Our live map shows it for real ships, as it happens.</b></p>
-      <p class="g-hint">Same 4-ship fleet and normal speed for the benchmarks. Simplified economics from our model; monthly average prices; contract offers illustrative. Estimates.</p>
+      <p class="intro-kicker">${grade}</p>
+      <h2>You were in sync ${Math.round(mine * 100)}% of the time</h2>
+      <div class="g-score">
+        <div><b class="${mine >= (theirs || 0) ? 'good' : 'bad'}">${Math.round(mine * 100)}%</b><span>You: ${g.inSync} of ${g.n} cargoes paid more where you sent them. Best streak ${g.best}.</span></div>
+        <div><b>${theirs == null ? '—' : Math.round(theirs * 100) + '%'}</b><span>Real US cargoes, same months (US government data)</span></div>
+        <div><b class="good">${money(g.cash)}</b><span>Your profit${g.slow ? `, ${g.slow} too slow` : ''}</span></div>
+      </div>
+      ${w && w.miss < -3e6 ? `<p class="g-res">Most out of sync: a cargo you sent to <b>${w.dest}</b> in ${fmt(w.when)} looked like ${money(w.est)} when it left and made ${money(w.got)} on arrival.</p>` : ''}
+      <p class="g-res">${mine >= (theirs || 0) ? 'You beat the real market.' : 'The real market beat you.'} The market flipped <b>${g.flips} times</b> while ships were at sea. Real cargoes are slower still: contracts and month-old decisions. <b>Our live map shows that gap for real ships today.</b></p>
+      <p class="g-hint">"In sync" = the market you chose paid more on the day the ship arrived. Simplified economics from our model; monthly average prices. Estimates.</p>
       <div class="intro-go"><button type="button" class="intro-btn" data-act="start">Play again</button><button type="button" class="intro-btn alt" data-act="live">See today's ships</button></div>`;
-    beep(g.cash >= mkt.profit ? 784 : 220, 500, 'triangle');
-    panel.innerHTML = '';
+    beep(mine >= (theirs || 0) ? 784 : 220, 500, 'triangle');
   }
 
-  // ---------- rendering ----------
-  function renderTop() {
+  // ---------- drawing ----------
+  function arcPt(a, b, k, lift = 120) {
+    const mx = (a[0] + b[0]) / 2, my = Math.min(a[1], b[1]) - lift, u = 1 - k;
+    return [u * u * a[0] + 2 * u * k * mx + k * k * b[0], u * u * a[1] + 2 * u * k * my + k * k * b[1]];
+  }
+  function shipXY(c) {
+    if (c.state === 'dock') return [PT.us[0], PT.us[1] - 40];
+    if (!c.turned) return arcPt(PT.us, PT[c.dest], c.k);
+    // turned: back along the old arc to the US, then out on the new one
+    const sailed = c.k0 * ROUTE[c.from].nm, total = sailed + ROUTE[c.dest].nm + 1e-9;
+    const pos = c.k * c.laden;  // days since loading
+    const turnDays = c.laden - c.legDays;
+    if (pos < turnDays) return arcPt(PT.us, PT[c.from], c.k0);
+    const nm = (pos - turnDays) / c.legDays * total;
+    return nm < sailed ? arcPt(PT.us, PT[c.from], c.k0 * (1 - nm / sailed)) : arcPt(PT.us, PT[c.dest], (nm - sailed) / ROUTE[c.dest].nm);
+  }
+
+  function draw(now) {
     if (!g) return;
-    el.querySelector('.d-date').textContent = fmtDate(Math.min(g.t, END));
-    const hub = (k, n, c) => `<span class="${c}"><i>${n}</i>$${price(k, g.t).toFixed(2)}</span>`;
-    el.querySelector('.d-px').innerHTML = hub('ttf', 'Europe TTF', 'eu') + hub('jkm', 'Asia JKM', 'as') + hub('hh', 'US gas HH', 'us');
-    const c = el.querySelector('.d-cash b'); c.textContent = money(g.cash); c.classList.toggle('neg', g.cash < 0);
-    el.querySelector('[data-ctl=pause]').textContent = g.paused ? '▶' : '❚❚';
-    el.querySelector('[data-ctl=speed]').textContent = `${g.speed}×`;
-  }
+    const eu = css('--eu', '#4fc3f7'), as = css('--as', '#f0b247'), good = css('--agree', '#34c759'), bad = css('--disagree', '#ff3b30');
+    ctx.save(); ctx.clearRect(0, 0, W, H);
+    if (g.shake && now - g.shake < 250) ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 6);
 
-  function status(s) {
-    switch (s.state) {
-      case 'loading': return `Loading in Texas${s.delayed ? ' (delayed)' : ''}`;
-      case 'ready': return '<b class="go">Loaded: needs orders</b>';
-      case 'laden': return `To ${s.v.dest} · arrives ${fmtDate(s.v.arrive)}${s.v.fixed != null ? ' · contract' : ''}`;
-      case 'unloading': return `Unloading in ${s.v.dest}`;
-      case 'ballast': return 'Sailing back empty';
-      default: return 'Done for the year';
+    // price chart: 4 months back, 2 ahead (the future is hidden: you don't know it yet)
+    if (months.length) {
+      const x0 = 40, x1 = W - 20, y0 = 20, y1 = CH - 20, back = 120 * DAY, ahead = 40 * DAY;
+      const tx = t => x0 + (t - (g.t - back)) / (back + ahead) * (x1 - x0);
+      let lo = 1e9, hi = -1e9;
+      for (let t = g.t - back; t <= g.t; t += 4 * DAY) { lo = Math.min(lo, price('ttf', t), price('jkm', t)); hi = Math.max(hi, price('ttf', t), price('jkm', t)); }
+      const pad = (hi - lo) * 0.15 + 1; lo -= pad; hi += pad;
+      const ty = v => y1 - (v - lo) / (hi - lo) * (y1 - y0);
+      ctx.fillStyle = 'rgba(255,255,255,.03)'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      // keep the two price labels apart when the lines cross
+      const ly = { ttf: ty(price('ttf', g.t)), jkm: ty(price('jkm', g.t)) };
+      if (Math.abs(ly.ttf - ly.jkm) < 18) { const m = (ly.ttf + ly.jkm) / 2, up = ly.ttf <= ly.jkm ? 'ttf' : 'jkm'; ly[up] = m - 9; ly[up === 'ttf' ? 'jkm' : 'ttf'] = m + 9; }
+      for (const [hub, c] of [['ttf', eu], ['jkm', as]]) {
+        ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.beginPath();
+        for (let t = Math.max(START, g.t - back), i = 0; t <= g.t; t += 2 * DAY, i++) { const X = tx(t), Y = ty(price(hub, t)); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
+        ctx.stroke();
+        ctx.fillStyle = c; ctx.font = '700 16px "IBM Plex Mono", monospace'; ctx.textAlign = 'left';
+        ctx.fillText(`${hub === 'ttf' ? 'Europe' : 'Asia'} $${price(hub, g.t).toFixed(1)}`, tx(g.t) + 8, ly[hub] + 5);
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(tx(g.t), y0); ctx.lineTo(tx(g.t), y1); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(232,238,242,.55)'; ctx.font = '600 11px "IBM Plex Sans", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('NOW', tx(g.t), y1 + 13);
+      ctx.textAlign = 'left'; ctx.fillText('Gas prices, $/MMBtu', x0, y0 - 6);
+      ctx.textAlign = 'right'; ctx.fillText('the future: unknown', x1, y0 - 6);
+      // flip flash
+      if (g.flash && now - g.flash < 1200) {
+        ctx.globalAlpha = 1 - (now - g.flash) / 1200; ctx.fillStyle = bad; ctx.font = '700 30px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(`MARKET FLIPS: ${g.lastBest.toUpperCase()} NOW PAYS MORE`, W / 2, CH + 30); ctx.globalAlpha = 1;
+      }
     }
-  }
-  function renderFleet() {
-    if (!g) return;
-    fleetEl.innerHTML = `<h4>Your fleet</h4>` + g.ships.map(s => `
-      <button type="button" class="d-ship ${s.state} ${g.selected === s.id ? 'sel' : ''}" data-ship="${s.id}">
-        <i style="--c:${shipColor(s)}"></i><span><b>${s.name}</b>${s.contract ? `<em>contract: ${s.contract.left} left</em>` : ''}<small>${status(s)}</small></span>
-      </button>`).join('');
-  }
 
-  function renderPanel() {
-    if (!g || g.done) return;
-    if (g.offer) {
-      const o = g.offer;
-      const free = g.ships.filter(s => !s.contract);
-      panel.innerHTML = `
-        <div class="d-offer">
-          <p class="intro-kicker">Contract offer · illustrative</p>
-          <h4>${esc(o.buyer)}</h4>
-          <p>${esc(o.pitch)}</p>
-          <p class="d-now">Today: ${o.dest === 'Europe' ? 'TTF' : 'JKM'} $${price(hubOf(o.dest), g.t).toFixed(2)}. Fixed: <b>$${o.price.toFixed(2)}</b>, ${o.cargoes} cargoes, ${o.dest} only.</p>
-          ${free.length ? `<label>Ship: <select class="d-pick">${free.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}</select></label>
-          <div class="d-btns"><button type="button" class="intro-btn" data-offer="yes">Sign</button><button type="button" class="intro-btn alt" data-offer="no">Refuse</button></div>`
-          : `<p>All ships are already under contract.</p><div class="d-btns"><button type="button" class="intro-btn alt" data-offer="no">OK</button></div>`}
-        </div>`;
-      return;
-    }
-    const s = g.ships.find(x => x.id === g.selected);
-    if (!s) {
-      const waiting = g.ships.filter(x => x.state === 'ready').length;
-      panel.innerHTML = `<p class="d-tip">${waiting ? 'A ship is waiting for orders: click it.' : 'Click a ship at sea to divert it. Space pauses.'}</p>${g.log.length ? `<h4>Last cargoes</h4><ul class="d-log">${g.log.slice(-4).reverse().map(l => `<li><span>${esc(l.ship)} → ${esc(l.dest)}${l.diverted ? ' (diverted)' : ''}${l.fixed != null ? ' (contract)' : ''}</span><b class="${l.profit >= 0 ? 'pos' : 'neg'}">${money(l.profit)}</b><small>expected ${money(l.est)}</small></li>`).join('')}</ul>` : ''}`;
-      return;
-    }
-    if (s.state === 'ready') {
-      const speed = panel.dataset.speed || 'normal';
-      const opts = Object.keys(ROUTES).filter(k => !s.contract || ROUTES[k].dest === s.contract.dest).map(k => {
-        const vy = voyage(k, speed), est = profit(ROUTES[k].dest, vy.laden, vy.cost, g.t, g.t, s.contract ? s.contract.price : null);
-        return { k, vy, est };
-      });
-      const best = Math.max(...opts.map(o => o.est));
-      panel.innerHTML = `
-        <h4>${s.name}: where to?</h4>
-        <p class="d-sub">Estimates use <b>today's</b> prices. You'll be paid at the price on arrival.${s.contract ? ` Under contract: ${s.contract.dest} at $${s.contract.price}.` : ''}</p>
-        <div class="d-speed"><button type="button" data-speed="normal" class="${speed === 'normal' ? 'on' : ''}">Normal</button><button type="button" data-speed="fast" class="${speed === 'fast' ? 'on' : ''}">Fast (+$40k/day fuel)</button></div>
-        ${opts.map(o => `<button type="button" class="d-route ${ROUTES[o.k].dest === 'Europe' ? 'eu' : 'as'} ${o.est === best ? 'best' : ''}" data-route="${o.k}">
-          <span><b>${ROUTES[o.k].name}</b><small>${Math.round(o.vy.laden)} days · arrives ${fmtDate(g.t + o.vy.laden * DAY)}</small></span>
-          <em class="${o.est >= 0 ? 'pos' : 'neg'}">${money(o.est)}</em></button>`).join('')}`;
-      return;
-    }
-    if (s.state === 'laden') {
-      const others = Object.keys(ROUTES).filter(k => k !== s.v.route && (!s.contract) && !(s.v.fixed != null));
-      const stay = profit(s.v.dest, s.v.laden, s.v.cost, s.loadT, g.t, s.v.fixed);
-      panel.innerHTML = `
-        <h4>${s.name} at sea</h4>
-        <p class="d-sub">Heading to ${s.v.dest}, arrives ${fmtDate(s.v.arrive)}. At today's prices this cargo makes <b>${money(stay)}</b>.</p>
-        ${s.v.fixed != null ? '<p class="d-sub">Under contract: it can\'t be diverted.</p>' : others.map(k => { const pl = divertPlan(s, k); return `
-          <button type="button" class="d-route ${ROUTES[k].dest === 'Europe' ? 'eu' : 'as'} ${pl.est > stay ? 'best' : ''}" data-divert="${k}">
-            <span><b>Divert: ${ROUTES[k].name}</b><small>${Math.round(pl.left)} more days</small></span><em class="${pl.est >= 0 ? 'pos' : 'neg'}">${money(pl.est)}</em></button>`; }).join('')}
-        <button type="button" class="d-cancel" data-act="deselect">Keep course</button>`;
-      return;
-    }
-    panel.innerHTML = `<h4>${s.name}</h4><p class="d-sub">${status(s)}</p>`;
-  }
-
-  function shipColor(s) {
-    if (s.state === 'ready') return '#ffffff';
-    if (s.state === 'laden' || s.state === 'unloading') return s.v.dest === 'Europe' ? (css('--eu') || '#4fc3f7') : (css('--as') || '#f0b247');
-    return '#7f8f99';
-  }
-
-  function draw() {
-    if (!g) return;
-    const eu = css('--eu') || '#4fc3f7', as = css('--as') || '#f0b247', good = css('--agree') || '#34c759', bad = css('--disagree') || '#ff3b30';
-    ctx.clearRect(0, 0, W, H);
-    // routes
-    ctx.setLineDash([5, 7]); ctx.lineWidth = 2;
-    for (const [k, pts] of Object.entries(PATHS)) {
-      ctx.strokeStyle = k === 'eu' ? 'rgba(79,195,247,.3)' : 'rgba(240,178,71,.3)';
-      ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(...p) : ctx.moveTo(...p)); ctx.stroke();
+    // ports and routes
+    ctx.setLineDash([6, 8]); ctx.lineWidth = 2;
+    for (const d of ['Europe', 'Asia']) {
+      ctx.strokeStyle = d === 'Europe' ? 'rgba(79,195,247,.35)' : 'rgba(240,178,71,.35)'; ctx.beginPath();
+      for (let i = 0; i <= 30; i++) { const p = arcPt(PT.us, PT[d], i / 30); i ? ctx.lineTo(...p) : ctx.moveTo(...p); }
+      ctx.stroke();
     }
     ctx.setLineDash([]);
-    ctx.font = '600 11px "IBM Plex Sans", sans-serif'; ctx.fillStyle = 'rgba(232,238,242,.45)'; ctx.textAlign = 'center';
-    ctx.fillText('Panama', PT.panama[0], PT.panama[1] + 16); ctx.fillText('Cape of Good Hope', PT.cape[0], PT.cape[1] + 16);
-    port(PT.us, '#c9a7ff', 'US GULF'); port(PT.eu, eu, 'EUROPE'); port(PT.asiaL, as, 'ASIA'); port(PT.asiaR, as, 'ASIA');
-    // live price tags at the ports
-    ctx.font = '700 15px "IBM Plex Mono", monospace';
-    ctx.fillStyle = eu; ctx.fillText(`$${price('ttf', g.t).toFixed(1)}`, PT.eu[0], PT.eu[1] - 22);
-    ctx.fillStyle = as; ctx.fillText(`$${price('jkm', g.t).toFixed(1)}`, PT.asiaL[0], PT.asiaL[1] - 22); ctx.fillText(`$${price('jkm', g.t).toFixed(1)}`, PT.asiaR[0], PT.asiaR[1] - 22);
+    const bn = g.lastBest || (months.length ? betterNow(g.t) : null);
+    port(PT.us, '#c9a7ff', 'US GULF', false);
+    port(PT.Europe, eu, 'EUROPE', bn === 'Europe');
+    port(PT.Asia, as, 'ASIA', bn === 'Asia');
+
     // ships
-    const tnow = performance.now();
-    for (const s of g.ships) {
-      const [x, y] = shipPos(s), c = shipColor(s);
-      if (s.state === 'ready') {
-        ctx.strokeStyle = '#fff'; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(tnow / 150); ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+    for (const c of g.cargoes) {
+      const [x, y] = shipXY(c);
+      if (c.state === 'dock') {
+        const left = 1 - (now - c.born) / DECIDE_MS;
+        ctx.strokeStyle = left < 0.35 ? bad : '#fff'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(x, y, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke();
+        ship(x, y, '#fff', 1.1 + 0.08 * Math.sin(now / 80));
+        ctx.fillStyle = '#e8eef2'; ctx.font = '700 14px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('← WHERE TO? →', x, y - 32);
+        continue;
       }
-      if (g.selected === s.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 19, 0, Math.PI * 2); ctx.stroke(); }
-      ship(x, y, c, s.state === 'ballast' ? 0.8 : 1, s.state === 'ballast');
-      ctx.fillStyle = 'rgba(232,238,242,.8)'; ctx.font = '600 10px "IBM Plex Sans", sans-serif'; ctx.textAlign = 'center';
-      if (s.state === 'laden' || s.state === 'ready') ctx.fillText(s.name, x, y + 20);
+      const wrong = bn && c.dest !== bn && !c.turned;
+      const col = c.slow ? '#8a9aa5' : c.dest === 'Europe' ? eu : as;
+      if (wrong) {
+        ctx.strokeStyle = bad; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(now / 90); ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(x, y, 17, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+        ctx.fillStyle = bad; ctx.font = '700 11px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('OUT OF SYNC · CLICK', x, y - 22);
+      }
+      ship(x, y, col, 1);
     }
+
     // money pops
-    g.pops = g.pops.filter(p => tnow - p.at < 1800);
+    g.pops = g.pops.filter(p => now - p.at < 1500);
     for (const p of g.pops) {
-      const a = 1 - (tnow - p.at) / 1800;
-      ctx.globalAlpha = a; ctx.fillStyle = p.good ? good : bad; ctx.font = '700 24px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(p.text, p.x, p.y - (1 - a) * 46); ctx.globalAlpha = 1;
+      const a = 1 - (now - p.at) / 1500;
+      ctx.globalAlpha = a; ctx.textAlign = 'center';
+      ctx.fillStyle = p.good ? good : bad; ctx.font = '700 24px "Barlow Condensed", sans-serif'; ctx.fillText(p.text, p.x, p.y - (1 - a) * 44);
+      ctx.font = '700 12px "Barlow Condensed", sans-serif'; ctx.fillText(p.tag, p.x, p.y + 14 - (1 - a) * 44); ctx.globalAlpha = 1;
     }
-  }
-  function port([x, y], c, name) {
-    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 0.3; ctx.strokeStyle = c; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
-    ctx.fillStyle = c; ctx.font = '700 14px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(name, x, y + 30);
-  }
-  function ship(x, y, c, s, hollow) {
-    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
-    ctx.beginPath(); ctx.moveTo(-13, -4); ctx.lineTo(11, -4); ctx.lineTo(15, 0); ctx.lineTo(11, 5); ctx.lineTo(-13, 5); ctx.closePath();
-    if (hollow) { ctx.strokeStyle = c; ctx.lineWidth = 1.5; ctx.stroke(); } else { ctx.fillStyle = c; ctx.fill(); ctx.fillStyle = 'rgba(0,0,0,.35)'; [-6, 1, 8].forEach(dx => { ctx.beginPath(); ctx.arc(dx, -4, 3, Math.PI, 0); ctx.fill(); }); }
+    // news banner
+    if (g.banner && now - g.banner.at < 2600) {
+      ctx.globalAlpha = Math.min(1, (2600 - (now - g.banner.at)) / 400);
+      ctx.fillStyle = 'rgba(255,59,48,.94)'; rr(W / 2 - 250, H - 46, 500, 34, 8); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = '700 17px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(`BREAKING · ${g.banner.text.toUpperCase()}`, W / 2, H - 23); ctx.globalAlpha = 1;
+    }
     ctx.restore();
   }
-  let bannerTimer = 0;
-  function showBanner(text) {
-    banner.hidden = false; banner.textContent = `BREAKING · ${text}`;
-    clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { banner.hidden = true; }, 3500);
+  function port([x, y], c, name, best) {
+    if (best) { ctx.fillStyle = c; ctx.globalAlpha = 0.18; ctx.beginPath(); ctx.arc(x, y, 34, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.font = '700 16px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(name, x, y + 36);
+    if (best) { ctx.font = '700 12px "Barlow Condensed", sans-serif'; ctx.fillText('PAYS MORE NOW', x, y + 52); }
+  }
+  function ship(x, y, c, s) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.fillStyle = c;
+    ctx.beginPath(); ctx.moveTo(-13, -4); ctx.lineTo(11, -4); ctx.lineTo(15, 0); ctx.lineTo(11, 5); ctx.lineTo(-13, 5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; [-6, 1, 8].forEach(dx => { ctx.beginPath(); ctx.arc(dx, -4, 3, Math.PI, 0); ctx.fill(); });
+    ctx.restore();
+  }
+  function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+  function hud() {
+    if (!g) return;
+    el.querySelector('.s-date').textContent = months.length ? fmt(g.t) : '';
+    const pct = g.n ? g.inSync / g.n : 0;
+    el.querySelector('.s-bar i').style.width = `${Math.round(pct * 100)}%`;
+    el.querySelector('.s-bar i').className = pct >= 0.7 ? 'good' : pct >= 0.5 ? 'mid' : 'bad';
+    el.querySelector('.s-meter b').textContent = g.n ? `${Math.round(pct * 100)}%` : '—';
+    const c = el.querySelector('.s-cash b'); c.textContent = money(g.cash); c.classList.toggle('neg', g.cash < 0);
+    el.querySelector('.s-streak').innerHTML = g.streak >= 3 ? `<b>${g.streak}</b> in sync in a row` : '';
   }
 
   // ---------- input ----------
+  function steer(dest) { if (!g || g.done) return; const c = g.cargoes.find(c => c.state === 'dock'); if (c) send(c, dest, false); }
   el.addEventListener('click', e => {
     if (e.target === el) return close();
     const b = e.target.closest('button');
     if (b) {
       if (b.classList.contains('intro-x')) return close();
+      if (b.classList.contains('g-mute')) { muted = !muted; b.classList.toggle('off', muted); return; }
+      if (b.dataset.go) return steer(b.dataset.go);
       if (b.dataset.act === 'start') return start();
-      if (b.dataset.act === 'live') { close(); document.querySelector('.modetoggle button[data-mode="live"]').click(); return; }
-      if (!g) return;
-      if (b.dataset.ctl === 'pause') { if (!g.ships.some(s => s.state === 'ready') && !g.offer) g.paused = !g.paused; return; }
-      if (b.dataset.ctl === 'speed') { g.speed = g.speed === 1 ? 2 : g.speed === 2 ? 4 : 1; return; }
-      if (b.dataset.ctl === 'mute') { muted = !muted; b.classList.toggle('off', muted); return; }
-      if (b.dataset.ship != null) { g.selected = +b.dataset.ship; renderFleet(); renderPanel(); return; }
-      if (b.dataset.speed) { panel.dataset.speed = b.dataset.speed; renderPanel(); return; }
-      const s = g.ships.find(x => x.id === g.selected);
-      if (b.dataset.route && s) { order(s, b.dataset.route, panel.dataset.speed || 'normal'); panel.dataset.speed = 'normal'; return; }
-      if (b.dataset.divert && s) return divert(s, b.dataset.divert);
-      if (b.dataset.act === 'deselect') { g.selected = null; renderFleet(); renderPanel(); return; }
-      if (b.dataset.offer) {
-        const o = g.offer;
-        if (b.dataset.offer === 'yes') {
-          const ship = g.ships.find(x => x.id === +panel.querySelector('.d-pick').value);
-          ship.contract = { price: o.price, dest: o.dest, left: o.cargoes, buyer: o.buyer };
-          o.state = 'signed'; beep(880, 120);
-        } else o.state = 'refused';
-        g.offer = null;
-        const ready = g.ships.find(x => x.state === 'ready');
-        if (ready) g.selected = ready.id; else g.paused = false;
-        renderFleet(); renderPanel();
-      }
+      if (b.dataset.act === 'live') { close(); document.querySelector('.modetoggle button[data-mode="live"]').click(); }
       return;
     }
-    // click a ship on the map
     if (e.target === cv && g && !g.done) {
       const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height;
-      const hit = g.ships.map(s => ({ s, d: Math.hypot(shipPos(s)[0] - x, shipPos(s)[1] - y) })).sort((a, b) => a.d - b.d)[0];
-      if (hit && hit.d < 26) { g.selected = hit.s.id; if (hit.s.state === 'laden') g.paused = true; renderFleet(); renderPanel(); }
+      const hit = g.cargoes.filter(c => c.state === 'sea').map(c => ({ c, d: Math.hypot(shipXY(c)[0] - x, shipXY(c)[1] - y) })).sort((a, b) => a.d - b.d)[0];
+      if (hit && hit.d < 30) return turn(hit.c);
+      if (y > CH) steer(x < W / 2 ? 'Asia' : 'Europe');
     }
   });
   document.addEventListener('keydown', e => {
     if (el.hidden) return;
     if (e.key === 'Escape') return close();
-    if (e.key === ' ' && g && !g.done && !g.offer && !g.ships.some(s => s.state === 'ready')) { e.preventDefault(); g.paused = !g.paused; }
+    if (['ArrowLeft', 'a', 'A'].includes(e.key)) { e.preventDefault(); steer('Asia'); }
+    if (['ArrowRight', 'd', 'D'].includes(e.key)) { e.preventDefault(); steer('Europe'); }
   });
 
   // "Play" in the top bar, and on the intro card
   const btn = document.createElement('button');
   btn.type = 'button'; btn.className = 'aboutbtn playbtn'; btn.textContent = 'Play';
-  btn.title = 'LNG Desk: 2022, a 3-minute trading game on real prices';
+  btn.title = 'Out of Sync: a 90-second game on real 2021-22 prices';
   btn.addEventListener('click', open);
   const toggle = document.querySelector('.modetoggle');
   toggle.parentNode.insertBefore(btn, toggle);
   const go = document.querySelector('.intro .intro-go');
   if (go) {
     const b2 = document.createElement('button');
-    b2.type = 'button'; b2.className = 'intro-btn alt'; b2.textContent = 'Play the trading game';
+    b2.type = 'button'; b2.className = 'intro-btn alt'; b2.textContent = 'Play: Out of Sync';
     b2.addEventListener('click', () => { document.querySelector('.intro').hidden = true; open(); });
     go.appendChild(b2);
   }
-  window.Game = { open, _state: () => g };
+  window.Game = { open, _state: () => g, _turn: c => turn(c), _best: () => g && betterNow(g.t) };
 })();
 </script>
 </body>

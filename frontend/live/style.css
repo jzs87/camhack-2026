@@ -643,3 +643,23 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
 .d-rank li b { margin-left: auto; font: 700 24px var(--f-display); }
 .d-rank li.me { border-color: var(--as); }
 @media (max-width: 900px) { .d-main { grid-template-columns: 1fr; } .d-side { max-height: none; } }
+
+/* Out of Sync game (game.js) */
+.sync .sync-card { width: min(1000px, 100%); }
+.game .good { color: var(--agree); }
+.s-hud { display: flex; align-items: center; gap: 18px; margin: 0 36px 8px 0; }
+.s-date { font: 700 26px/1 var(--f-display); min-width: 120px; }
+.s-meter { flex: 1; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.s-meter b { font: 700 22px/1 var(--f-display); color: var(--ink); min-width: 52px; text-align: right; }
+.s-bar { flex: 1; height: 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.s-bar i { display: block; height: 100%; width: 0; background: var(--muted); transition: width .3s, background .3s; }
+.s-bar i.good { background: var(--agree); } .s-bar i.mid { background: #ffb547; } .s-bar i.bad { background: var(--disagree); }
+.s-cash span { display: block; font-size: 12px; color: var(--muted); }
+.s-cash b { font: 700 22px/1 var(--f-display); color: var(--agree); }
+.s-cash b.neg { color: var(--disagree); }
+.s-streak { min-width: 120px; font-size: 13px; color: var(--muted); }
+.s-streak b { font: 700 22px/1 var(--f-display); color: #ffb547; margin-right: 4px; }
+.s-stage { position: relative; }
+.s-stage canvas { display: block; width: 100%; height: auto; background: radial-gradient(ellipse at 50% 70%, #12303f 0%, #0a1821 75%); border-radius: 10px; border: 1px solid var(--line); cursor: pointer; }
+.sync .g-score { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 700px) { .s-hud { flex-wrap: wrap; gap: 10px; } .sync .g-score { grid-template-columns: 1fr; } }
