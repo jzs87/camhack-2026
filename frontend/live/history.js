@@ -53,7 +53,7 @@
   let year = '2022', C = CFG[year], EVENTS = C.events;
   const cache = {};
   const PER = 2;                 // cargoes per dot
-  const SEC_PER_MONTH = 1.4;     // playback speed
+  const SEC_PER_MONTH = 2.24;    // playback speed at 1x (5/8 of the original 1.4 s per month)
   const ROUTES = { eu: 'usg_eu_atlantic', as: 'usg_asia_panama' };   // drawn via Panama in both years (open in 2021-22, restricted but used in 2026)
   // "Other" in the DOE data: Latin America, the Middle East, Africa and Canada. Mostly Latin America,
   // so its dots head for Brazil (Pecém). The model has no price there, so these cargoes are never counted.
