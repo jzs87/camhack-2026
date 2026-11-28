@@ -52,11 +52,18 @@ class Quote:
 
 
 def _ssl_context():
+    """certifi if installed, else the system bundle (macOS python.org builds ship without one)."""
+    import os
     try:
         import certifi
         return ssl.create_default_context(cafile=certifi.where())
     except ImportError:
-        return ssl.create_default_context()
+        pass
+    if not os.environ.get("SSL_CERT_FILE"):
+        for path in ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"):
+            if os.path.exists(path):
+                return ssl.create_default_context(cafile=path)
+    return ssl.create_default_context()
 
 
 def tradingview_quote(ticker: str, timeout: float = 8.0) -> Quote | None:
