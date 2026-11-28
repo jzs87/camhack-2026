@@ -360,7 +360,19 @@ body.mode-2022 .panel > .sec:not(.historyside), body.mode-2022 .mapkey { display
 .h-cap { display: block; margin-top: 4px; font-size: 14px; color: var(--ink); }
 .h-strip { position: absolute; left: 16px; right: 16px; bottom: 14px; background: rgba(10,24,33,.9); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px 6px; }
 .h-strip .fine { margin: 2px 0 0; }
-.h-chart { display: block; width: 100%; height: auto; max-height: 150px; cursor: pointer; touch-action: none; }
+.h-read { margin: 2px 0 0; font-size: 13.5px; color: var(--ink); }
+.h-read .red, .red { color: var(--disagree); }
+.h-row { fill: var(--ink); font: 600 15px var(--f-body); }
+.h-row.sub { fill: var(--muted); font: 400 12px var(--f-body); }
+.h-pk.eu { fill: var(--eu); } .h-pk.as { fill: var(--as); }
+.h-pkt { fill: #05121a; font: 700 12px var(--f-display); letter-spacing: .06em; }
+.h-st.eu { fill: var(--eu); } .h-st.as { fill: var(--as); } .h-st.red { fill: var(--disagree); } .h-st.oth { fill: #4b6470; }
+.h-lost { fill: var(--disagree); }
+.h-lostt { fill: var(--disagree); font: 700 12px var(--f-display); }
+.h-none { stroke: var(--line); stroke-width: 2; }
+.h-chart .future { opacity: .2; }
+.h-ax.mk { fill: var(--disagree); font-weight: 700; }
+.h-chart { display: block; width: 100%; height: auto; max-height: 210px; cursor: pointer; touch-action: none; }
 .h-pick { fill: var(--eu); opacity: .12; }
 .h-grid { stroke: var(--line); stroke-width: 1; }
 .h-zero { stroke: var(--as); stroke-width: 1; stroke-dasharray: 3 4; opacity: .6; }
@@ -2111,7 +2123,7 @@ const API = (() => {
     layers.eu = pin(EU, 'eu', '<i></i><div class="h-tag"></div>');
     layers.as = pin(AS, 'as', '<i></i><div class="h-tag"></div>');
     layers.callouts = Object.entries(EVENTS).map(([month, e]) => ({ month, m: pin(e.at, 'callout', `<div class="h-call">${esc(label(month))}: ${esc(e.text)}</div>`) }));
-    map.fitBounds([[-2, -224], [60, 12]], { paddingTopLeft: [20, 150], paddingBottomRight: [20, 230] });
+    map.fitBounds([[-2, -224], [60, 12]], { paddingTopLeft: [20, 150], paddingBottomRight: [20, 300] });
 
     canvas = document.createElement('canvas');
     canvas.className = 'h-canvas';
@@ -2254,7 +2266,7 @@ const API = (() => {
           <span class="h-key"><i class="eu"></i>to Europe <i class="as"></i>to Asia <i class="red"></i>to Asia while Europe paid more <span class="muted">· 1 dot ≈ ${PER} cargoes</span></span>
         </div>
         <div id="hChart"></div>
-        <p class="fine">Shaded: months the model said Europe. Bars: share of US cargoes to Europe (DOE). Line: Europe minus Asia, $/MMBtu. All estimates. Drag on the chart to jump.</p>
+        <p class="h-read"><b>How to read it:</b> from Feb 2022, whenever Europe paid more (blue in the top row), every US cargo should have gone to Europe. The <b class="red">red</b> slices went to Asia anyway, and the bottom row is what they gave up. Drag on the chart to jump to a month.</p>
       </div>`;
     document.getElementById('hPlay').addEventListener('click', () => (playing ? pause() : play()));
     const box = document.getElementById('hChart');
@@ -2275,34 +2287,52 @@ const API = (() => {
     document.getElementById('hChart').innerHTML = chart(i);
   }
 
-  /* ---------- the strip chart ---------- */
-  const W = 1000, H = 150, LM = 46, R = 50, T = 14, B = 22;
+  /* ---------- the strip chart: three plain rows, one column per month ---------- */
+  // 1. Which market paid more (the model's pick)   2. Where US cargoes actually went
+  // 3. Money left on the table that month
+  const W = 1000, H = 206, LM = 200, R = 16;
+  const ROW = { pick: [4, 30], went: [40, 124], lost: [134, 180] };
   const cw = () => (W - LM - R) / n();
   const cx = tt => LM + tt * cw();
   function chart(cursor) {
-    const ms = ev.months, w = cw(), x = i => LM + i * w;
-    const gaps = ms.map(m => m.gap_eu_asia).filter(g => g != null);
-    const gMax = Math.max(4, ...gaps.map(Math.abs));
-    const yShare = s => T + (1 - s) * (H - T - B);
-    const yGap = g => T + (1 - (g + gMax) / (2 * gMax)) * (H - T - B);
-    let svg = '';
-    ms.forEach((m, i) => { if (m.model_best === 'Europe') svg += `<rect class="h-pick" x="${x(i)}" y="${T}" width="${w}" height="${H - T - B}"/>`; });
-    [0, .5, 1].forEach(s => { svg += `<line class="h-grid" x1="${LM}" x2="${W - R}" y1="${yShare(s)}" y2="${yShare(s)}"/><text class="h-ax" x="${LM - 6}" y="${yShare(s) + 4}" text-anchor="end">${s * 100}%</text>`; });
-    [-gMax, 0, gMax].forEach(g => { svg += `<text class="h-ax gap" x="${W - R + 6}" y="${yGap(g) + 4}">${g > 0 ? '+' : g < 0 ? '−' : ''}$${Math.abs(g).toFixed(0)}</text>`; });
-    svg += `<line class="h-zero" x1="${LM}" x2="${W - R}" y1="${yGap(0)}" y2="${yGap(0)}"/>`;
+    const ms = ev.months, w = cw(), x = i => LM + i * w, pad = w * 0.12;
+    const maxLost = Math.max(1, ...ms.map(m => m.left_usd || 0));
+    const rowLabel = (row, l1, l2) => {
+      const mid = (ROW[row][0] + ROW[row][1]) / 2;
+      return `<text class="h-row" x="${LM - 12}" y="${mid - (l2 ? 3 : -5)}" text-anchor="end">${l1}</text>`
+        + (l2 ? `<text class="h-row sub" x="${LM - 12}" y="${mid + 13}" text-anchor="end">${l2}</text>` : '');
+    };
+    let svg = rowLabel('pick', 'Which paid more?', '') + rowLabel('went', 'Where US cargoes went', 'share of all cargoes')
+      + rowLabel('lost', 'Money left on the table', 'that month (estimate)');
     ms.forEach((m, i) => {
-      const s = m.flows ? (m.flows.Europe || 0) : null;
-      if (s == null) return;
-      svg += `<rect class="h-bar${i > cursor ? ' future' : ''}${(m.left_usd || 0) > 0 && i <= cursor ? ' lost' : ''}" x="${x(i) + w * 0.22}" y="${yShare(s)}" width="${w * 0.56}" height="${H - B - yShare(s)}"><title>${label(m.month)}: ${Math.round(s * 100)}% of US cargoes went to Europe</title></rect>`;
+      const fut = i > cursor ? ' future' : '', X = x(i) + pad, bw = w - 2 * pad;
+      // row 1: the better market
+      const eu = m.model_best === 'Europe', [p0, p1] = ROW.pick;
+      svg += `<rect class="h-pk ${eu ? 'eu' : 'as'}${fut}" x="${X}" y="${p0}" width="${bw}" height="${p1 - p0}" rx="3"/>`
+        + `<text class="h-pkt${fut}" x="${x(i) + w / 2}" y="${p1 - 8}" text-anchor="middle">${eu ? 'EU' : 'ASIA'}</text>`;
+      // row 2: where cargoes went, stacked to 100%: Europe at the bottom, then Asia, then other places
+      const f = m.flows || {}, [g0, g1] = ROW.went, gh = g1 - g0;
+      const e = f.Europe || 0, a = f.Asia || 0, o = Math.max(0, 1 - e - a), wasted = (m.left_usd || 0) > 0;
+      let y = g1;
+      [[e, 'eu', 'Europe'], [a, wasted ? 'red' : 'as', wasted ? 'Asia, while Europe paid more' : 'Asia'], [o, 'oth', 'other places (not priced)']].forEach(([v, c, nm]) => {
+        const hgt = v * gh; y -= hgt;
+        if (hgt > 0.3) svg += `<rect class="h-st ${c}${fut}" x="${X}" y="${y}" width="${bw}" height="${hgt}"><title>${label(m.month)}: ${Math.round(v * 100)}% to ${nm}</title></rect>`;
+      });
+      // row 3: money lost
+      const [l0, l1] = ROW.lost, v = m.left_usd || 0;
+      if (v > 0) {
+        const hgt = Math.max(2, v / maxLost * (l1 - l0 - 12));
+        svg += `<rect class="h-lost${fut}" x="${X}" y="${l1 - hgt}" width="${bw}" height="${hgt}"><title>${label(m.month)}: about ${bn(v)} left on the table</title></rect>`;
+        if (!fut) svg += `<text class="h-lostt" x="${x(i) + w / 2}" y="${l1 - hgt - 3}" text-anchor="middle">${bn(v).replace('.0bn', 'bn')}</text>`;
+      } else svg += `<line class="h-none${fut}" x1="${X}" x2="${X + bw}" y1="${l1}" y2="${l1}"/>`;
     });
-    const pts = ms.map((m, i) => m.gap_eu_asia == null || i > cursor ? null : `${x(i) + w / 2},${yGap(m.gap_eu_asia)}`).filter(Boolean);
-    if (pts.length > 1) svg += `<polyline class="h-line" points="${pts.join(' ')}"/>`;
-    ms.forEach((m, i) => { if (m.gap_eu_asia != null && i <= cursor) svg += `<circle class="h-dot" cx="${x(i) + w / 2}" cy="${yGap(m.gap_eu_asia)}" r="3"/>`; });
+    // the invasion
     const g = ms.findIndex(m => m.month === ev.gap_opened);
-    if (g >= 0) svg += `<line class="h-mark" x1="${x(g)}" x2="${x(g)}" y1="${T}" y2="${H - B}"/><text class="h-note" x="${x(g) + 4}" y="${T + 11}">Gap opens</text>`;
-    ms.forEach((m, i) => { if (i % 3 === 0 || i === n() - 1) svg += `<text class="h-ax" x="${x(i) + w / 2}" y="${H - 5}" text-anchor="middle">${MON[+m.month.slice(5) - 1]} ${m.month.slice(2, 4)}</text>`; });
-    svg += `<line class="h-cursor" id="hCursor" x1="${cx(t)}" x2="${cx(t)}" y1="${T - 4}" y2="${H - B + 2}"/>`;
-    return `<svg class="h-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Europe's share of US LNG cargoes and the Europe minus Asia profit gap, month by month">${svg}</svg>`;
+    if (g >= 0) svg += `<line class="h-mark" x1="${x(g)}" x2="${x(g)}" y1="0" y2="${ROW.lost[1]}"/>`;
+    // months
+    ms.forEach((m, i) => { if ((i % 3 === 0 || i === n() - 1 || i === g) && Math.abs(i - g) !== 1) svg += `<text class="h-ax${i === g ? ' mk' : ''}" x="${x(i) + w / 2}" y="${H - 8}" text-anchor="middle">${MON[+m.month.slice(5) - 1]} ${m.month.slice(2, 4)}</text>`; });
+    svg += `<line class="h-cursor" id="hCursor" x1="${cx(t)}" x2="${cx(t)}" y1="0" y2="${ROW.lost[1] + 4}"/>`;
+    return `<svg class="h-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Month by month: which market paid more, where US LNG cargoes went, and the money left on the table">${svg}</svg>`;
   }
 
   /* ---------- side panel: the story in numbers ---------- */
