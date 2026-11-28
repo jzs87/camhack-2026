@@ -154,7 +154,9 @@ def test_region_of():
     assert rec.region_of(29.7, -93.9) == "us_gulf"
     assert rec.region_of(26.5, 56.5) == "hormuz"
     assert rec.region_of(9.35, -79.9) == "panama"
-    assert rec.region_of(51.9, 4.0) is None
+    assert rec.region_of(51.9, 4.0) == "channel"          # mid-voyage watch (second recorder)
+    assert rec.region_of(36.0, -5.6) == "gibraltar"
+    assert rec.region_of(40.0, -40.0) is None              # open ocean: out of AIS range
 
 
 def test_tugs_and_passing_tankers_are_not_likely(tmp_path):
@@ -182,12 +184,17 @@ def test_lng_shaped_ship_heading_to_lng_port_is_likely(tmp_path):
     for i in range(3):
         rec.handle_message(pos(20, 29.40, -93.66, 11.8, 315, "HL SEA EAGLE"), db)     # offshore, inbound
         rec.handle_message(pos(21, 28.90, -93.00, 12.0, 90, "SOME TANKER"), db)
+        rec.handle_message(pos(22, 28.80, -92.50, 12.0, 90, "CRUDE TANKER"), db)
     rec.handle_message(static(20, "HL SEA EAGLE", "USLCH"), db)
     rec.handle_message(static(21, "SOME TANKER", "NL RTM"), db)
+    crude = static(22, "CRUDE TANKER", "NL RTM")
+    crude["Message"]["ShipStaticData"]["MaximumStaticDraught"] = 16.5     # deep: crude, not LNG
+    rec.handle_message(crude, db)
     db.commit()
     labels = {r["mmsi"]: r["label"] for r in rec.summarise(db, set())}
     assert labels[20] == "LIKELY"       # arriving at Lake Charles to load
-    assert labels[21] == "POSSIBLE"     # right size, but heading away from a US LNG port
+    assert labels[21] == "LIKELY"       # LNG-carrier shape, delivering to an LNG import market
+    assert labels.get(22) is None       # too deep for an LNG carrier
 
 
 # ---------- decision lag ----------
@@ -281,3 +288,32 @@ def test_diversion_ignores_sunk_costs():
     early = diversion("us_gulf", (27.0, -90.5), "Asia", date(2026, 11, 28), {}, SnapshotPrices(
         {"hh": 3.0, "ttf": 14.0, "jkm": 11.0}))
     assert early["divert"] and early["best_dest"] == "Europe" and early["gain_usd"] > 0
+
+
+def test_second_recorder_ships_are_merged_and_ballast_ships_left_out(tmp_path, svc):
+    extra = rec.open_db(tmp_path / "voyage.sqlite")
+    for i in range(3):
+        extra.execute("INSERT INTO positions VALUES (?,?,?,?,?,?,?,?)",
+                      (30, f"2026-11-28T12:0{i}:00", 36.0, -5.6, 17.0, 80.0, 0, "MED GAS"))
+        extra.execute("INSERT INTO positions VALUES (?,?,?,?,?,?,?,?)",
+                      (31, f"2026-11-28T12:0{i}:00", 50.0, -3.0, 17.0, 250.0, 0, "EMPTY GAS"))
+    rec.handle_message(static(30, "MED GAS", "ES HUV"), extra)
+    empty = static(31, "EMPTY GAS", "US SAB")
+    empty["Message"]["ShipStaticData"]["MaximumStaticDraught"] = 9.4
+    rec.handle_message(empty, extra)
+    extra.commit()
+    svc.extra_dbs = [tmp_path / "voyage.sqlite"]
+    ships = {s["mmsi"]: s for s in svc.ships()}
+    assert {1, 30} <= set(ships)
+    assert ships[30]["region"] == "gibraltar" and ships[30]["guessed_dest"] == "Europe"
+    assert ships[30]["best_dest"] in ("Europe", "Asia")       # priced from where it is
+    if 31 in ships:                                            # ballast: shown, not priced
+        assert ships[31]["best_dest"] is None and not ships[31]["disagrees"]
+
+
+def test_throttle_keeps_one_position_per_ship_per_interval(tmp_path):
+    db = rec.open_db(tmp_path / "t.sqlite")
+    rec._last_pos.clear()
+    for _ in range(5):
+        rec.handle_message(pos(40, 25.0, -80.0, 15.0, 90, "FAST GAS"), db, throttle_s=30)
+    assert db.execute("SELECT COUNT(*) FROM positions WHERE mmsi=40").fetchone()[0] == 1

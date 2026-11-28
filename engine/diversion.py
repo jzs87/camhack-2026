@@ -52,11 +52,16 @@ def chokepoints_ahead(route: R.Route, joined_at: int) -> list[str]:
     return ahead
 
 
+# Every US Gulf export terminal (as in backend/ais_lng_test.py): a ship near any of them is loading.
+US_TERMINALS = [(29.74, -93.87), (29.76, -93.93), (30.04, -93.33), (29.78, -93.34),
+                (28.94, -95.31), (27.89, -97.27), (29.60, -89.90)]
+
+
 def at_sea(origin: str, pos: tuple[float, float] | None) -> bool:
     if not pos or None in pos:
         return False
-    t = R.TERMINALS[origin]
-    return haversine_nm(pos, (t["lat"], t["lon"])) > MIN_NM_FROM_TERMINAL
+    terminals = US_TERMINALS if origin == "us_gulf" else [(R.TERMINALS[origin]["lat"], R.TERMINALS[origin]["lon"])]
+    return min(haversine_nm(pos, t) for t in terminals) > MIN_NM_FROM_TERMINAL
 
 
 def options_from(origin: str, pos: tuple[float, float], today: date, states, prices,
