@@ -121,11 +121,17 @@
 
   /* ---------- boot ---------- */
   const src = document.getElementById('source');
-  src.textContent = API.source;
-  src.classList.toggle('live', API.isLive);
+  src.textContent = 'Connecting…';
   drawPlaces();
 
-  Promise.all([API.routeLines(), API.routes()])
+  API.ready()
+    .then(() => {
+      src.textContent = API.source;
+      src.classList.toggle('live', API.isLive);
+      src.classList.toggle('warn', API.fellBack);
+      if (API.fellBack) src.title = 'The backend did not answer, so this page is showing the example files. Venue Wi-Fi often blocks laptop-to-laptop traffic: try a shared phone hotspot.';
+      return Promise.all([API.routeLines(), API.routes()]);
+    })
     .then(([l, s]) => { lines = l; states = s; drawRoutes(); drawChokepoints(); renderPanel(); })
     .catch(err => showError(`Couldn't load route data: ${err.message}. ` +
       (API.isLive ? 'Check the backend is running and reachable, or drop ?api= to use the example files.'

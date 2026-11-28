@@ -29,6 +29,7 @@ body { background: var(--bg); color: var(--ink); font: 16px/1.4 var(--f-body); }
 .mode { font: 600 15px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--bg); background: var(--ink); padding: 2px 8px; border-radius: 4px; }
 .source { margin-left: auto; font-size: 13px; color: var(--muted); border: 1px dashed var(--faint); border-radius: 999px; padding: 3px 12px; }
 .source.live { color: var(--open); border: 1px solid var(--open); }
+.source.warn { color: var(--restricted); border: 1px solid var(--restricted); }
 
 .main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; min-height: 0; }
 #map { min-height: 0; background: var(--bg); }

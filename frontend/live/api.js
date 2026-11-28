@@ -1,15 +1,20 @@
 /* API client. Talks to the backend, or to the files in mock/ when no backend is set.
 
-   Pick the source with the page URL:
-     index.html                               -> mock files (default)
+   Pick the source in config.js (API_BASE), or override it with the page URL:
+     index.html                               -> config.js API_BASE, or mock files if that's empty
      index.html?api=http://192.168.1.20:8000  -> teammate's backend on the same Wi-Fi
      index.html?api=http://localhost:8000     -> backend on this laptop
+     index.html?api=mock                      -> example files, whatever config.js says
+   If the chosen backend doesn't answer, everything falls back to the example files.
 
    Every function returns the same JSON shape either way (contract: build plan,
    "Teammate handover: the JSON contract"). */
 const API = (() => {
+  const cfg = window.LNG_CONFIG || {};
   const param = new URLSearchParams(location.search).get('api');
-  const base = param && param !== 'mock' ? param.replace(/\/$/, '') : null;
+  const wanted = param === 'mock' ? null : (param || cfg.API_BASE || '').replace(/\/$/, '') || null;
+  let base = null;          // set by ready(): the backend if it answered, else null (mock files)
+  let fellBack = false;
   const MOCK = window.MOCK_BASE || '../../mock/';   // preview builds override this
 
   // In mock mode, POST /api/routes just keeps the state in memory.
@@ -27,9 +32,28 @@ const API = (() => {
     catch { return getJson(`${MOCK}${kind}.json`); }
   }
 
+  // Check the backend answers before using it; fall back to mock files if not.
+  async function probe(url) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), cfg.PROBE_TIMEOUT_MS || 2500);
+    try {
+      const res = await fetch(`${url}/api/routes`, { signal: ctrl.signal, cache: 'no-store' });
+      return res.ok;
+    } catch { return false; } finally { clearTimeout(t); }
+  }
+
   return {
-    source: base ? `Live API · ${base}` : 'Example data (mock/)',
-    isLive: !!base,
+    async ready() {
+      if (wanted && await probe(wanted)) base = wanted;
+      else fellBack = !!wanted;
+      return this;
+    },
+    get source() {
+      if (base) return `Live API · ${base}`;
+      return fellBack ? `Example data · couldn't reach ${wanted}` : 'Example data (mock/)';
+    },
+    get isLive() { return !!base; },
+    get fellBack() { return fellBack; },
 
     ships: () => base ? getJson(`${base}/api/ships`) : getJson(`${MOCK}ships.json`),
 

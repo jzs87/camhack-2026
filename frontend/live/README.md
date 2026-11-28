@@ -10,9 +10,18 @@ Browsers block `fetch` from `file://`, so serve the repo root:
 python3 -m http.server 8080
 ```
 
-Then open one of:
+### Point it at the teammate's backend
 
-- `http://localhost:8080/frontend/live/` uses the example files in `mock/`
+1. On the teammate's laptop, `ipconfig getifaddr en0` prints its address, e.g. `192.168.1.20`.
+2. Put it in `config.js`: `API_BASE: 'http://192.168.1.20:8000'`.
+3. Reload the page. The badge turns green and shows the address.
+
+If the backend doesn't answer within 2.5 s (venue Wi-Fi often blocks laptop-to-laptop traffic), the page falls back to the example files and the badge turns amber: "couldn't reach ...". Get both laptops on the same phone hotspot and reload.
+
+You can also override `config.js` from the link. Open one of:
+
+- `http://localhost:8080/frontend/live/` uses `config.js` (example files while `API_BASE` is empty)
+- `http://localhost:8080/frontend/live/?api=mock` always uses the example files
 - `http://localhost:8080/frontend/live/?api=http://TEAMMATE-ADDRESS:8000` uses the teammate's backend on the same network
 - `http://localhost:8080/frontend/live/?api=http://localhost:8000` uses a backend on this laptop (`python3 -m backend.devserver`)
 
@@ -20,6 +29,7 @@ The badge in the top right says which source is in use. Chrome may ask to allow 
 
 ## Files
 
+- `config.js`: the backend address
 - `api.js`: one function per endpoint; mock files or real API, same JSON either way
 - `places.js`: terminals (copied from `backend/ais_lng_test.py`), destinations, chokepoint label positions
 - `app.js`: map and side panel
