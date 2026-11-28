@@ -45,6 +45,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, svc.get_route_states())
         if path == "/api/prices":
             return self._send(200, svc.price_status())
+        if path == "/api/replay":
+            return self._send(200, svc.replay())
         if path == "/api/route_lines":
             return self._send(200, svc.route_lines())
         if path in ("/api/recommendations", "/api/explain"):
@@ -59,12 +61,14 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, {"detail": "not found"})
 
     def do_POST(self):
-        if urlparse(self.path).path.rstrip("/") != "/api/routes":
+        path = urlparse(self.path).path.rstrip("/")
+        handlers = {"/api/routes": svc.set_route_states, "/api/prices": svc.set_shocks}
+        if path not in handlers:
             return self._send(404, {"detail": "not found"})
         try:
             n = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(n) or b"{}")
-            return self._send(200, svc.set_route_states(body))
+            return self._send(200, handlers[path](body))
         except (ValueError, json.JSONDecodeError) as e:
             return self._send(400, {"detail": str(e)})
 
