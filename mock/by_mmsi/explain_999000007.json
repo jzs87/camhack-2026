@@ -1,0 +1,17 @@
+{
+  "mmsi": 999000007,
+  "gap": 0.658,
+  "reasons": [
+    {
+      "factor": "Decision lag",
+      "effect": null,
+      "signal": "Cargoes are usually sold 1 to 3 months before loading"
+    },
+    {
+      "factor": "Contracts",
+      "effect": null,
+      "signal": "Most US LNG is sold under long-term contracts; the buyer picks the port"
+    }
+  ],
+  "summary": "Possible reasons: heading to Asia while the model prefers Europe by $0.66/MMBtu. Biggest measurable factor: contracts or timing we can't see."
+}
