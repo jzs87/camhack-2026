@@ -158,7 +158,8 @@
       });
       // what each red dot gave up versus the better market, shown as it lands
       const reds = dots.filter(d => d.red && Math.floor(d.t0) === i);
-      reds.forEach((d, j) => { d.usd = (m.left_usd || 0) / reds.length; d.lane = j % 3; });
+      const shown = reds.filter((d, j) => j % 3 === 0);   // one label per three red dots, so labels don't pile up
+      shown.forEach((d, j) => { d.usd = (m.left_usd || 0) / shown.length; d.lane = j % 3; d.pop = true; });
     });
   }
 
@@ -183,7 +184,6 @@
     layers.counts = {};
     [['eu', 0.55], ['as', 0.5], ['oth', 0.62]].forEach(([k, f]) => { layers.counts[k] = pin(along(routes[k], f), 'count ' + k, '<span></span>'); });
     layers.callouts = Object.entries(EVENTS).map(([month, e]) => ({ month, m: pin(e.at, 'callout', `<div class="h-call">${esc(label(month))}: ${esc(e.text)}</div>`) }));
-    map.fitBounds([[-6, -224], [60, 12]], { paddingTopLeft: [20, 150], paddingBottomRight: [20, 290] });
 
     canvas = document.createElement('canvas');
     canvas.className = 'h-canvas';
@@ -192,6 +192,10 @@
     map.on('move zoom', draw);
     sizeCanvas();
     frame();
+    // fit the routes between the top cards and the strip, whatever the screen height
+    const top = root.querySelector('.h-top'), strip = root.querySelector('.h-strip');
+    map.fitBounds([[-6, -224], [60, 12]], { paddingTopLeft: [20, (top ? top.offsetHeight : 120) + 30],
+      paddingBottomRight: [20, (strip ? strip.offsetHeight : 260) + 30] });
     shownMonth = -1;
   }
   function unmount() {
@@ -277,7 +281,7 @@
       if (f > 1) {
         // a ring where it lands, for a moment
         const age = (f - 1) * d.dur;
-        if (d.red && age < 0.35) {
+        if (d.pop && age < 0.35) {
           // the money it gave up floats up from where it landed
           const p = pt(d.k === 'eu' ? EU : AS), a = 1 - age / 0.35;
           ctx.globalAlpha = Math.min(1, a * 1.6); ctx.fillStyle = col.red;
