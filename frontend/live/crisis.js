@@ -1,0 +1,148 @@
+/* "What if" crisis buttons on the live map. One click shocks prices and/or closes a chokepoint
+   on the backend (POST /api/prices, POST /api/routes), the model re-runs, and a card shows what
+   changed: the better market, ships now heading the wrong way, and the profit at stake.
+   Shock sizes are illustrative, and the card says so. Needs the live API (hidden on example data).
+   Remove this file's <script> tag in index.html to take the feature out. */
+(() => {
+  const SCENARIOS = [
+    { id: 'russia', label: 'Russia cuts gas', title: 'Russia cuts gas to Europe',
+      shocks: { ttf: 150 }, routes: {},
+      what: 'European gas (TTF) up 150%. Illustrative size: TTF more than doubled during 2022.' },
+    { id: 'cold', label: 'Asian cold snap', title: 'A cold snap hits North Asia',
+      shocks: { jkm: 80 }, routes: {},
+      what: 'Asian LNG (JKM) up 80%. Illustrative size.' },
+    { id: 'hormuz', label: 'Hormuz closes', title: 'The Strait of Hormuz closes',
+      shocks: { ttf: 40, jkm: 60 }, routes: { hormuz: 'closed' },
+      what: "Qatar's LNG can't leave the Gulf, so both markets jump: TTF up 40%, JKM up 60%. Illustrative sizes." },
+    { id: 'panama', label: 'Panama shuts', title: 'The Panama Canal shuts',
+      shocks: {}, routes: { panama: 'closed' },
+      what: 'No transits: ships to Asia must go round Africa or through Suez. Prices unchanged.' },
+  ];
+
+  const stage = document.querySelector('.stage');
+  const bar = document.createElement('div');
+  bar.className = 'crisis';
+  bar.hidden = true;
+  bar.innerHTML = `<span class="cr-k">What if…</span>${SCENARIOS.map(s =>
+    `<button type="button" data-id="${s.id}">${s.label}</button>`).join('')}<button type="button" class="cr-reset" hidden>Reset</button>`;
+  stage.appendChild(bar);
+
+  const card = document.createElement('div');
+  card.className = 'crisis-card';
+  card.hidden = true;
+  stage.appendChild(card);
+
+  const flash = document.createElement('div');
+  flash.className = 'crisis-flash';
+  stage.appendChild(flash);
+
+  let original = null;          // chokepoint states before the first crisis, to restore on reset
+  let active = null, running = false;
+  let baseline = null;          // today's picture (no what-if), so every scenario compares with today
+
+  const money = v => v == null ? '—' : Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(1)}bn`
+    : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}m` : `$${Math.round(v / 1e3)}k`;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  async function post(path, body) {
+    const res = await fetch(`${API.base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(`${res.status} for ${path}`);
+    return res.json();
+  }
+
+  async function snapshot() {
+    const [sync, ships] = await Promise.all([API.sync(), API.ships()]);
+    return { sync, best: Object.fromEntries(ships.map(s => [s.mmsi, s.best_dest])), names: Object.fromEntries(ships.map(s => [s.mmsi, s.name])) };
+  }
+
+  // numbers roll from old to new value
+  function roll(el, from, to, fmt, ms = 1400) {
+    const t0 = performance.now();
+    const step = t => {
+      const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = fmt(from + (to - from) * e);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  async function run(sc) {
+    if (running) return;
+    running = true; bar.classList.add('busy');
+    try {
+      if (!active || !baseline) baseline = await snapshot();
+      const before = baseline;
+      if (!original) original = await API.routes();
+      // one crisis at a time: clear the last one's shocks and chokepoints first
+      await post('/api/prices', { reset: true, ...sc.shocks });
+      const routes = { ...Object.fromEntries(['panama', 'suez', 'hormuz'].map(k => [k, original[k]])), ...sc.routes };
+      await post('/api/routes', routes);
+      await window.LiveApp.refresh();
+      const after = await snapshot();
+      active = sc;
+      show(sc, before, after);
+      flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on');
+    } catch (e) {
+      card.hidden = false;
+      card.innerHTML = `<p class="cr-err">Couldn't run the scenario (${esc(e.message)}).</p>`;
+    } finally {
+      running = false; bar.classList.remove('busy');
+      bar.querySelectorAll('button[data-id]').forEach(b => b.classList.toggle('on', active && b.dataset.id === active.id));
+      bar.querySelector('.cr-reset').hidden = !active;
+    }
+  }
+
+  function show(sc, b, a) {
+    const flipped = Object.keys(a.best).filter(k => b.best[k] && a.best[k] && b.best[k] !== a.best[k]);
+    const bw = b.sync.wrong_way.length, aw = a.sync.wrong_way.length;
+    const pickChanged = b.sync.pick !== a.sync.pick;
+    card.hidden = false;
+    card.innerHTML = `
+      <button type="button" class="cr-x" aria-label="Close">×</button>
+      <p class="cr-kicker">What if</p>
+      <h3>${esc(sc.title)}</h3>
+      <p class="cr-what">${esc(sc.what)}</p>
+      <div class="cr-grid">
+        <div><span>Better market</span><b class="${a.sync.pick === 'Europe' ? 'eu' : 'as'}">${esc(a.sync.pick || '—')}</b>
+          <small>${pickChanged ? `was ${esc(b.sync.pick)}` : 'unchanged'} · ${money(a.sync.gap_usd_cargo)} more per cargo</small></div>
+        <div><span>Ships heading the wrong way</span><b class="bad" id="crWrong">${bw}</b><small>was ${bw}</small></div>
+        <div><span>Profit at stake on them</span><b class="bad" id="crGain">${money(b.sync.wrong_way_gain_usd)}</b><small>was ${money(b.sync.wrong_way_gain_usd)}</small></div>
+      </div>
+      <p class="cr-flip">${flipped.length
+        ? `<b>${flipped.length} ${flipped.length === 1 ? 'ship' : 'ships'} changed best destination</b> (${esc(b.best[flipped[0]])} → ${esc(a.best[flipped[0]])}): ${flipped.slice(0, 4).map(k => esc(a.names[k])).join(', ')}${flipped.length > 4 ? ` and ${flipped.length - 4} more` : ''}.`
+        : 'No ship changed its best destination: the shock moved the money, not the answer.'}</p>
+      <p class="cr-foot">Compared with today. Estimates: ships keep their real positions, only prices and routes change. Press Reset to go back.</p>`;
+    roll(card.querySelector('#crWrong'), bw, aw, v => String(Math.round(v)));
+    roll(card.querySelector('#crGain'), b.sync.wrong_way_gain_usd || 0, a.sync.wrong_way_gain_usd || 0, money);
+    card.querySelector('.cr-x').addEventListener('click', () => { card.hidden = true; });
+  }
+
+  async function reset() {
+    if (running) return;
+    running = true; bar.classList.add('busy');
+    try {
+      await post('/api/prices', { reset: true });
+      if (original) await post('/api/routes', { panama: original.panama, suez: original.suez, hormuz: original.hormuz });
+      await window.LiveApp.refresh();
+      active = null; baseline = null; card.hidden = true;
+    } finally {
+      running = false; bar.classList.remove('busy');
+      bar.querySelectorAll('button[data-id]').forEach(b => b.classList.remove('on'));
+      bar.querySelector('.cr-reset').hidden = true;
+    }
+  }
+
+  bar.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.classList.contains('cr-reset')) reset();
+    else run(SCENARIOS.find(s => s.id === b.dataset.id));
+  });
+
+  // only on the live API (the example files can't re-run the model)
+  const wait = setInterval(() => {
+    if (!window.LiveApp || !API.base) return;
+    clearInterval(wait);
+    bar.hidden = false;
+  }, 500);
+  setTimeout(() => clearInterval(wait), 30000);
+})();

@@ -68,6 +68,7 @@ const API = (() => {
       return fellBack ? `Example data · couldn't reach ${wanted}` : 'Example data (mock/)';
     },
     get isLive() { return !!base; },
+    get base() { return base; },
     get fellBack() { return fellBack; },
 
     prices: () => base ? getJson(`${base}/api/prices`) : getJson(`${MOCK}prices.json`),

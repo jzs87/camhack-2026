@@ -489,8 +489,10 @@
       const h = p.hubs && p.hubs[k];
       if (!h || h.usd == null) return '';
       const where = h.source === 'live' ? `delayed quote${h.quoted_at ? ' at ' + h.quoted_at : ''}` : `from ${p.snapshot || 'the price snapshot'}`;
-      const title = `${name}: $${h.usd.toFixed(2)}/MMBtu, ${where}${h.estimate ? ' (estimate)' : ''}`;
-      const inner = `<span class="k">${name}</span><span class="v">$${h.usd.toFixed(2)}</span>${h.estimate ? '<span class="est">est.</span>' : ''}`;
+      const shock = h.shock_pct ? Math.round(h.shock_pct) : 0;
+      const usd = shock && h.usd_used != null ? h.usd_used : h.usd;
+      const title = `${name}: $${usd.toFixed(2)}/MMBtu, ${shock ? `what-if: market $${h.usd.toFixed(2)} ${shock > 0 ? '+' : ''}${shock}%` : where}${h.estimate ? ' (estimate)' : ''}`;
+      const inner = `<span class="k">${name}</span><span class="v">$${usd.toFixed(2)}</span>${shock ? `<span class="shock">${shock > 0 ? '+' : ''}${shock}%</span>` : ''}${h.estimate ? '<span class="est">est.</span>' : ''}`;
       return h.source_url
         ? `<a class="px ${cls}" href="${esc(h.source_url)}" target="_blank" rel="noopener" title="${esc(title)}">${inner}</a>`
         : `<span class="px ${cls}" title="${esc(title)}">${inner}</span>`;
@@ -595,6 +597,20 @@
     .catch(err => { showError(`Couldn't load data: ${err.message}. ` +
       (API.isLive ? 'Check the backend is running and reachable, or drop ?api= to use the example files.'
                   : 'Serve the repo over HTTP (python3 -m http.server from the repo root); browsers block file:// fetches.')); });
+
+  // for add-ons (crisis.js): re-read everything after the backend's prices or routes changed
+  window.LiveApp = {
+    async refresh() {
+      busy = true;
+      try {
+        states = await API.routes();
+        ships = keep(await API.ships());
+        if (selected != null) await loadRecs();
+      } finally { busy = false; }
+      loadPrices(); loadNotes();
+      drawRoutes(); drawPlaces(); renderChokes(); renderRoutes(); drawShips(); renderShipList(); renderShipPanel();
+    },
+  };
 
   async function refreshShips() {
     if (busy) return;

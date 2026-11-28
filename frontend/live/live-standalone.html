@@ -504,6 +504,59 @@ details.cnote { font-size: 13px; color: var(--muted); line-height: 1.4; }
 .charter p { margin: 0; }
 .charter .charter-so { margin-top: 4px; font-size: 13px; color: var(--muted); line-height: 1.4; }
 .charter .charter-so b { color: var(--ink); font-weight: 600; }
+
+/* ---------- crisis buttons (crisis.js) ---------- */
+.crisis { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 1200; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; padding: 6px 8px; background: rgba(10,24,33,.9); border: 1px solid var(--line); border-radius: 10px; max-width: calc(100% - 120px); }
+.crisis[hidden], body.mode-2022 .crisis, body.mode-2022 .crisis-card { display: none; }
+.crisis .cr-k { font: 700 13px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--disagree); padding: 0 4px; }
+.crisis button { font: 600 13px var(--f-display); letter-spacing: .06em; text-transform: uppercase; color: var(--ink); background: rgba(255,59,48,.1); border: 1px solid rgba(255,59,48,.55); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.crisis button:hover, .crisis button.on { background: var(--disagree); color: #fff; }
+.crisis button.cr-reset { background: transparent; border-color: var(--line); color: var(--muted); }
+.crisis.busy button { opacity: .5; cursor: progress; }
+.crisis-card { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 1200; width: min(560px, calc(100% - 32px)); background: var(--panel); border: 1px solid var(--disagree); border-radius: 12px; padding: 16px 18px 12px; box-shadow: 0 16px 50px rgba(0,0,0,.55); animation: crIn .35s ease-out; }
+.crisis-card[hidden] { display: none; }
+@keyframes crIn { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.crisis-card .cr-x { position: absolute; top: 8px; right: 12px; font-size: 22px; color: var(--muted); background: none; border: 0; cursor: pointer; }
+.crisis-card .cr-kicker { margin: 0; font: 700 12px var(--f-display); letter-spacing: .14em; text-transform: uppercase; color: var(--disagree); }
+.crisis-card h3 { margin: 2px 0 4px; font: 700 26px/1.1 var(--f-display); color: var(--ink); }
+.crisis-card .cr-what { margin: 0 0 12px; font-size: 13.5px; color: var(--muted); }
+.cr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 10px; }
+.cr-grid > div { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.cr-grid span { display: block; font-size: 12px; color: var(--muted); line-height: 1.3; }
+.cr-grid b { display: block; font: 700 30px/1.1 var(--f-display); margin: 2px 0; }
+.cr-grid b.eu { color: var(--eu); } .cr-grid b.as { color: var(--as); } .cr-grid b.bad { color: var(--disagree); }
+.cr-grid small { font-size: 12px; color: var(--muted); }
+.crisis-card .cr-flip { margin: 0 0 6px; font-size: 13.5px; line-height: 1.4; }
+.crisis-card .cr-foot, .crisis-card .cr-err { margin: 0; font-size: 12px; color: var(--muted); }
+.crisis-flash { position: absolute; inset: 0; z-index: 1150; pointer-events: none; box-shadow: inset 0 0 0 0 rgba(255,59,48,0); }
+.crisis-flash.on { animation: crFlash 1.6s ease-out; }
+@keyframes crFlash { 0% { box-shadow: inset 0 0 160px 40px rgba(255,59,48,.55); } 100% { box-shadow: inset 0 0 0 0 rgba(255,59,48,0); } }
+.px .shock { font: 700 11px var(--f-display); letter-spacing: .06em; color: #fff; background: var(--disagree); border-radius: 3px; padding: 0 4px; }
+@media (max-width: 700px) { .cr-grid { grid-template-columns: 1fr; } .crisis { max-width: calc(100% - 24px); } }
+
+/* ---------- Beat the market game (game.js) ---------- */
+.playbtn { margin-left: 8px; color: var(--ink); border-color: var(--as); }
+.game-card { width: min(640px, 100%); }
+.game-card h2 { margin: 0 0 14px; font: 700 30px/1.15 var(--f-display); }
+.game .eu { color: var(--eu); } .game .as { color: var(--as); } .game .bad { color: var(--disagree); }
+.g-lead, .g-res { font-size: 16px; line-height: 1.5; margin: 0 0 14px; }
+.g-load { color: var(--muted); }
+.g-prices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 6px; }
+.g-prices > div, .g-score > div { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.g-prices span, .g-score span { display: block; font-size: 13px; color: var(--muted); }
+.g-prices b { font: 700 40px/1.1 var(--f-display); }
+.g-hint { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
+.intro-btn.g-eu { background: var(--eu); } .intro-btn.g-as { background: var(--as); }
+h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
+.g-real { margin: 0 0 12px; }
+.g-real > span { font-size: 13px; color: var(--muted); }
+.g-bar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; margin: 6px 0 4px; background: var(--panel-2); }
+.g-bar i.eu { background: var(--eu); } .g-bar i.as { background: var(--as); } .g-bar i.ot { background: var(--faint); }
+.g-real small { font-size: 13px; color: var(--muted); }
+.g-note { font-size: 14px; color: var(--ink); border-left: 3px solid var(--disagree); padding: 4px 10px; margin: 0 0 12px; background: rgba(255,59,48,.07); }
+.g-score { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+.g-score b { font: 700 36px/1.1 var(--f-display); color: var(--ink); }
+@media (max-width: 600px) { .g-score { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -1520,6 +1573,7 @@ const API = (() => {
       return fellBack ? `Example data · couldn't reach ${wanted}` : 'Example data (mock/)';
     },
     get isLive() { return !!base; },
+    get base() { return base; },
     get fellBack() { return fellBack; },
 
     prices: () => base ? getJson(`${base}/api/prices`) : getJson(`${MOCK}prices.json`),
@@ -2055,8 +2109,10 @@ const API = (() => {
       const h = p.hubs && p.hubs[k];
       if (!h || h.usd == null) return '';
       const where = h.source === 'live' ? `delayed quote${h.quoted_at ? ' at ' + h.quoted_at : ''}` : `from ${p.snapshot || 'the price snapshot'}`;
-      const title = `${name}: $${h.usd.toFixed(2)}/MMBtu, ${where}${h.estimate ? ' (estimate)' : ''}`;
-      const inner = `<span class="k">${name}</span><span class="v">$${h.usd.toFixed(2)}</span>${h.estimate ? '<span class="est">est.</span>' : ''}`;
+      const shock = h.shock_pct ? Math.round(h.shock_pct) : 0;
+      const usd = shock && h.usd_used != null ? h.usd_used : h.usd;
+      const title = `${name}: $${usd.toFixed(2)}/MMBtu, ${shock ? `what-if: market $${h.usd.toFixed(2)} ${shock > 0 ? '+' : ''}${shock}%` : where}${h.estimate ? ' (estimate)' : ''}`;
+      const inner = `<span class="k">${name}</span><span class="v">$${usd.toFixed(2)}</span>${shock ? `<span class="shock">${shock > 0 ? '+' : ''}${shock}%</span>` : ''}${h.estimate ? '<span class="est">est.</span>' : ''}`;
       return h.source_url
         ? `<a class="px ${cls}" href="${esc(h.source_url)}" target="_blank" rel="noopener" title="${esc(title)}">${inner}</a>`
         : `<span class="px ${cls}" title="${esc(title)}">${inner}</span>`;
@@ -2161,6 +2217,20 @@ const API = (() => {
     .catch(err => { showError(`Couldn't load data: ${err.message}. ` +
       (API.isLive ? 'Check the backend is running and reachable, or drop ?api= to use the example files.'
                   : 'Serve the repo over HTTP (python3 -m http.server from the repo root); browsers block file:// fetches.')); });
+
+  // for add-ons (crisis.js): re-read everything after the backend's prices or routes changed
+  window.LiveApp = {
+    async refresh() {
+      busy = true;
+      try {
+        states = await API.routes();
+        ships = keep(await API.ships());
+        if (selected != null) await loadRecs();
+      } finally { busy = false; }
+      loadPrices(); loadNotes();
+      drawRoutes(); drawPlaces(); renderChokes(); renderRoutes(); drawShips(); renderShipList(); renderShipPanel();
+    },
+  };
 
   async function refreshShips() {
     if (busy) return;
@@ -2629,6 +2699,302 @@ const API = (() => {
   toggle.parentNode.insertBefore(about, toggle);
 
   if (new URLSearchParams(location.search).get('intro') === '0') close(); else open();
+})();
+</script>
+<!-- optional add-ons: delete a line to remove that feature -->
+<script>
+/* "What if" crisis buttons on the live map. One click shocks prices and/or closes a chokepoint
+   on the backend (POST /api/prices, POST /api/routes), the model re-runs, and a card shows what
+   changed: the better market, ships now heading the wrong way, and the profit at stake.
+   Shock sizes are illustrative, and the card says so. Needs the live API (hidden on example data).
+   Remove this file's <script> tag in index.html to take the feature out. */
+(() => {
+  const SCENARIOS = [
+    { id: 'russia', label: 'Russia cuts gas', title: 'Russia cuts gas to Europe',
+      shocks: { ttf: 150 }, routes: {},
+      what: 'European gas (TTF) up 150%. Illustrative size: TTF more than doubled during 2022.' },
+    { id: 'cold', label: 'Asian cold snap', title: 'A cold snap hits North Asia',
+      shocks: { jkm: 80 }, routes: {},
+      what: 'Asian LNG (JKM) up 80%. Illustrative size.' },
+    { id: 'hormuz', label: 'Hormuz closes', title: 'The Strait of Hormuz closes',
+      shocks: { ttf: 40, jkm: 60 }, routes: { hormuz: 'closed' },
+      what: "Qatar's LNG can't leave the Gulf, so both markets jump: TTF up 40%, JKM up 60%. Illustrative sizes." },
+    { id: 'panama', label: 'Panama shuts', title: 'The Panama Canal shuts',
+      shocks: {}, routes: { panama: 'closed' },
+      what: 'No transits: ships to Asia must go round Africa or through Suez. Prices unchanged.' },
+  ];
+
+  const stage = document.querySelector('.stage');
+  const bar = document.createElement('div');
+  bar.className = 'crisis';
+  bar.hidden = true;
+  bar.innerHTML = `<span class="cr-k">What if…</span>${SCENARIOS.map(s =>
+    `<button type="button" data-id="${s.id}">${s.label}</button>`).join('')}<button type="button" class="cr-reset" hidden>Reset</button>`;
+  stage.appendChild(bar);
+
+  const card = document.createElement('div');
+  card.className = 'crisis-card';
+  card.hidden = true;
+  stage.appendChild(card);
+
+  const flash = document.createElement('div');
+  flash.className = 'crisis-flash';
+  stage.appendChild(flash);
+
+  let original = null;          // chokepoint states before the first crisis, to restore on reset
+  let active = null, running = false;
+  let baseline = null;          // today's picture (no what-if), so every scenario compares with today
+
+  const money = v => v == null ? '—' : Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(1)}bn`
+    : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}m` : `$${Math.round(v / 1e3)}k`;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  async function post(path, body) {
+    const res = await fetch(`${API.base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(`${res.status} for ${path}`);
+    return res.json();
+  }
+
+  async function snapshot() {
+    const [sync, ships] = await Promise.all([API.sync(), API.ships()]);
+    return { sync, best: Object.fromEntries(ships.map(s => [s.mmsi, s.best_dest])), names: Object.fromEntries(ships.map(s => [s.mmsi, s.name])) };
+  }
+
+  // numbers roll from old to new value
+  function roll(el, from, to, fmt, ms = 1400) {
+    const t0 = performance.now();
+    const step = t => {
+      const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = fmt(from + (to - from) * e);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  async function run(sc) {
+    if (running) return;
+    running = true; bar.classList.add('busy');
+    try {
+      if (!active || !baseline) baseline = await snapshot();
+      const before = baseline;
+      if (!original) original = await API.routes();
+      // one crisis at a time: clear the last one's shocks and chokepoints first
+      await post('/api/prices', { reset: true, ...sc.shocks });
+      const routes = { ...Object.fromEntries(['panama', 'suez', 'hormuz'].map(k => [k, original[k]])), ...sc.routes };
+      await post('/api/routes', routes);
+      await window.LiveApp.refresh();
+      const after = await snapshot();
+      active = sc;
+      show(sc, before, after);
+      flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on');
+    } catch (e) {
+      card.hidden = false;
+      card.innerHTML = `<p class="cr-err">Couldn't run the scenario (${esc(e.message)}).</p>`;
+    } finally {
+      running = false; bar.classList.remove('busy');
+      bar.querySelectorAll('button[data-id]').forEach(b => b.classList.toggle('on', active && b.dataset.id === active.id));
+      bar.querySelector('.cr-reset').hidden = !active;
+    }
+  }
+
+  function show(sc, b, a) {
+    const flipped = Object.keys(a.best).filter(k => b.best[k] && a.best[k] && b.best[k] !== a.best[k]);
+    const bw = b.sync.wrong_way.length, aw = a.sync.wrong_way.length;
+    const pickChanged = b.sync.pick !== a.sync.pick;
+    card.hidden = false;
+    card.innerHTML = `
+      <button type="button" class="cr-x" aria-label="Close">×</button>
+      <p class="cr-kicker">What if</p>
+      <h3>${esc(sc.title)}</h3>
+      <p class="cr-what">${esc(sc.what)}</p>
+      <div class="cr-grid">
+        <div><span>Better market</span><b class="${a.sync.pick === 'Europe' ? 'eu' : 'as'}">${esc(a.sync.pick || '—')}</b>
+          <small>${pickChanged ? `was ${esc(b.sync.pick)}` : 'unchanged'} · ${money(a.sync.gap_usd_cargo)} more per cargo</small></div>
+        <div><span>Ships heading the wrong way</span><b class="bad" id="crWrong">${bw}</b><small>was ${bw}</small></div>
+        <div><span>Profit at stake on them</span><b class="bad" id="crGain">${money(b.sync.wrong_way_gain_usd)}</b><small>was ${money(b.sync.wrong_way_gain_usd)}</small></div>
+      </div>
+      <p class="cr-flip">${flipped.length
+        ? `<b>${flipped.length} ${flipped.length === 1 ? 'ship' : 'ships'} changed best destination</b> (${esc(b.best[flipped[0]])} → ${esc(a.best[flipped[0]])}): ${flipped.slice(0, 4).map(k => esc(a.names[k])).join(', ')}${flipped.length > 4 ? ` and ${flipped.length - 4} more` : ''}.`
+        : 'No ship changed its best destination: the shock moved the money, not the answer.'}</p>
+      <p class="cr-foot">Compared with today. Estimates: ships keep their real positions, only prices and routes change. Press Reset to go back.</p>`;
+    roll(card.querySelector('#crWrong'), bw, aw, v => String(Math.round(v)));
+    roll(card.querySelector('#crGain'), b.sync.wrong_way_gain_usd || 0, a.sync.wrong_way_gain_usd || 0, money);
+    card.querySelector('.cr-x').addEventListener('click', () => { card.hidden = true; });
+  }
+
+  async function reset() {
+    if (running) return;
+    running = true; bar.classList.add('busy');
+    try {
+      await post('/api/prices', { reset: true });
+      if (original) await post('/api/routes', { panama: original.panama, suez: original.suez, hormuz: original.hormuz });
+      await window.LiveApp.refresh();
+      active = null; baseline = null; card.hidden = true;
+    } finally {
+      running = false; bar.classList.remove('busy');
+      bar.querySelectorAll('button[data-id]').forEach(b => b.classList.remove('on'));
+      bar.querySelector('.cr-reset').hidden = true;
+    }
+  }
+
+  bar.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.classList.contains('cr-reset')) reset();
+    else run(SCENARIOS.find(s => s.id === b.dataset.id));
+  });
+
+  // only on the live API (the example files can't re-run the model)
+  const wait = setInterval(() => {
+    if (!window.LiveApp || !API.base) return;
+    clearInterval(wait);
+    bar.hidden = false;
+  }, 500);
+  setTimeout(() => clearInterval(wait), 30000);
+})();
+</script>
+<script>
+/* "Beat the market": six real months from 2021-22. The player sends a US cargo to Europe or Asia,
+   then sees what paid more after shipping (the model, using that month's actual average prices),
+   and where real US cargoes went (US government data). Uses the same 2022 event data as the
+   history view. Remove this file's <script> tag in index.html to take the feature out. */
+(() => {
+  const CARGO_MMBTU = 3.6e6;   // a standard ~174,000 m3 cargo, as elsewhere on the page
+  const ROUNDS = [
+    { month: '2021-09', news: 'Gas prices are climbing worldwide ahead of winter.' },
+    { month: '2021-12', news: "Russian troops mass on Ukraine's border. European gas hits record highs." },
+    { month: '2022-03', news: 'Russia has invaded Ukraine.' },
+    { month: '2022-06', news: 'A fire shuts Freeport LNG in Texas (8 June).' },
+    { month: '2022-08', news: 'Europe races to fill its gas storage before winter.' },
+    { month: '2022-11', news: "Europe's gas storage is nearly full." },
+  ];
+  const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const label = m => `${MON[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
+  const pct = v => `${Math.round(v * 100)}%`;
+  const money = v => v >= 1e6 ? `$${(v / 1e6).toFixed(0)}m` : `$${Math.round(v / 1e3)}k`;
+
+  const el = document.createElement('div');
+  el.className = 'intro game';
+  el.hidden = true;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'Beat the market');
+  el.innerHTML = '<div class="intro-card game-card"><button type="button" class="intro-x" aria-label="Close">×</button><div class="g-body"></div></div>';
+  document.body.appendChild(el);
+  const body = el.querySelector('.g-body');
+
+  let months = null, i = 0, picks = [];
+
+  async function open() {
+    el.hidden = false;
+    if (!months) {
+      body.innerHTML = '<p class="g-load">Loading 2021-22…</p>';
+      try {
+        const e = await API.event('2022');
+        months = Object.fromEntries(e.months.map(m => [m.month, m]));
+      } catch (err) { body.innerHTML = `<p class="g-load">Couldn't load the history (${err.message}).</p>`; return; }
+    }
+    i = 0; picks = [];
+    start();
+  }
+  const close = () => { el.hidden = true; };
+
+  function start() {
+    body.innerHTML = `
+      <p class="intro-kicker">Game</p>
+      <h2>Beat the market</h2>
+      <p class="g-lead">You run a US LNG export desk in 2021-22. For six real months, choose where to send a cargo: <b class="eu">Europe</b> or <b class="as">Asia</b>.
+        Then see which paid more after shipping, and where real US cargoes went.</p>
+      <div class="intro-go"><button type="button" class="intro-btn" data-act="next">Start</button></div>`;
+  }
+
+  function round() {
+    const r = ROUNDS[i], m = months[r.month];
+    body.innerHTML = `
+      <p class="intro-kicker">Round ${i + 1} of ${ROUNDS.length} · ${label(r.month)}</p>
+      <h2>${r.news}</h2>
+      <div class="g-prices">
+        <div><span>Europe (TTF)</span><b class="eu">$${m.ttf.toFixed(2)}</b></div>
+        <div><span>Asia (JKM)</span><b class="as">$${m.jkm.toFixed(2)}</b></div>
+      </div>
+      <p class="g-hint">Monthly average gas prices, $/MMBtu. Asia is further away, so shipping there costs more.</p>
+      <div class="intro-go">
+        <button type="button" class="intro-btn g-eu" data-pick="Europe">Send to Europe</button>
+        <button type="button" class="intro-btn g-as" data-pick="Asia">Send to Asia</button>
+      </div>`;
+  }
+
+  function reveal(pick) {
+    const r = ROUNDS[i], m = months[r.month];
+    const best = m.gap_eu_asia >= 0 ? 'Europe' : 'Asia';
+    const right = pick === best;
+    const decided = (m.flows.Europe || 0) + (m.flows.Asia || 0);
+    const realBest = decided ? (m.flows[best] || 0) / decided : null;
+    picks.push({ right, realBest, value: Math.abs(m.gap_eu_asia) * CARGO_MMBTU });
+    body.innerHTML = `
+      <p class="intro-kicker">Round ${i + 1} of ${ROUNDS.length} · ${label(r.month)}</p>
+      <h2 class="${right ? 'g-right' : 'g-wrong'}">${right ? 'Right call.' : 'Wrong way.'}</h2>
+      <p class="g-res">After shipping, <b class="${best === 'Europe' ? 'eu' : 'as'}">${best}</b> paid <b>$${Math.abs(m.gap_eu_asia).toFixed(2)}/MMBtu</b> more:
+        about <b>${money(Math.abs(m.gap_eu_asia) * CARGO_MMBTU)}</b> on one cargo. ${right ? 'You got it.' : `Sending it to ${pick} gave that up.`}</p>
+      <div class="g-real">
+        <span>Where real US cargoes went that month</span>
+        <div class="g-bar"><i class="eu" style="width:${pct(m.flows.Europe || 0)}"></i><i class="as" style="width:${pct(m.flows.Asia || 0)}"></i><i class="ot" style="width:${pct(1 - (m.flows.Europe || 0) - (m.flows.Asia || 0))}"></i></div>
+        <small><b class="eu">${pct(m.flows.Europe || 0)} Europe</b> · <b class="as">${pct(m.flows.Asia || 0)} Asia</b> · ${pct(1 - (m.flows.Europe || 0) - (m.flows.Asia || 0))} elsewhere</small>
+      </div>
+      ${realBest != null && realBest < 0.6 ? `<p class="g-note">Most real cargoes went the other way: contracts signed months earlier, and decisions made on last month's prices.</p>` : ''}
+      <div class="intro-go"><button type="button" class="intro-btn" data-act="next">${i + 1 < ROUNDS.length ? 'Next month' : 'See your score'}</button></div>`;
+  }
+
+  function score() {
+    const n = picks.length, mine = picks.filter(p => p.right).length;
+    const real = picks.filter(p => p.realBest != null);
+    const realAvg = real.reduce((a, p) => a + p.realBest, 0) / (real.length || 1);
+    const missed = picks.filter(p => !p.right).reduce((a, p) => a + p.value, 0);
+    body.innerHTML = `
+      <p class="intro-kicker">Your score</p>
+      <h2>You picked the better market ${mine} out of ${n} times.</h2>
+      <div class="g-score">
+        <div><b>${mine}/${n}</b><span>You</span></div>
+        <div><b>${n}/${n}</b><span>Our model (with hindsight prices)</span></div>
+        <div><b class="bad">${pct(realAvg)}</b><span>of real US cargoes went to the better market</span></div>
+      </div>
+      <p class="g-res">${mine === n ? 'Perfect: you beat the real market.' : `Your wrong calls gave up about <b>${money(missed)}</b> across ${n - mine} ${n - mine === 1 ? 'cargo' : 'cargoes'}.`}
+        Even when the gap was huge, real cargoes kept going the less profitable way. <b>That's prices and ships out of sync</b>, and it's what our live map shows as it happens.</p>
+      <p class="g-hint">Fair warning: you and the model both saw each month's average prices, which nobody knew in advance. Cargo size assumed 3.6 million MMBtu. Estimates.</p>
+      <div class="intro-go">
+        <button type="button" class="intro-btn" data-act="live">See today's ships</button>
+        <button type="button" class="intro-btn alt" data-act="again">Play again</button>
+      </div>`;
+  }
+
+  body.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.pick) return reveal(b.dataset.pick);
+    const act = b.dataset.act;
+    if (act === 'next') { if (picks.length > i) i++; return i < ROUNDS.length && picks.length === i ? round() : score(); }
+    if (act === 'again') { i = 0; picks = []; return round(); }
+    if (act === 'live') { close(); document.querySelector('.modetoggle button[data-mode="live"]').click(); }
+  });
+  el.querySelector('.intro-x').addEventListener('click', close);
+  el.addEventListener('click', e => { if (e.target === el) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !el.hidden) close(); });
+
+  // "Play" in the top bar, and on the intro card
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'aboutbtn playbtn';
+  btn.textContent = 'Play';
+  btn.title = 'Beat the market: a 1-minute game on real 2021-22 months';
+  btn.addEventListener('click', open);
+  const toggle = document.querySelector('.modetoggle');
+  toggle.parentNode.insertBefore(btn, toggle);
+  const go = document.querySelector('.intro .intro-go');
+  if (go) {
+    const b2 = document.createElement('button');
+    b2.type = 'button'; b2.className = 'intro-btn alt'; b2.textContent = 'Beat the market (game)';
+    b2.addEventListener('click', () => { document.querySelector('.intro').hidden = true; open(); });
+    go.appendChild(b2);
+  }
+  window.Game = { open };
 })();
 </script>
 </body>
