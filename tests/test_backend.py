@@ -465,3 +465,17 @@ def test_no_hindsight_counts_wrong_calls_as_losses():
     assert out["gains_usd"] == round(2 * 5 * p.cargo_mmbtu)
     assert out["losses_usd"] == round(-1 * 5 * p.cargo_mmbtu)
     assert out["usd"] == round(1 * 5 * p.cargo_mmbtu)
+
+
+def test_futures_known_prices_use_loading_month_futures(tmp_path):
+    from datetime import date
+    from engine.prices import FuturesKnownPrices, Quote
+    f = tmp_path / "futures_monthly.csv"
+    f.write_text("month,hh_fut_usd,ttf_fut_eur_mwh,eurusd,source_url\n2022-03,4.5,34.12,1.0,x\n")
+    rows = {"2022-02": {"jkm": Quote(25.0)}, "2022-03": {"hh": Quote(4.0), "ttf": Quote(40.0), "jkm": Quote(40.0)}}
+    p = FuturesKnownPrices(rows, FuturesKnownPrices.load_futures(f))
+    load, arr = date(2022, 3, 15), date(2022, 4, 20)
+    assert p.arrival("hh", arr, load).price == 4.5
+    assert round(p.arrival("ttf", arr, load).price, 6) == 10.0      # 34.12 EUR/MWh at 1.0 = $10/MMBtu
+    assert p.arrival("jkm", arr, load).price == 25.0                 # close before loading, not 40
+    assert p.spot("hh", load).price == 4.0

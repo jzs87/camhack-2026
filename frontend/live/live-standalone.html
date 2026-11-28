@@ -2399,6 +2399,9 @@ const API = (() => {
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const label = m => `${MON[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
   const bn = v => v >= 1e9 ? `$${(v / 1e9).toFixed(1)}bn` : `$${Math.round(v / 1e6)}m`;
+  // the no-hindsight total can be a loss if following prices known at loading backfired
+  const nhv = nh => nh.usd > 0 ? bn(nh.usd) : `a loss of ${bn(-nh.usd)}`;
+  const nhBasis = nh => nh.basis === 'futures' ? 'the futures prices known when each ship loaded' : 'the prices known when each ship loaded';
   const usd = v => `$${v.toFixed(2)}`;
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   // Each history view. events: shown on the map while that month plays (only well-documented ones).
@@ -2719,7 +2722,7 @@ const API = (() => {
         <div class="h-count" aria-live="off">
           <span class="h-big" id="hBig">$0</span>
           <span class="h-cap">profit missed${lot ? ` <span class="muted">of ${bn(lot.usd)}, estimate</span>` : ''}</span>
-          ${lot && lot.no_hindsight ? `<span class="h-nh" title="Each month, follow the market that paid more on the prices known when the ship loaded, scored on what cargoes really earned">Without hindsight: <b>${bn(Math.max(0, lot.no_hindsight.usd))}</b></span>` : ''}
+          ${lot && lot.no_hindsight ? `<span class="h-nh" title="Each month, follow the market that paid more on ${nhBasis(lot.no_hindsight)}, scored on what cargoes really earned">Without hindsight: <b>${nhv(lot.no_hindsight)}</b></span>` : ''}
         </div>
       </div>
       <div class="h-strip">
@@ -2818,7 +2821,7 @@ const API = (() => {
         ${stat(`$${(lot.avg_gap || 0).toFixed(2)}`, `more per MMBtu in ${C.target}, on average`)}
         ${stat(`${Math.round((lot.avg_share_elsewhere || 0) * 100)}%`, `of US cargoes still went elsewhere, ${label(lot.from)} to ${label(lot.to)}`)}
       </div>` : ''}
-      ${lot && lot.no_hindsight ? `<p class="h-nhside"><b>Without hindsight: about ${bn(Math.max(0, lot.no_hindsight.usd))}.</b> The total above prices each cargo at its arrival month, which nobody knew when it loaded. Using only the prices known at loading, and counting the months that rule got wrong as losses, it's about ${bn(Math.max(0, lot.no_hindsight.usd))} over the same months. Estimate.</p>` : ''}
+      ${lot && lot.no_hindsight ? `<p class="h-nhside"><b>Without hindsight: about ${nhv(lot.no_hindsight)}.</b> The total above prices each cargo at its arrival month, which nobody knew when it loaded. Using only ${nhBasis(lot.no_hindsight)}, and counting the months that rule got wrong as losses, it's about ${nhv(lot.no_hindsight)} over the same months. Estimate.</p>` : ''}
       <p class="h-story">${ev.gap_opened ? `The model switched to <b class="${C.target === 'Europe' ? 'eu' : 'as'}">${C.target}</b> in <b>${label(ev.gap_opened)}</b>${C.hook}.` : ''}
         ${lot ? ` ${C.after(Math.round(lot.avg_share_elsewhere * 100))}` : ''}</p>
       <details class="h-more"><summary>What about other places, and how is it worked out?</summary>

@@ -101,3 +101,41 @@ class MonthlyPrices:
                                  estimate=str(r.get("jkm_estimate", "")).lower() in ("true", "1", "yes")),
                 }
         return cls(rows)
+
+
+def _prev_month(key: str) -> str:
+    y, m = int(key[:4]), int(key[5:7])
+    return f"{y - (m == 1):04d}-{(m - 2) % 12 + 1:02d}"
+
+
+@dataclass
+class FuturesKnownPrices(MonthlyPrices):
+    """History without hindsight: the arrival price is the futures price a trader could see when the
+    ship loaded, not the realised arrival-month average.
+      HH, TTF: average front-month futures close during the loading month (data/futures_monthly.csv);
+               the front contract is next month's delivery, about when a US cargo arrives.
+      JKM:     month-end close of the front JKM contract in the month before loading
+               (data/jkm_monthly.csv, already the jkm column of prices_monthly.csv).
+    A missing month falls back to the loading-month price and says so."""
+    fut: dict[str, dict[str, float]] = field(default_factory=dict)  # YYYY-MM -> {"hh", "ttf"} in USD/MMBtu
+
+    def arrival(self, hub: str, arrival_day: date, load_day: date) -> Quote:
+        lm = month_key(load_day)
+        if hub in ("hh", "ttf") and hub in self.fut.get(lm, {}):
+            return Quote(self.fut[lm][hub], estimate=True, note="front-month futures during the loading month")
+        if hub == "jkm" and "jkm" in self.rows.get(_prev_month(lm), {}):
+            q = self.rows[_prev_month(lm)]["jkm"]
+            return Quote(q.price, estimate=True, note="front JKM futures close before loading")
+        q = self._get(hub, lm)
+        return Quote(q.price, estimate=True, note=f"no {hub.upper()} futures for {lm}; using the loading month")
+
+    @staticmethod
+    def load_futures(path: str | Path) -> dict[str, dict[str, float]]:
+        """Columns: month, hh_fut_usd, ttf_fut_eur_mwh, eurusd, source_url."""
+        out = {}
+        with Path(path).open(newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                out[r["month"]] = {"hh": float(r["hh_fut_usd"]),
+                                   "ttf": ttf_eur_mwh_to_usd_mmbtu(float(r["ttf_fut_eur_mwh"]), float(r["eurusd"]))}
+        return out
+
