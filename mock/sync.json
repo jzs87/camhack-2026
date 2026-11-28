@@ -1,0 +1,37 @@
+{
+ "pick": "Europe",
+ "other": "Asia",
+ "gap_usd_mmbtu": 0.553,
+ "gap_usd_cargo": 1990800,
+ "ships": {
+  "Europe": 4,
+  "Asia": 2,
+  "other": 1,
+  "undecided": 2
+ },
+ "share_to_pick": 0.667,
+ "wrong_way": [
+  "EXAMPLE ARC",
+  "EXAMPLE GALE"
+ ],
+ "wrong_way_gain_usd": 3445200,
+ "lag": {
+  "months": 1,
+  "n_months": 69,
+  "eu_share_when_eu": 0.7487,
+  "eu_share_when_asia": 0.6061
+ },
+ "official": {
+  "month": "2026-09",
+  "share": {
+   "europe": 0.55,
+   "asia": 0.296,
+   "egypt": 0.093,
+   "other": 0.061
+  },
+  "cargoes": 160,
+  "months_behind": 2,
+  "source": "https://www.energy.gov/sites/default/files/2026-11/3.%20U.S.%20LNG%20Exports%20and%20Re-Exports%20Details%20%28Jan%202016%20-%20Sep%202026%29.xlsx"
+ },
+ "estimated": true
+}

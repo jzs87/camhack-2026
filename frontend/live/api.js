@@ -104,6 +104,9 @@ const API = (() => {
     explain: mmsi => base ? getJson(`${base}/api/explain?mmsi=${mmsi}`)
       : mockStateful(`explain_${mmsi}.json`, () => mockPerShip('explain', mmsi)),
 
+    // the live "out of sync" meter: price signal vs where ships are heading, lag, official data age
+    sync: () => base ? getJson(`${base}/api/sync`) : getJson(`${MOCK}sync.json`),
+
     event: id => base ? getJson(`${base}/api/events/${id}`) : getJson(`${MOCK}event_${id}.json`),
   };
 })();

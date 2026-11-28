@@ -48,6 +48,11 @@ def backtest():
     return res
 
 
+@app.get("/api/sync")
+def sync():
+    return svc.sync()
+
+
 @app.get("/api/route_notes")
 def route_notes():
     return svc.route_notes()

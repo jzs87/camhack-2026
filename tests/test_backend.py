@@ -416,3 +416,14 @@ def test_ais_type_zero_counts_as_unknown():
     row_jp = dict(row, destination="JP FTT")
     assert rec.classify(row_jp, set())[0] == "LIKELY"
     assert rec.classify(dict(row_jp, ship_type=70), set())[0] is None    # a cargo ship is still not LNG
+
+
+def test_sync_meter(svc):
+    s = svc.sync()
+    assert s["pick"] in ("Europe", "Asia") and s["other"] != s["pick"]
+    assert s["gap_usd_cargo"] == round(s["gap_usd_mmbtu"] * 3_600_000)
+    assert sum(s["ships"].values()) == len(svc.ships())
+    assert s["lag"]["months"] == 1                         # from data/backtest.json
+    off = s["official"]
+    assert off["month"] <= "2026-11" and off["months_behind"] >= 1
+    assert abs(sum(off["share"].values()) - 1) < 0.01

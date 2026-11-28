@@ -53,6 +53,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, svc.price_status())
         if path == "/api/replay":
             return self._send(200, svc.replay())
+        if path == "/api/sync":
+            return self._send(200, svc.sync())
         if path == "/api/route_lines":
             return self._send(200, svc.route_lines())
         if path in ("/api/recommendations", "/api/explain"):
