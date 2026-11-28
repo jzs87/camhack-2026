@@ -692,8 +692,13 @@ class Service:
             return None
         b = json.loads(p.read_text(encoding="utf-8"))
         share = b.get("europe_share_when_model_picks") or {}
-        return {"months": b.get("best_lag_months"), "n_months": b.get("n_months"),
-                "eu_share_when_eu": share.get("Europe"), "eu_share_when_asia": share.get("Asia")}
+        lag = b.get("best_lag_months")
+        base = b.get("baseline_raw_spread") or {}
+        corr = lambda d: (d or {}).get(str(lag))
+        return {"months": lag, "n_months": b.get("n_months"),
+                "eu_share_when_eu": share.get("Europe"), "eu_share_when_asia": share.get("Asia"),
+                "corr_model": corr(b.get("correlation_by_lag")),
+                "corr_price_gap": corr(base.get("correlation_by_lag"))}
 
     def _latest_doe_month(self) -> dict | None:
         p = self.data_dir / "doe_flows_monthly.csv"

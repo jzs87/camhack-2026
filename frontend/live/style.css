@@ -427,3 +427,15 @@ body.mode-2022 #err, body.mode-2022 .leaflet-control-zoom { display: none; }
 .sy-who p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.45; }
 
 .tag-charter { font: 600 11px var(--f-display); letter-spacing: .08em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; background: rgba(240,178,71,.15); color: var(--as); border: 1px solid rgba(240,178,71,.5); margin-left: 6px; }
+
+.sy-flip { margin: 0 0 10px; font-size: 13.5px; color: var(--muted); }
+.sy-flip b { color: var(--ink); }
+.sy-proof { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.sy-proof h3 { margin: 0 0 4px; font: 700 15px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--agree); }
+.sy-proof p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.4; }
+.sy-proof-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+.sy-proof-row b { display: block; font: 700 30px var(--f-display); color: var(--eu); line-height: 1; }
+.sy-proof-row b.muted { color: var(--muted); }
+.sy-proof-row span { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+.sy-small { font-size: 12.5px !important; color: var(--muted); }
+.sy-small b { color: var(--ink); }
