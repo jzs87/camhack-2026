@@ -492,10 +492,13 @@ class Service:
                            f"Today's prices pick {oos['spot_pick']}, arrival-date prices pick {oos['arrival_pick']}"
                            if oos else "Today's and arrival-date prices pick the same market")
         shut = [c for c, s in self.route_states.items() if s != R.OPEN]
-        signals["routes"] = ("Route constraints",
-                             ("Not fully open: " + ", ".join(f"{c} ({self.route_states[c]})" for c in shut)
-                              + ". These were in place before it sailed, so they don't explain its choice: "
-                                "they change what each trip costs, which shifts the gap")
+        names = {"panama": "Panama", "suez": "Suez", "hormuz": "Hormuz"}
+        signals["routes"] = ("Canal delays and war-risk costs",
+                             ("With every canal open and no war-risk cover, the gap would be this much smaller. "
+                              + ", ".join(f"{names.get(c, c)} is {self.route_states[c].replace('partial', 'partly restricted')}"
+                                          for c in shut)
+                              + ". These costs fall on the longer routes (to Asia via Panama or Suez); the direct "
+                                "route to Europe avoids them. They were in place before the ship sailed")
                              if shut else "All chokepoints open")
         if median is not None:
             signals["freight"] = ("Shipping cost and time",

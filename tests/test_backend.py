@@ -111,7 +111,7 @@ def test_explain_route_constraint_shows_up(svc):
     # With Panama closed, an Asia-bound ship's choice looks worse, and routes explain part of it.
     svc.set_route_states({"panama": "closed"})
     e = svc.explain(2)
-    rc = next(r for r in e["reasons"] if r["factor"] == "Route constraints")
+    rc = next(r for r in e["reasons"] if r["factor"] == "Canal delays and war-risk costs")
     assert rc["effect"] > 0
 
 
