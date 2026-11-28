@@ -21,6 +21,12 @@ const API = (() => {
   let mockRoutes = null;
 
   async function getJson(url) {
+    // The double-click build (live-standalone.html) carries the mock files inside the page.
+    if (window.MOCK_DATA && url.startsWith(MOCK)) {
+      const key = url.slice(MOCK.length);
+      if (!(key in window.MOCK_DATA)) throw new Error(`no embedded example file ${key}`);
+      return JSON.parse(JSON.stringify(window.MOCK_DATA[key]));
+    }
     const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
     return res.json();

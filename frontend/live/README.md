@@ -2,7 +2,11 @@
 
 Step 1 of the live UI: dark map with the US Gulf export terminals, Ras Laffan, the two destinations (Rotterdam for TTF, Tokyo Bay for JKM), the three chokepoints and every route line, coloured by destination and dashed when a chokepoint is restricted or closed.
 
-## Run it
+## Quickest: double-click
+
+Open `live-standalone.html` (double-click it, or drag it into Chrome). No Terminal or server needed. It runs on the example files only and needs an internet connection for the map tiles. It's generated, so after changing the page or the mocks run `python3 frontend/live/build_standalone.py` from the repo root.
+
+## Run it with a server
 
 Browsers block `fetch` from `file://`, so serve the repo root:
 
