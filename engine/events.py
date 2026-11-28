@@ -138,7 +138,9 @@ def model_month(month: str, prices: MonthlyPrices, status_table: list[dict], par
     by = best_by_dest(opts)
     b = best(opts)
     return {"states": states, "best": b.dest if b else None,
-            "netback": {d: round(o.netback, 3) for d, o in by.items()}}
+            "netback": {d: round(o.netback, 3) for d, o in by.items()},
+            # on the loading month's prices: what a trader could see when the ship loaded
+            "netback_spot": {d: round(o.netback_spot, 3) for d, o in by.items() if o.netback_spot is not None}}
 
 
 def find_gap_opened(rows: list[dict]) -> tuple[str | None, str | None]:
@@ -282,6 +284,30 @@ def left_on_table(rows: list[dict], gap_opened: str, target: str, params: Params
             "by_month": by_month, "estimated": True}
 
 
+def no_hindsight(rows: list[dict], start: str, end: str, params: Params) -> dict | None:
+    """The same months without hindsight: each month, follow the market that paid more on the prices
+    known when the ship loaded (loading-month netbacks), and score it on what cargoes really earned on
+    arrival. Cargoes that went to the other priced market count as a gain if the rule was right and a
+    loss if it was wrong. Unpriced destinations are left out."""
+    usd = gains = losses = 0.0
+    n = 0
+    for r in rows:
+        if not (start <= r["month"] <= end) or not r["flows"] or not r.get("cargoes"):
+            continue
+        s, nb = r.get("netback_spot") or {}, r["netback"]
+        if not {"Europe", "Asia"} <= s.keys() or not {"Europe", "Asia"} <= nb.keys():
+            continue
+        pick = max(("Europe", "Asia"), key=lambda d: s[d])
+        other = "Asia" if pick == "Europe" else "Europe"
+        g = (nb[pick] - nb[other]) * r["flows"].get(other, 0.0) * r["cargoes"] * params.cargo_mmbtu
+        usd += g; gains += max(g, 0.0); losses += min(g, 0.0); n += 1
+    if not n:
+        return None
+    return {"from": start, "to": end, "months": n, "usd": round(usd), "gains_usd": round(gains),
+            "losses_usd": round(losses), "estimated": True,
+            "method": "Follow the better market on loading-month prices; scored on realised arrival prices."}
+
+
 def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = None) -> dict | None:
     spec = EVENTS.get(event_id)
     prices_path = data_dir / "prices_monthly.csv"
@@ -305,6 +331,7 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
         rows.append({"month": m, "hh": round(q["hh"].price, 3), "ttf": round(q["ttf"].price, 3),
                      "jkm": round(q["jkm"].price, 3), "jkm_estimated": q["jkm"].estimate,
                      "flows": shares(fl), "model_best": mm["best"], "netback": mm["netback"],
+                     "netback_spot": mm["netback_spot"],
                      "states": mm["states"], "cargoes": fl["cargoes"] if fl else None,
                      "spot_share": fl["spot_share"] if fl else None})
 
@@ -321,6 +348,8 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
 
     lot = left_on_table(arows, gap_opened, target, params) if gap_opened else None
     why["left_on_table"] = lot
+    if lot:
+        lot["no_hindsight"] = no_hindsight(arows, gap_opened, lot["to"], params)
     if lot and lot["usd"] > 0:
         why["summary"] += (f" From {lot['from']} to {lot['to']}, about {lot['avg_share_elsewhere']:.0%} of US cargoes "
                            f"still went elsewhere while {target} paid ${lot['avg_gap']:.2f}/MMBtu more: roughly "
