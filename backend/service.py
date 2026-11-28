@@ -50,6 +50,11 @@ LIVE_DEFAULT_SOURCES = [
     "https://oilprice.com/Latest-Energy-News/World-News/Qatari-LNG-Cargo-Heads-Through-Red-Sea-to-Europe-in-Rare-Suez-Run.html",
     "https://www.forwardernews.com/news/2026-10-18-red-sea-houthis-and-egypt-s-saudi-vote",
 ]
+# Second recorder's areas (backend/ais_lng_test.py REGION_GROUPS["voyage"]). A laden LNG ship in
+# one of them with no useful AIS destination is heading this way:
+VOYAGE_REGIONS = ("florida", "yucatan", "gibraltar", "channel", "cape")
+REGION_HEADING = {"florida": "Europe", "yucatan": "Asia", "gibraltar": "Europe", "channel": "Europe"}
+LADEN_DRAUGHT_M = 10.5
 DECISION_LAG_DAYS = 45           # cargoes are usually sold 1-3 months before loading
 DECISION_LAG_CHECKS = (30, 60)   # also reported in the signal, so the card shows the range
 
@@ -96,6 +101,7 @@ class Service:
                  params: Params | None = None, live: LivePrices | bool = False,
                  replay_source: "ReplaySource | None" = None):
         self.db_path = Path(db_path)
+        self.extra_dbs: list[Path] = []      # second recorder (mid-voyage areas), see from_env
         self.data_dir = Path(data_dir)
         self._today = today
         self.params = params or Params()
@@ -117,7 +123,10 @@ class Service:
     @classmethod
     def from_env(cls) -> "Service":
         db = os.environ.get("AIS_DB", str(ROOT / "backend" / "ais_lng.sqlite"))
-        return cls(Path(db), live=os.environ.get("LIVE_PRICES", "1") != "0")
+        svc = cls(Path(db), live=os.environ.get("LIVE_PRICES", "1") != "0")
+        extra = os.environ.get("AIS_DB_EXTRA")
+        svc.extra_dbs = [Path(extra)] if extra else []
+        return svc
 
     @property
     def market_prices(self):
@@ -189,9 +198,20 @@ class Service:
         return con
 
     def _ship_rows(self) -> list[dict]:
-        con = self._db()
-        if con is None:
+        """Ships from the main recorder plus any extra recorders (AIS_DB_EXTRA); latest report wins."""
+        merged: dict[int, dict] = {}
+        for path in [self.db_path, *self.extra_dbs]:
+            for r in self._ship_rows_from(path):
+                old = merged.get(r["mmsi"])
+                if old is None or (r.get("last_ts") or "") > (old.get("last_ts") or ""):
+                    merged[r["mmsi"]] = r
+        return list(merged.values())
+
+    def _ship_rows_from(self, path: Path) -> list[dict]:
+        if not Path(path).exists():
             return []
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        con.row_factory = sqlite3.Row
         try:
             rows = rec.summarise(con, self.lng_names)
             out = []
@@ -210,7 +230,18 @@ class Service:
 
     def _guess(self, r: dict) -> str | None:
         return guess_dest(r.get("destination")) or guess_from_course(
-            r.get("lat"), r.get("lon"), r.get("cog"), r.get("sog"))
+            r.get("lat"), r.get("lon"), r.get("cog"), r.get("sog")) or REGION_HEADING.get(r.get("region"))
+
+    @staticmethod
+    def _in_model(r: dict) -> bool:
+        """Priced by the model: not a Qatari cargo at Hormuz, and not a ship sailing home empty
+        (mid-voyage areas only: a laden LNG carrier sits about 11-12 m deep, empty about 9-10 m)."""
+        region = r.get("region")
+        if region == "hormuz":
+            return False
+        if region in VOYAGE_REGIONS and r.get("draught") is not None and r["draught"] < LADEN_DRAUGHT_M:
+            return False
+        return True
 
     def ships(self) -> list[dict]:
         best_dest = self.best_dest()
@@ -218,8 +249,9 @@ class Service:
         for r in self._ship_rows():
             guessed = self._guess(r)
             region = r.get("region")
-            # Hormuz ships are Qatari cargoes: shown on the map, but outside the US model.
-            in_model = region != "hormuz"
+            # Hormuz ships are Qatari cargoes and ballast ships are empty: shown on the map,
+            # but outside the model.
+            in_model = self._in_model(r)
             # At sea: judge the ship on what's still ahead of it (sunk costs ignored), not on
             # the decision at loading.
             div = self._diversion(r, guessed) if in_model else None
@@ -239,7 +271,7 @@ class Service:
                 "likely_lng": r["label"] == "LIKELY",
                 "updated": r.get("last_ts"),
                 "trail": r["trail"],
-                "region": region,   # "us_gulf" | "panama" | "hormuz" (chokepoint watch)
+                "region": region,   # us_gulf | panama | hormuz | florida | yucatan | gibraltar | channel | cape
             })
         out.sort(key=lambda s: (not s["likely_lng"], not s["disagrees"], s["name"] or ""))
         return out
@@ -251,7 +283,7 @@ class Service:
 
     def recommendations(self, mmsi: int) -> dict:
         ship = self._ship(mmsi)
-        div = self._diversion(ship, self._guess(ship)) if ship and ship.get("region") != "hormuz" else None
+        div = self._diversion(ship, self._guess(ship)) if ship and self._in_model(ship) else None
         return {"mmsi": mmsi,
                 "netbacks": recommendations(ORIGIN, self.today, self.route_states,
                                             self.prices, self.params),

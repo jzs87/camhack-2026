@@ -14,6 +14,8 @@ Run:
     python ais_lng_test.py                # record until Ctrl+C
     python ais_lng_test.py --minutes 120  # record for 2 hours, then report
     python ais_lng_test.py --report       # summarise what has been recorded
+    python -m backend.ais_lng_test --regions voyage --db ais_voyage.sqlite
+                                          # second recorder: ships mid-voyage
 
 Optional: put lng_carriers.txt next to this script, one ship name or MMSI
 per line, to mark known LNG carriers.
@@ -44,7 +46,18 @@ REGIONS = {
     "us_gulf": BOUNDING_BOX,
     "hormuz": [[24.5, 50.5], [27.5, 57.5]],     # Ras Laffan to the Strait of Hormuz
     "panama": [[7.5, -81.0], [10.5, -78.5]],    # both canal approaches
+    # Mid-voyage watch: coastal spots US cargoes pass on the way (free AIS is shore-based,
+    # so open ocean is out of reach). Run these in a second recorder: --regions voyage
+    "florida": [[23.0, -83.5], [26.5, -79.0]],      # Florida Straits: US Gulf -> Europe
+    "yucatan": [[20.0, -87.5], [23.0, -84.5]],      # Yucatan Channel: US Gulf -> Panama
+    "gibraltar": [[35.3, -7.0], [36.6, -5.0]],      # into the Med (Spain, Italy, Turkey)
+    "channel": [[48.5, -6.0], [52.2, 4.3]],         # Western Approaches to Rotterdam / Gate
+    "cape": [[-36.0, 16.5], [-33.5, 21.0]],         # Cape of Good Hope: Atlantic <-> Asia
 }
+REGION_GROUPS = {"voyage": ["florida", "yucatan", "gibraltar", "channel", "cape"],
+                 "core": ["us_gulf", "hormuz", "panama"]}
+MIN_POS_INTERVAL_S = 30        # busy areas: keep at most one position per ship every 30 s
+SMALL_SHIP_M = 200             # don't store positions of ships known to be shorter than this
 
 
 def region_of(lat, lon):
@@ -103,8 +116,14 @@ def now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def handle_message(msg, db):
-    """Store one aisstream message. Returns the message type it handled, or None."""
+_last_pos = {}      # mmsi -> time of the last stored position (throttle)
+_length = {}        # mmsi -> length from static data (skip small craft)
+
+
+def handle_message(msg, db, throttle_s=None):
+    """Store one aisstream message. Returns the message type it handled, or None.
+    throttle_s: keep at most one position per ship per that many seconds, and skip ships
+    known to be small (used by the live stream; tests store everything)."""
     mtype = msg.get("MessageType")
     meta = msg.get("MetaData") or {}
     body = (msg.get("Message") or {}).get(mtype) or {}
@@ -118,6 +137,13 @@ def handle_message(msg, db):
         lon = body.get("Longitude", meta.get("longitude"))
         if lat is None or lon is None or abs(lat) > 90 or abs(lon) > 180:
             return None
+        if throttle_s:
+            if (_length.get(mmsi) or 999) < SMALL_SHIP_M:
+                return None
+            now = time.time()
+            if now - _last_pos.get(mmsi, 0) < throttle_s:
+                return None
+            _last_pos[mmsi] = now
         db.execute(
             "INSERT INTO positions VALUES (?,?,?,?,?,?,?,?)",
             (mmsi, ts, lat, lon, body.get("Sog"), body.get("Cog"),
@@ -128,6 +154,8 @@ def handle_message(msg, db):
     if mtype == "ShipStaticData":
         dim = body.get("Dimension") or {}
         length = (dim.get("A") or 0) + (dim.get("B") or 0) or None
+        if length:
+            _length[mmsi] = length
         beam = (dim.get("C") or 0) + (dim.get("D") or 0) or None
         eta = body.get("Eta") or {}
         eta_s = None
@@ -178,6 +206,19 @@ US_LNG_PORT_WORDS = ("USSAB", "USNSS", "USLCH", "USCRP", "USFPO", "USPTA", "SABI
                      "CORPUS", "PLAQUEMINES", "RAS LAFFAN", "QARLF")
 
 
+def heading_to_import_region(dest):
+    """'Europe' / 'Asia' if the destination is an LNG import market, else None (needs the repo)."""
+    try:
+        from backend.destinations import guess_dest
+    except ImportError:
+        try:
+            from destinations import guess_dest
+        except ImportError:
+            return None
+    region = guess_dest(dest)
+    return region if region in ("Europe", "Asia") else None
+
+
 def heading_to_lng_port(dest):
     d = (dest or "").upper().replace(" ", "")
     return any(w.replace(" ", "") in d for w in US_LNG_PORT_WORDS)
@@ -212,7 +253,10 @@ def classify(row, names):
     arriving = bool(lng_shape) and heading_to_lng_port(row.get("destination"))
     if arriving:
         reasons.append("LNG-carrier size, heading to an LNG port ({})".format(row.get("destination")))
-    if on_list or (at_terminal and big and moored) or arriving:
+    delivering = bool(lng_shape) and heading_to_import_region(row.get("destination"))
+    if delivering:
+        reasons.append("LNG-carrier size, heading to {} ({})".format(delivering, row.get("destination")))
+    if on_list or (at_terminal and big and moored) or arriving or delivering:
         return "LIKELY", reasons
     if reasons:
         return "POSSIBLE", reasons
@@ -319,7 +363,7 @@ async def stream(api_key, minutes, db, names, regions=None):
                         print("Server error:", msg)
                         print("Check that your API key is correct.")
                         return
-                    t = handle_message(msg, db)
+                    t = handle_message(msg, db, throttle_s=MIN_POS_INTERVAL_S)
                     if t:
                         counts[t] += 1
                     if time.time() - last_print >= 60:
@@ -348,11 +392,14 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--report", action="store_true", help="summarise recorded data and exit")
     ap.add_argument("--minutes", type=float, default=None, help="stop after N minutes")
-    ap.add_argument("--regions", default=",".join(REGIONS),
-                    help="comma-separated areas to watch (default: %(default)s)")
+    ap.add_argument("--regions", default="core",
+                    help="comma-separated areas or groups to watch: " + ", ".join(REGIONS)
+                         + "; groups: core (us_gulf, hormuz, panama), voyage (mid-voyage spots)")
+    ap.add_argument("--db", default=str(DB_PATH),
+                    help="SQLite file to write (run a second recorder into its own file)")
     args = ap.parse_args()
 
-    db = open_db()
+    db = open_db(args.db)
     names = load_names()
     if names:
         print("Loaded {} names from {}".format(len(names), NAMES_PATH.name))
@@ -365,7 +412,8 @@ def main():
     if not key:
         sys.exit("No API key given.")
     try:
-        regions = [r.strip() for r in args.regions.split(",") if r.strip()]
+        regions = [x for r in args.regions.split(",") if r.strip()
+                   for x in REGION_GROUPS.get(r.strip(), [r.strip()])]
         unknown = [r for r in regions if r not in REGIONS]
         if unknown:
             sys.exit("Unknown region(s): {}. Choose from: {}".format(", ".join(unknown), ", ".join(REGIONS)))

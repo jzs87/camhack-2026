@@ -66,3 +66,5 @@ Neerav reaches the API at `http://<user's IP>:8000` (`ipconfig getifaddr en0`); 
 ## Rules the team agreed
 
 Never invent a number; label estimates (`estimate`/`estimated` flags); every historical row has a `source_url`; keep API keys and `*.sqlite` out of git; stick to your own files to avoid merge conflicts; no new contract fields without telling Neerav (note them under the plan's contract).
+
+| Voyage recorder | Second recorder for mid-voyage spots (Florida Straits, Yucatan, Gibraltar, Channel, Cape): run from the repo with `--regions voyage --db ~/Documents/CamHack\ 2026/ais_voyage.sqlite`. The API reads it when `AIS_DB_EXTRA` points at that file. Positions are throttled to one per ship per 30 s and small craft are skipped. LNG-shaped ships declaring a European or Asian import port now count as LIKELY. Ships in these areas with draught under 10.5 m are treated as empty (shown, not priced) |
