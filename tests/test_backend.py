@@ -99,9 +99,12 @@ def test_explain_disagreeing_ship(svc):
     best = svc.best_dest()
     mmsi = 2 if best == "Europe" else 1
     e = svc.explain(mmsi)
-    assert set(e) == {"mmsi", "gap", "gap_usd", "reasons", "summary"}
+    assert set(e) == {"mmsi", "gap", "gap_usd", "reasons", "summary", "method"}
     assert e["gap"] > 0 and e["summary"].startswith("Possible reasons")
-    assert all(set(r) == {"factor", "effect", "signal"} for r in e["reasons"])
+    assert all(set(r) == {"factor", "effect", "effect_usd", "signal"} for r in e["reasons"])
+    bars = [r for r in e["reasons"] if r["effect"] is not None]
+    assert sum(r["effect_usd"] for r in bars) == e["gap_usd"]          # the bars add up to the headline
+    assert abs(sum(r["effect"] for r in bars) - e["gap"]) < 0.002
 
 
 def test_explain_route_constraint_shows_up(svc):
@@ -135,7 +138,7 @@ def test_devserver_end_to_end(svc):
         req = urllib.request.Request(base + "/api/routes", data=json.dumps({"suez": "open"}).encode(),
                                      headers={"Content-Type": "application/json"}, method="POST")
         assert json.loads(urllib.request.urlopen(req).read())["suez"] == "open"
-        assert len(get("/api/route_lines")) == 7
+        assert len(get("/api/route_lines")) == 4   # US routes only
         assert "reasons" in get("/api/explain?mmsi=2")
         with pytest.raises(urllib.error.HTTPError):
             get("/api/events/2022")
@@ -231,7 +234,9 @@ def test_decision_lag_when_old_prices_favoured_the_ship(tmp_path, svc):
     s = lag_service(tmp_path, svc, rows)
     e = s.explain(2)
     lag = next(r for r in e["reasons"] if r["factor"] == "Decision lag")
-    assert lag["effect"] == e["gap"]                 # on the old prices the ship was the best choice
+    assert lag["effect"] > e["gap"] / 2              # older prices explain most of the gap
+    bars = [r for r in e["reasons"] if r["effect"] is not None]
+    assert sum(r["effect_usd"] for r in bars) == e["gap_usd"]
     assert "picks Asia, which matches the ship" in lag["signal"]
     assert "2026-10" in lag["signal"] and "30 days: Asia" in lag["signal"]
     assert e["reasons"][0]["factor"] == "Decision lag"   # biggest measured factor first

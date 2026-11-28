@@ -391,7 +391,8 @@ class Service:
         return dict(self.route_states)
 
     def route_lines(self) -> list[dict]:
-        return [r.to_dict() for r in R.ROUTES]
+        # US routes only: the model prices US cargoes, so Qatari routes stay off the map.
+        return [r.to_dict() for r in R.ROUTES if r.origin == ORIGIN]
 
     # ---------- /api/explain ----------
 
@@ -437,56 +438,109 @@ class Service:
                            f"{div['best_dest']} pays about ${div['gain_usd'] / 1e6:.1f}m more: worth diverting."}
 
         gap = self._gap(opts, actual)
-        reasons = []
-
-        # 1. Arrival vs today's prices: does the ship's choice look right on spot prices?
-        spot_opts = self._options()
-        for o in spot_opts:
-            o.netback = o.netback_spot
-        g = self._gap(spot_opts, actual)
-        if g is not None:
-            oos = out_of_sync(opts)
-            reasons.append({"factor": "Arrival vs today's prices", "effect": round(gap - g, 3),
-                            "signal": (f"Today's prices pick {oos['spot_pick']}, arrival-date prices pick "
-                                       f"{oos['arrival_pick']}") if oos else
-                                      "Today's and arrival-date prices pick the same market"})
-
-        # 2. Route constraints: would all-open routes close the gap?
-        g = self._gap(self._options(states=R.default_states()), actual)
-        if g is not None:
-            shut = [c for c, s in self.route_states.items() if s != R.OPEN]
-            reasons.append({"factor": "Route constraints", "effect": round(gap - g, 3),
-                            "signal": ("Not fully open: " + ", ".join(f"{c} ({self.route_states[c]})" for c in shut))
-                                      if shut else "All chokepoints open"})
-
-        # 3. Shipping cost and time: freight at its 90-day median instead of today's rate.
         median = load_freight_median(self.data_dir / "freight_points.csv", self.today)
+        effects, rest = self._split_gap(gap, actual, median)
+        signals = {}
+
+        oos = out_of_sync(opts)
+        signals["spot"] = ("Arrival vs today's prices",
+                           f"Today's prices pick {oos['spot_pick']}, arrival-date prices pick {oos['arrival_pick']}"
+                           if oos else "Today's and arrival-date prices pick the same market")
+        shut = [c for c, s in self.route_states.items() if s != R.OPEN]
+        signals["routes"] = ("Route constraints",
+                             ("Not fully open: " + ", ".join(f"{c} ({self.route_states[c]})" for c in shut))
+                             if shut else "All chokepoints open")
         if median is not None:
-            g = self._gap(self._options(params=self.params.with_(charter_per_day=median)), actual)
-            if g is not None:
-                reasons.append({"factor": "Shipping cost and time", "effect": round(gap - g, 3),
-                                "signal": f"Charter ${self.params.charter_per_day:,.0f}/day vs 90-day median ${median:,.0f}"})
+            signals["freight"] = ("Shipping cost and time",
+                                  f"Charter ${self.params.charter_per_day:,.0f}/day vs 90-day median ${median:,.0f}")
+        lag = self._decision_lag(gap, actual)
+        signals["lag"] = (lag["factor"], lag["signal"])
 
-        # 4. Decision lag: re-run the model as if the cargo were sold ~45 days ago, on the
-        #    prices of that month. Effect = how much of today's gap disappears on those prices.
-        reasons.append(self._decision_lag(gap, actual))
-        if div and div["divert"]:
-            reasons.append({"factor": "Diversion now", "effect": None,
-                            "signal": f"From its current position, turning to {div['best_dest']} "
-                                      f"({div['best_route']}) would still earn about ${div['gain_usd'] / 1e6:.1f}m more"})
-        reasons.append({"factor": "Contracts", "effect": None,
-                        "signal": "Most US LNG is sold under long-term contracts; the buyer picks the port"})
+        reasons = []
+        for key, (factor, signal) in signals.items():
+            e = effects.get(key)
+            if key in effects and abs(e) < 0.005:
+                continue
+            reasons.append({"factor": factor, "effect": e, "signal": signal})
+        reasons.append({"factor": "Contracts and other reasons", "effect": rest,
+                        "signal": "What is left once the reasons above are taken away. Most US LNG is sold "
+                                  "under long-term contracts and the buyer picks the port"})
+        for r in reasons:
+            r["effect_usd"] = None if r["effect"] is None else round(r["effect"] * self.params.cargo_mmbtu)
 
-        numbered = sorted((r for r in reasons if r["effect"] is not None and r["effect"] > 0.005),
+        numbered = sorted((r for r in reasons if r["effect"] is not None),
                           key=lambda r: r["effect"], reverse=True)
         unnumbered = [r for r in reasons if r["effect"] is None]
-        top = numbered[0]["factor"].lower() if numbered else "contracts or timing we can't see"
+        if div and div["divert"]:
+            unnumbered.append({"factor": "Diversion now", "effect": None, "effect_usd": None,
+                               "signal": f"From its current position, turning to {div['best_dest']} "
+                                         f"({div['best_route']}) would still earn about ${div['gain_usd'] / 1e6:.1f}m more"})
+        measured = [r for r in numbered if r["factor"] != "Contracts and other reasons" and r["effect"] > 0]
+        top = measured[0]["factor"].lower() if measured else "contracts or timing we can't see"
         gap_usd = round(gap * self.params.cargo_mmbtu)
+        # Make the dollar bars add up exactly to the headline after rounding.
+        for r in numbered:
+            if r["factor"] == "Contracts and other reasons":
+                r["effect_usd"] += gap_usd - sum(x["effect_usd"] for x in numbered)
         summary = (f"Possible reasons: heading to {actual}, but {model_pick} would earn about "
                    f"${gap_usd / 1e6:.1f}m more profit on this cargo (${gap:.2f}/MMBtu). "
                    f"Biggest measurable factor: {top}.")
         return {"mmsi": mmsi, "gap": round(gap, 3), "gap_usd": gap_usd,
-                "reasons": numbered + unnumbered, "summary": summary}
+                "reasons": numbered + unnumbered, "summary": summary,
+                "method": ("The bars add up to the gap. Each reason's bar is its average effect over every order "
+                           "in which the reasons could be taken away (a Shapley split), so overlaps are shared "
+                           "fairly. A negative bar is a reason that pushes the other way.")}
+
+    def _gap_without(self, removed: frozenset, actual: str, median: float | None) -> float | None:
+        """The gap with some reasons taken away: spot prices, open routes, median freight, older prices."""
+        states = R.default_states() if "routes" in removed else self.route_states
+        params = self.params.with_(charter_per_day=median) if "freight" in removed else self.params
+        if "lag" in removed:
+            if self.monthly_prices is None:
+                return None
+            try:
+                opts = evaluate(ORIGIN, self.today - timedelta(days=DECISION_LAG_DAYS), states,
+                                self.monthly_prices, params)
+            except KeyError:
+                return None
+        else:
+            opts = self._options(states=states, params=params)
+        if "spot" in removed:
+            if any(o.netback_spot is None for o in opts):
+                return None
+            for o in opts:
+                o.netback = o.netback_spot
+        return self._gap(opts, actual)
+
+    def _split_gap(self, gap: float, actual: str, median: float | None) -> tuple[dict, float]:
+        """Shapley split of the gap over the reasons we can measure; returns (effects, what's left)."""
+        from itertools import combinations
+        from math import factorial
+        factors = ["spot", "routes", "freight", "lag"]
+        if median is None:
+            factors.remove("freight")
+        while True:
+            memo = {}
+            for k in range(len(factors) + 1):
+                for c in combinations(factors, k):
+                    memo[frozenset(c)] = gap if k == 0 else self._gap_without(frozenset(c), actual, median)
+            bad = [f for f in factors if memo[frozenset([f])] is None]
+            if not bad and all(v is not None for v in memo.values()):
+                break
+            factors.remove(bad[0] if bad else factors[-1])
+        n = len(factors)
+        effects = {}
+        for f in factors:
+            others = [x for x in factors if x != f]
+            total = 0.0
+            for k in range(n):
+                for c in combinations(others, k):
+                    w = factorial(k) * factorial(n - k - 1) / factorial(n)
+                    s = frozenset(c)
+                    total += w * (memo[s] - memo[s | {f}])
+            effects[f] = round(total, 3)
+        rest = round(gap - sum(effects.values()), 3)
+        return effects, rest
 
     def _lagged(self, days: int):
         """Options as the model saw them `days` before today, on monthly price history; None if no data."""
