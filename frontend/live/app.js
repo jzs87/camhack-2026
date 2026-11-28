@@ -536,7 +536,7 @@
           <div><b>${pct(lag.eu_share_when_eu)}</b><span>of US cargoes went to Europe in months the model said Europe</span></div>
           <div><b class="muted">${pct(lag.eu_share_when_asia)}</b><span>in months it said Asia</span></div>
         </div>
-        ${lag.corr_model != null && lag.corr_price_gap != null ? `<p class="sy-small">It also tracks real flows better than the plain price gap does: correlation <b>${lag.corr_model.toFixed(2)}</b> vs ${lag.corr_price_gap.toFixed(2)}, ${lag.months} ${pl(lag.months, 'month', 'months')} ahead. Shipping costs, routes and voyage time are what make the difference.</p>` : ''}
+        ${lag.corr_model != null && lag.corr_price_gap != null ? `<p class="sy-small">It also tracks real flows better than the plain price gap does: correlation <b>${lag.corr_model.toFixed(2)}</b> vs ${lag.corr_price_gap.toFixed(2)}, each at its best timing (1 is a perfect match). Cargoes follow within about a month. Shipping costs, routes and voyage time are what make the difference.</p>` : ''}
       </div>` : ''}
       <div class="sy-who"><h3>Who this helps</h3>
         <p><b>Traders</b> see which cargoes to turn round and what each turn is worth. <b>Analysts</b> see shifts in supply weeks before the official data. <b>Governments</b> see how much supply follows price and how much is locked in, ahead of a winter crisis.</p>
