@@ -425,3 +425,5 @@ body.mode-2022 #err, body.mode-2022 .leaflet-control-zoom { display: none; }
 .sy-facts li { margin-bottom: 4px; } .sy-facts b { color: var(--ink); }
 .sy-who summary { cursor: pointer; font: 600 14px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
 .sy-who p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.45; }
+
+.tag-charter { font: 600 11px var(--f-display); letter-spacing: .08em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; background: rgba(240,178,71,.15); color: var(--as); border: 1px solid rgba(240,178,71,.5); margin-left: 6px; }

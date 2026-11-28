@@ -158,7 +158,7 @@
       <span class="sname">${esc(s.name)}</span>
       <span class="sdest">${s.guessed_dest ? '→ <b class="' + destCls(s.guessed_dest) + '">' + esc(s.guessed_dest) + '</b>' : '<span class="muted">no destination</span>'}</span>
       <span class="spick">${s.best_dest ? 'model: <b class="' + destCls(s.best_dest) + '">' + esc(s.best_dest) + '</b>' : '<span class="muted">outside model</span>'}</span>
-      <span class="stags"><span class="tag-area">${esc(where(s))}</span>${isEstimated(s) ? '<span class="tag-est">estimated</span>' : ''}${
+      <span class="stags"><span class="tag-area">${esc(where(s))}</span>${s.contract ? `<span class="tag-charter" title="${esc(s.contract.charterer)}">charter: ${esc(s.contract.charterer.split(' (')[0].replace(/ & Co\.?$/, ''))}</span>` : ''}${isEstimated(s) ? '<span class="tag-est">estimated</span>' : ''}${
         s.divert_gain_usd ? `<span class="tag-div">turn → ${esc(s.best_dest)}: +${money(s.divert_gain_usd)}</span>` : ''}</span>
     </button></li>`;
   }
@@ -337,6 +337,7 @@
         <div class="wide"><dt>Cargo</dt><dd>${recs && recs.mmsi === s.mmsi && recs.cargo
           ? `about ${Math.round(recs.cargo.m3 / 1000)},000 m³ <span class="muted">(${esc(recs.cargo.estimated ? 'estimated from ship size: ' + recs.cargo.class : 'standard size: ship size not known')})</span>`
           : s.cargo_m3 ? `about ${Math.round(s.cargo_m3 / 1000)},000 m³` : '—'}</dd></div>
+        ${s.contract ? `<div class="wide"><dt>Charter</dt><dd><b>${esc(s.contract.charterer)}</b>. ${esc(s.contract.about)}. <a href="${esc(s.contract.source)}" target="_blank" rel="noopener">source</a><br><span class="muted">The charterer chooses where the cargo goes, often to its own buyers, whatever prices say.</span></dd></div>` : ''}
         <div class="wide"><dt>Position</dt><dd>${isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}. Since then we think it has moved ${esc(movedText(s))} along its route: the dotted line runs from its last real position (hollow circle) to the ship` : 'Reported by AIS'}</dd></div>
       </dl>
       ${extras(s)}
