@@ -33,12 +33,30 @@ CHOKEPOINTS: dict[str, Chokepoint] = {
 # Extra cost of a restricted chokepoint, per transit (editable).
 RESTRICTED_EXTRA_WAIT_DAYS = 5.0
 RESTRICTED_EXTRA_COST_USD = 300_000   # extra fees + war-risk insurance (illustrative)
-# Per-chokepoint overrides: (extra wait days, extra cost per transit).
-# Panama 2026: one LNG slot a day, waits of up to 11 days without a reservation, and slot
-# auctions up to $5.3m (Argus via Hellenic Shipping News, 27 Aug 2026). A spot cargo without a
-# slot waits rather than paying the auction, so restricted Panama = 2 + 9 = 11 days.
-RESTRICTED_EXTRA = {"panama": (9.0, 0.0)}
-RESTRICTED_SOURCES = {"panama": "https://www.hellenicshippingnews.com/sk-gas-pays-record-panama-canal-transit-fee/"}
+# Per-chokepoint ways through when restricted: (extra wait days, extra cost, what the ship does).
+# The model takes whichever costs less for that leg, valuing a day at charter rate (+ boil-off of
+# the cargo when laden). Panama 2026: ships without a booked slot waited 17 days in September vs
+# 2 in February (Argus via Bloomberg/OilPrice, 19 Sep 2026); queue-jump auctions averaged above
+# $1m in August. So laden, a $27/MMBtu cargo buys a slot; empty on the way back, it queues.
+RESTRICTED_OPTIONS = {"panama": ((15.0, 0.0, "queue"), (0.0, 1_000_000.0, "auction slot"))}
+RESTRICTED_SOURCES = {"panama": "https://www.nakedcapitalism.com/2026/09/global-shipping-costs-explode-as-hormuz-disruptions-hit-key-trade-routes.html"}
+
+
+def passage(chokepoints, states: dict[str, str], day_cost: float = 0.0) -> tuple[float, float, list[str]]:
+    """(wait days, fees, choices) through `chokepoints`, taking the cheaper way through each
+    restricted one when a day is worth `day_cost` dollars."""
+    wait, fees, choices = 0.0, 0.0, []
+    for c in chokepoints:
+        wait += CHOKEPOINTS[c].wait_days
+        fees += CHOKEPOINTS[c].fee_usd
+        if states.get(c, OPEN) == RESTRICTED:
+            opts = RESTRICTED_OPTIONS.get(c, ((RESTRICTED_EXTRA_WAIT_DAYS, RESTRICTED_EXTRA_COST_USD, "restricted"),))
+            d, cost, what = min(opts, key=lambda o: o[0] * day_cost + o[1])
+            wait += d
+            fees += cost
+            choices.append(f"{c}: {what}")
+    return wait, fees, choices
+
 
 TERMINALS = {
     "us_gulf": {"name": "Sabine Pass", "lat": 29.73, "lon": -93.87},
@@ -144,22 +162,12 @@ def closed_by(route: Route, states: dict[str, str]) -> list[str]:
     return [c for c in route.chokepoints if states.get(c, OPEN) == CLOSED]
 
 
-def wait_days_one_way(route: Route, states: dict[str, str]) -> float:
-    total = 0.0
-    for c in route.chokepoints:
-        total += CHOKEPOINTS[c].wait_days
-        if states.get(c, OPEN) == RESTRICTED:
-            total += RESTRICTED_EXTRA.get(c, (RESTRICTED_EXTRA_WAIT_DAYS, 0))[0]
-    return total
+def wait_days_one_way(route: Route, states: dict[str, str], day_cost: float = 0.0) -> float:
+    return passage(route.chokepoints, states, day_cost)[0]
 
 
-def transit_cost_one_way(route: Route, states: dict[str, str]) -> float:
-    total = 0.0
-    for c in route.chokepoints:
-        total += CHOKEPOINTS[c].fee_usd
-        if states.get(c, OPEN) == RESTRICTED:
-            total += RESTRICTED_EXTRA.get(c, (0, RESTRICTED_EXTRA_COST_USD))[1]
-    return total
+def transit_cost_one_way(route: Route, states: dict[str, str], day_cost: float = 0.0) -> float:
+    return passage(route.chokepoints, states, day_cost)[1]
 
 
 def routes_from(origin: str) -> list[Route]:

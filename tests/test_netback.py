@@ -31,8 +31,8 @@ def test_closing_a_chokepoint_removes_its_routes():
 
 
 def test_restricted_costs_more_and_takes_longer():
-    o_open = next(o for o in evaluate("us_gulf", DAY, {}, flat()) if o.route == "Panama")
-    o_res = next(o for o in evaluate("us_gulf", DAY, {"panama": "restricted"}, flat()) if o.route == "Panama")
+    o_open = next(o for o in evaluate("us_gulf", DAY, {}, flat()) if o.route == "Suez")
+    o_res = next(o for o in evaluate("us_gulf", DAY, {"suez": "restricted"}, flat()) if o.route == "Suez")
     assert o_res.days > o_open.days
     assert o_res.voyage_cost_usd > o_open.voyage_cost_usd
     assert o_res.netback < o_open.netback
@@ -101,11 +101,19 @@ def test_regas_fee_only_comes_off_ttf_not_jkm():
     assert dear["Asia"] == base["Asia"]
 
 
-def test_restricted_panama_means_an_eleven_day_wait():
+def test_restricted_panama_valuable_cargo_buys_a_slot_empty_ship_queues():
     from engine import routes as R
-    pan = R.ROUTES_BY_ID["usg_asia_panama"]
-    assert R.wait_days_one_way(pan, {"panama": "restricted"}) == 11.0
-    assert R.transit_cost_one_way(pan, {"panama": "restricted"}) == R.CHOKEPOINTS["panama"].fee_usd
+    pan = R.ROUTES_BY_ID["usg_asia_panama"]["chokepoints"] if False else R.ROUTES_BY_ID["usg_asia_panama"].chokepoints
+    st = {"panama": "restricted"}
+    laden_day = 31_000 + 0.001 * 3_600_000 * 27.0        # charter + a $27 cargo boiling off
+    wait, fees, how = R.passage(pan, st, laden_day)
+    assert how == ["panama: auction slot"] and wait == 2.0 and fees == 500_000 + 1_000_000
+    wait, fees, how = R.passage(pan, st, 31_000)          # empty: charter only
+    assert how == ["panama: queue"] and wait == 17.0 and fees == 500_000
+    cheap = evaluate("us_gulf", DAY, st, flat(ttf=3.0, jkm=3.5))
+    dear = evaluate("us_gulf", DAY, st, flat())
+    days = lambda opts: next(o.days for o in opts if o.route == "Panama")
+    assert days(cheap) > days(dear)                       # cheap gas: worth queueing instead
 
 
 def test_fuel_is_only_charged_on_the_ballast_leg():

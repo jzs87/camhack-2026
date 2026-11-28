@@ -75,8 +75,10 @@ def options_from(origin: str, pos: tuple[float, float], today: date, states, pri
         hub = R.DESTINATIONS[route.destination]["hub"]
         nm, joined = remaining_on_route(route, pos)
         ahead = chokepoints_ahead(route, joined)
-        wait = sum(R.CHOKEPOINTS[c].wait_days + (R.RESTRICTED_EXTRA.get(c, (R.RESTRICTED_EXTRA_WAIT_DAYS, 0))[0]
-                                                 if states.get(c) == R.RESTRICTED else 0) for c in ahead)
+        spot = prices.spot(hub, today).price
+        laden_day = p.charter_per_day + p.boiloff_per_day * p.cargo_mmbtu * spot
+        wait, ahead_fees, _ = R.passage(ahead, states, laden_day)
+        home_wait, home_fees, _ = R.passage(route.chokepoints, states, p.charter_per_day)
         sea = nm / (p.speed_kn * 24)
         days = sea + wait
         arrival = today + timedelta(days=round(days))
@@ -84,12 +86,9 @@ def options_from(origin: str, pos: tuple[float, float], today: date, states, pri
         boiloff = p.boiloff_per_day * days
         vb = ballast_speed(p)
         home_sea = route.distance_nm / (vb * 24)
-        home_wait = R.wait_days_one_way(route, states)
-        transit_fee = lambda cs: sum(R.CHOKEPOINTS[c].fee_usd + (R.RESTRICTED_EXTRA.get(
-            c, (0, R.RESTRICTED_EXTRA_COST_USD))[1] if states.get(c) == R.RESTRICTED else 0) for c in cs)
         cost = (p.charter_per_day * (days + (home_sea + home_wait if p.return_leg else 0))
                 + (p.fuel_per_day * (home_sea * (vb / p.speed_kn) ** 3 + home_wait) if p.return_leg else 0)
-                + transit_fee(ahead) + (transit_fee(route.chokepoints) if p.return_leg else 0)
+                + ahead_fees + (home_fees if p.return_leg else 0)
                 + p.port_fees_usd)
         fin = financing_cost(price, boiloff, days, p, hub)
         netback = (_revenue(price, boiloff, p, hub) - fin - cost) / p.cargo_mmbtu
