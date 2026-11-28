@@ -1,0 +1,678 @@
+{
+ "months": [
+  "2021-01",
+  "2026-09"
+ ],
+ "n_months": 69,
+ "correlation_by_lag": {
+  "0": 0.394,
+  "1": 0.44,
+  "2": 0.371,
+  "3": 0.294
+ },
+ "best_lag_months": 1,
+ "direction": {
+  "signals": 61,
+  "same_month": 34,
+  "same_month_rate": 0.557,
+  "signals_next": 60,
+  "next_month": 33,
+  "next_month_rate": 0.55,
+  "chance": 0.5,
+  "noise_usd_mmbtu": 0.25
+ },
+ "europe_share_when_model_picks": {
+  "Europe": 0.7487,
+  "Asia": 0.6061
+ },
+ "months_model_picked": {
+  "Europe": 24,
+  "Asia": 45
+ },
+ "baseline_raw_spread": {
+  "what": "TTF - JKM, same month: prices only, no shipping cost, routes or voyage time",
+  "correlation_by_lag": {
+   "0": 0.364,
+   "1": 0.322,
+   "2": 0.275,
+   "3": 0.207
+  },
+  "europe_share_when_it_picks": {
+   "Europe": 0.7718,
+   "Asia": 0.5897
+  },
+  "months_picked": {
+   "Europe": 25,
+   "Asia": 44
+  }
+ },
+ "rows": [
+  {
+   "month": "2021-01",
+   "gap": 0.657,
+   "model_best": "Europe",
+   "spread": -1.602,
+   "europe_share": 0.238,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2021-02",
+   "gap": -2.214,
+   "model_best": "Asia",
+   "spread": -0.037,
+   "europe_share": 0.6797,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2021-03",
+   "gap": -3.67,
+   "model_best": "Asia",
+   "spread": -0.893,
+   "europe_share": 0.4971,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2021-04",
+   "gap": -5.228,
+   "model_best": "Asia",
+   "spread": -1.748,
+   "europe_share": 0.4541,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2021-05",
+   "gap": -5.049,
+   "model_best": "Asia",
+   "spread": -1.492,
+   "europe_share": 0.3588,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2021-06",
+   "gap": -6.956,
+   "model_best": "Asia",
+   "spread": -2.809,
+   "europe_share": 0.197,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2021-07",
+   "gap": -16.966,
+   "model_best": "Asia",
+   "spread": -2.246,
+   "europe_share": 0.2696,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2021-08",
+   "gap": -15.05,
+   "model_best": "Asia",
+   "spread": -2.793,
+   "europe_share": 0.2541,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2021-09",
+   "gap": -11.365,
+   "model_best": "Asia",
+   "spread": -8.255,
+   "europe_share": 0.3904,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2021-10",
+   "gap": -4.353,
+   "model_best": "Asia",
+   "spread": 1.053,
+   "europe_share": 0.4257,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2021-11",
+   "gap": -2.433,
+   "model_best": "Asia",
+   "spread": -8.322,
+   "europe_share": 0.5161,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2021-12",
+   "gap": 11.188,
+   "model_best": "Europe",
+   "spread": 7.532,
+   "europe_share": 0.6901,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2022-01",
+   "gap": -5.533,
+   "model_best": "Asia",
+   "spread": 3.551,
+   "europe_share": 0.8143,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2022-02",
+   "gap": 7.221,
+   "model_best": "Europe",
+   "spread": -0.72,
+   "europe_share": 0.7785,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2022-03",
+   "gap": 17.944,
+   "model_best": "Europe",
+   "spread": 6.958,
+   "europe_share": 0.7804,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2022-04",
+   "gap": -4.698,
+   "model_best": "Asia",
+   "spread": 7.673,
+   "europe_share": 0.7869,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2022-05",
+   "gap": -11.066,
+   "model_best": "Asia",
+   "spread": 5.095,
+   "europe_share": 0.7496,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2022-06",
+   "gap": -17.838,
+   "model_best": "Asia",
+   "spread": -5.103,
+   "europe_share": 0.6763,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2022-07",
+   "gap": -1.871,
+   "model_best": "Asia",
+   "spread": 9.104,
+   "europe_share": 0.6894,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2022-08",
+   "gap": 31.415,
+   "model_best": "Europe",
+   "spread": 16.096,
+   "europe_share": 0.6741,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2022-09",
+   "gap": 26.91,
+   "model_best": "Europe",
+   "spread": 20.38,
+   "europe_share": 0.7815,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2022-10",
+   "gap": 6.076,
+   "model_best": "Europe",
+   "spread": 11.488,
+   "europe_share": 0.6771,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2022-11",
+   "gap": 6.511,
+   "model_best": "Europe",
+   "spread": 2.412,
+   "europe_share": 0.7654,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2022-12",
+   "gap": 17.04,
+   "model_best": "Europe",
+   "spread": 6.53,
+   "europe_share": 0.7627,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2023-01",
+   "gap": 5.931,
+   "model_best": "Europe",
+   "spread": 1.16,
+   "europe_share": 0.7579,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2023-02",
+   "gap": 3.154,
+   "model_best": "Europe",
+   "spread": 2.177,
+   "europe_share": 0.8071,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2023-03",
+   "gap": 2.379,
+   "model_best": "Europe",
+   "spread": 0.297,
+   "europe_share": 0.8251,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2023-04",
+   "gap": 1.883,
+   "model_best": "Europe",
+   "spread": 1.97,
+   "europe_share": 0.7987,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2023-05",
+   "gap": -1.947,
+   "model_best": "Asia",
+   "spread": 0.824,
+   "europe_share": 0.7758,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2023-06",
+   "gap": -2.154,
+   "model_best": "Asia",
+   "spread": -1.89,
+   "europe_share": 0.6189,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2023-07",
+   "gap": -4.302,
+   "model_best": "Asia",
+   "spread": -1.375,
+   "europe_share": 0.5517,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2023-08",
+   "gap": -5.603,
+   "model_best": "Asia",
+   "spread": -2.008,
+   "europe_share": 0.593,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2023-09",
+   "gap": -5.859,
+   "model_best": "Asia",
+   "spread": -3.081,
+   "europe_share": 0.6359,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2023-10",
+   "gap": -1.336,
+   "model_best": "Asia",
+   "spread": -3.15,
+   "europe_share": 0.7091,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2023-11",
+   "gap": 3.071,
+   "model_best": "Europe",
+   "spread": -1.65,
+   "europe_share": 0.7247,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2023-12",
+   "gap": 2.07,
+   "model_best": "Europe",
+   "spread": -0.014,
+   "europe_share": 0.7266,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2024-01",
+   "gap": 0.536,
+   "model_best": "Europe",
+   "spread": 0.03,
+   "europe_share": 0.7881,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2024-02",
+   "gap": -1.266,
+   "model_best": "Asia",
+   "spread": -0.221,
+   "europe_share": 0.7059,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2024-03",
+   "gap": -2.701,
+   "model_best": "Asia",
+   "spread": -0.981,
+   "europe_share": 0.6538,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2024-04",
+   "gap": -2.867,
+   "model_best": "Asia",
+   "spread": -1.25,
+   "europe_share": 0.5881,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2024-05",
+   "gap": -2.317,
+   "model_best": "Asia",
+   "spread": -1.782,
+   "europe_share": 0.4489,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2024-06",
+   "gap": -2.484,
+   "model_best": "Asia",
+   "spread": -1.766,
+   "europe_share": 0.5008,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2024-07",
+   "gap": -3.513,
+   "model_best": "Asia",
+   "spread": -2.178,
+   "europe_share": 0.4201,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2024-08",
+   "gap": -0.572,
+   "model_best": "Asia",
+   "spread": -1.715,
+   "europe_share": 0.4721,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2024-09",
+   "gap": -2.372,
+   "model_best": "Asia",
+   "spread": -1.341,
+   "europe_share": 0.5393,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2024-10",
+   "gap": -1.787,
+   "model_best": "Asia",
+   "spread": -0.7,
+   "europe_share": 0.609,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2024-11",
+   "gap": -0.126,
+   "model_best": "Asia",
+   "spread": -0.998,
+   "europe_share": 0.7093,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2024-12",
+   "gap": -0.39,
+   "model_best": "Asia",
+   "spread": -0.383,
+   "europe_share": 0.8132,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2025-01",
+   "gap": 0.989,
+   "model_best": "Europe",
+   "spread": 0.233,
+   "europe_share": 0.9184,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2025-02",
+   "gap": 2.437,
+   "model_best": "Europe",
+   "spread": 1.525,
+   "europe_share": 0.9083,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2025-03",
+   "gap": 1.671,
+   "model_best": "Europe",
+   "spread": 0.149,
+   "europe_share": 0.8322,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2025-04",
+   "gap": -0.878,
+   "model_best": "Asia",
+   "spread": 0.356,
+   "europe_share": 0.7534,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2025-05",
+   "gap": -1.315,
+   "model_best": "Asia",
+   "spread": -0.532,
+   "europe_share": 0.7442,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2025-06",
+   "gap": 0.405,
+   "model_best": "Europe",
+   "spread": -0.83,
+   "europe_share": 0.7691,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2025-07",
+   "gap": 0.538,
+   "model_best": "Europe",
+   "spread": -0.424,
+   "europe_share": 0.7247,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2025-08",
+   "gap": 0.253,
+   "model_best": "Europe",
+   "spread": -0.05,
+   "europe_share": 0.7629,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2025-09",
+   "gap": 0.262,
+   "model_best": "Europe",
+   "spread": 0.075,
+   "europe_share": 0.7672,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2025-10",
+   "gap": -0.056,
+   "model_best": "Asia",
+   "spread": -0.109,
+   "europe_share": 0.79,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2025-11",
+   "gap": -0.466,
+   "model_best": "Asia",
+   "spread": -0.636,
+   "europe_share": 0.8179,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2025-12",
+   "gap": -1.874,
+   "model_best": "Asia",
+   "spread": -0.127,
+   "europe_share": 0.8635,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2026-01",
+   "gap": -7.348,
+   "model_best": "Asia",
+   "spread": 0.21,
+   "europe_share": 0.9343,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2026-02",
+   "gap": -1.969,
+   "model_best": "Asia",
+   "spread": 0.542,
+   "europe_share": 0.8317,
+   "jkm_estimated": false,
+   "spread_best": "Europe"
+  },
+  {
+   "month": "2026-03",
+   "gap": 0.491,
+   "model_best": "Europe",
+   "spread": -2.205,
+   "europe_share": 0.7101,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2026-04",
+   "gap": -2.26,
+   "model_best": "Asia",
+   "spread": -1.49,
+   "europe_share": 0.6429,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2026-05",
+   "gap": -4.196,
+   "model_best": "Asia",
+   "spread": -2.103,
+   "europe_share": 0.5278,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2026-06",
+   "gap": -6.367,
+   "model_best": "Asia",
+   "spread": -0.849,
+   "europe_share": 0.4792,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2026-07",
+   "gap": -6.284,
+   "model_best": "Asia",
+   "spread": -3.253,
+   "europe_share": 0.5038,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2026-08",
+   "gap": -10.132,
+   "model_best": "Asia",
+   "spread": -1.594,
+   "europe_share": 0.6293,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  },
+  {
+   "month": "2026-09",
+   "gap": -6.361,
+   "model_best": "Asia",
+   "spread": -0.303,
+   "europe_share": 0.6503,
+   "jkm_estimated": false,
+   "spread_best": "Asia"
+  }
+ ],
+ "estimated": true,
+ "method": "Monthly netback model (same as the live map) vs DOE US LNG exports by destination. Europe share = Europe / (Europe + Asia) by volume. Monthly average prices; realised arrival-month prices stand in for the forward curve; most US LNG is on long-term contracts.",
+ "sources": [
+  "data/prices_monthly.csv",
+  "data/doe_flows_monthly.csv"
+ ]
+}
