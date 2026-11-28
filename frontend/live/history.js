@@ -24,6 +24,11 @@
   const PER = 2;                 // cargoes per dot
   const SEC_PER_MONTH = 1.4;     // playback speed
   const ROUTES = { eu: 'usg_eu_atlantic', as: 'usg_asia_panama' };   // in 2021-22 every canal was open
+  // "Other" in the DOE data: Latin America, the Middle East, Africa and Canada. Mostly Latin America,
+  // so its dots head for Brazil (Pecém). The model has no price there, so these cargoes are never counted.
+  const OTHER_ROUTE = { id: 'usg_other', distance_nm: 4300,
+    waypoints: [[29.73, -93.87], [25.5, -86], [21.5, -75], [15, -60], [6, -45], [-3.5, -38.3]] };
+  const OTH = [-3.5, -38.3];   // Pecém, Brazil
   const GULF = [29.73, -93.87], EU = [51.95, 4.05], AS = [35.30, -220.2];   // Tokyo Bay, east of the date line
 
   const root = document.getElementById('history');
@@ -61,6 +66,7 @@
       ev = e;
       routes = {};
       Object.entries(ROUTES).forEach(([k, id]) => { const r = lines.find(l => l.id === id); if (r) routes[k] = prep(r); });
+      routes.oth = prep(OTHER_ROUTE);
     } catch (e) {
       root.innerHTML = `<div class="h-top"><p class="h-loading">Couldn't load the 2022 history (${esc(e.message)}). It needs data/prices_monthly.csv on the machine running the API.</p></div>`;
       return;
@@ -90,7 +96,8 @@
     dots = [];
     ev.months.forEach((m, i) => {
       if (!m.flows || !m.cargoes) return;
-      [['eu', m.flows.Europe || 0], ['as', m.flows.Asia || 0]].forEach(([k, share]) => {
+      const oth = Math.max(0, 1 - (m.flows.Europe || 0) - (m.flows.Asia || 0));
+      [['eu', m.flows.Europe || 0], ['as', m.flows.Asia || 0], ['oth', oth]].forEach(([k, share]) => {
         const n = Math.round(m.cargoes * share / PER);
         for (let j = 0; j < n; j++) {
           dots.push({ k, t0: i + (j + 0.2 + 0.6 * rnd()) / n, dur: routes[k].months * (0.92 + 0.16 * rnd()),
@@ -108,7 +115,7 @@
     const map = Flat.leaflet();
     if (layers) return;
     layers = L.layerGroup().addTo(map);
-    const c = { eu: css('--eu'), as: css('--as') };
+    const c = { eu: css('--eu'), as: css('--as'), oth: '#8a9ea6' };
     layers.lines = {};
     Object.entries(routes).forEach(([k, r]) => {
       L.polyline(r.wp, { color: '#05121a', weight: 3, opacity: 0.5, interactive: false }).addTo(layers);
@@ -119,8 +126,9 @@
     layers.gulf = pin(GULF, 'gulf', '<i></i><div class="h-tag"></div>');
     layers.eu = pin(EU, 'eu', '<i></i><div class="h-tag"></div>');
     layers.as = pin(AS, 'as', '<i></i><div class="h-tag"></div>');
+    layers.oth = pin(OTH, 'oth', '<i></i><div class="h-tag">Other places<br><small>mostly Latin America · no price in the model</small></div>');
     layers.callouts = Object.entries(EVENTS).map(([month, e]) => ({ month, m: pin(e.at, 'callout', `<div class="h-call">${esc(label(month))}: ${esc(e.text)}</div>`) }));
-    map.fitBounds([[-2, -224], [60, 12]], { paddingTopLeft: [20, 150], paddingBottomRight: [20, 300] });
+    map.fitBounds([[-6, -224], [60, 12]], { paddingTopLeft: [20, 150], paddingBottomRight: [20, 350] });
 
     canvas = document.createElement('canvas');
     canvas.className = 'h-canvas';
@@ -179,8 +187,10 @@
     const big = document.getElementById('hBig'); if (big) big.textContent = bn(sofar);
     // route widths follow the share of US cargoes, blended into next month's
     const share = (k, j) => { const m = ms[Math.min(n() - 1, j)]; return m.flows ? (m.flows[k] || 0) : 0; };
-    [['eu', 'Europe'], ['as', 'Asia']].forEach(([k, name]) => {
-      const s = share(name, i) * (1 - frac) + share(name, i + 1) * frac;
+    const otherShare = j => 1 - share('Europe', j) - share('Asia', j);
+    [['eu', 'Europe'], ['as', 'Asia'], ['oth', null]].forEach(([k, name]) => {
+      const sh = j => name ? share(name, j) : Math.max(0, otherShare(j));
+      const s = sh(i) * (1 - frac) + sh(i + 1) * frac;
       layers.lines[k].setStyle({ weight: 2 + 16 * s });
     });
     // cursor on the strip
@@ -195,7 +205,7 @@
     const map = Flat.leaflet(), ctx = canvas.getContext('2d'), dpr = window.devicePixelRatio || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const col = { eu: css('--eu'), as: css('--as'), red: css('--disagree') };
+    const col = { eu: css('--eu'), as: css('--as'), oth: '#8a9ea6', red: css('--disagree') };
     const pt = ll => map.latLngToContainerPoint(ll);
     dots.forEach(d => {
       const f = (t - d.t0) / d.dur;
@@ -213,7 +223,7 @@
           ctx.globalAlpha = 1;
         }
         if (age > 0.12) return;
-        const p = pt(d.k === 'eu' ? EU : AS), a = 1 - age / 0.12;
+        const p = pt(d.k === 'eu' ? EU : d.k === 'oth' ? OTH : AS), a = 1 - age / 0.12;
         ctx.strokeStyle = c; ctx.globalAlpha = a * 0.8; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(p.x, p.y, 8 + 22 * (1 - a), 0, Math.PI * 2); ctx.stroke();
         ctx.globalAlpha = 1;
@@ -254,16 +264,17 @@
         <div class="h-when" id="hWhen"></div>
         <div class="h-count" aria-live="off">
           <span class="h-big" id="hBig">$0</span>
-          <span class="h-cap">left on the table${lot ? ` <span class="muted">of ${bn(lot.usd)}, estimate</span>` : ''}</span>
+          <span class="h-cap">profit missed${lot ? ` <span class="muted">of ${bn(lot.usd)}, estimate</span>` : ''}</span>
         </div>
       </div>
       <div class="h-strip">
         <div class="h-ctrl">
           <button type="button" class="h-play" id="hPlay"></button>
-          <span class="h-key"><i class="eu"></i>to Europe <i class="as"></i>to Asia <i class="red"></i>to Asia while Europe paid more <span class="muted">· 1 dot ≈ ${PER} cargoes</span></span>
+          <span class="h-key"><i class="eu"></i>Europe <i class="as"></i>Asia <i class="red"></i>Asia, while Europe paid more <i class="oth"></i>Other places (mostly Latin America, no price in the model) <span class="muted">· on the map, 1 dot ≈ ${PER} cargoes</span></span>
         </div>
         <div id="hChart"></div>
-        <p class="h-read"><b>How to read it:</b> from Feb 2022, whenever Europe paid more (blue in the top row), every US cargo should have gone to Europe. The <b class="red">red</b> slices went to Asia anyway, and the bottom row is what they gave up. Drag on the chart to jump to a month.</p>
+        <p class="h-read"><b>How to read it:</b> from Feb 2022, whenever Europe paid more (blue in the top row), every US cargo should have gone to Europe. The <b class="red">red</b> slices went to Asia anyway, and the bottom row is the extra profit they missed.</p>
+        <p class="h-read"><b>Why is it never 100%?</b> Many cargoes are sold months ahead to buyers in Asia who need the gas at home, and ships are booked before prices move. So only part of the fleet can switch when prices change, and that lag is what our tool shows.</p>
       </div>`;
     document.getElementById('hPlay').addEventListener('click', () => (playing ? pause() : play()));
     const box = document.getElementById('hChart');
@@ -286,7 +297,7 @@
 
   /* ---------- the strip chart: three plain rows, one column per month ---------- */
   // 1. Which market paid more (the model's pick)   2. Where US cargoes actually went
-  // 3. Money left on the table that month
+  // 3. Profit missed that month
   const W = 1000, H = 206, LM = 200, R = 16;
   const ROW = { pick: [4, 30], went: [40, 124], lost: [134, 180] };
   const cw = () => (W - LM - R) / n();
@@ -300,7 +311,7 @@
         + (l2 ? `<text class="h-row sub" x="${LM - 12}" y="${mid + 13}" text-anchor="end">${l2}</text>` : '');
     };
     let svg = rowLabel('pick', 'Which paid more?', '') + rowLabel('went', 'Where US cargoes went', 'share of all cargoes')
-      + rowLabel('lost', 'Money left on the table', 'that month (estimate)');
+      + rowLabel('lost', 'Profit missed', 'by not going to Europe (est.)');
     ms.forEach((m, i) => {
       const fut = i > cursor ? ' future' : '', X = x(i) + pad, bw = w - 2 * pad;
       // row 1: the better market
@@ -319,7 +330,7 @@
       const [l0, l1] = ROW.lost, v = m.left_usd || 0;
       if (v > 0) {
         const hgt = Math.max(2, v / maxLost * (l1 - l0 - 12));
-        svg += `<rect class="h-lost${fut}" x="${X}" y="${l1 - hgt}" width="${bw}" height="${hgt}"><title>${label(m.month)}: about ${bn(v)} left on the table</title></rect>`;
+        svg += `<rect class="h-lost${fut}" x="${X}" y="${l1 - hgt}" width="${bw}" height="${hgt}"><title>${label(m.month)}: about ${bn(v)} of profit missed</title></rect>`;
         if (!fut) svg += `<text class="h-lostt" x="${x(i) + w / 2}" y="${l1 - hgt - 3}" text-anchor="middle">${bn(v).replace('.0bn', 'bn')}</text>`;
       } else svg += `<line class="h-none${fut}" x1="${X}" x2="${X + bw}" y1="${l1}" y2="${l1}"/>`;
     });
@@ -329,7 +340,7 @@
     // months
     ms.forEach((m, i) => { if ((i % 3 === 0 || i === n() - 1 || i === g) && Math.abs(i - g) !== 1) svg += `<text class="h-ax${i === g ? ' mk' : ''}" x="${x(i) + w / 2}" y="${H - 8}" text-anchor="middle">${MON[+m.month.slice(5) - 1]} ${m.month.slice(2, 4)}</text>`; });
     svg += `<line class="h-cursor" id="hCursor" x1="${cx(t)}" x2="${cx(t)}" y1="0" y2="${ROW.lost[1] + 4}"/>`;
-    return `<svg class="h-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Month by month: which market paid more, where US LNG cargoes went, and the money left on the table">${svg}</svg>`;
+    return `<svg class="h-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Month by month: which market paid more, where US LNG cargoes went, and the profit missed">${svg}</svg>`;
   }
 
   /* ---------- side panel: the story in numbers ---------- */
@@ -339,7 +350,7 @@
     side.innerHTML = `
       <h2>The out-of-sync cost</h2>
       ${lot ? `<div class="h-stats">
-        ${stat(bn(lot.usd), 'left on the table (estimate)')}
+        ${stat(bn(lot.usd), 'profit missed by not going to Europe (estimate)')}
         ${stat(lot.cargoes_elsewhere, 'US cargoes went to Asia while Europe paid more')}
         ${stat(`$${(lot.avg_gap || 0).toFixed(2)}`, 'more per MMBtu in Europe, on average')}
         ${stat(`${Math.round((lot.avg_share_elsewhere || 0) * 100)}%`, `of US cargoes still went elsewhere, ${label(lot.from)} to ${label(lot.to)}`)}
