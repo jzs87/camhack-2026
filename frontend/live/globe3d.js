@@ -495,7 +495,7 @@ const Globe = (() => {
       labelLayer.innerHTML = '';
       labels = list.map(p => {
         const el = document.createElement('div');
-        el.className = `g-lbl dir-${p.dir || 'right'}`;
+        el.className = `g-lbl dir-${p.dir || 'right'}${p.far ? ' far' : ''}`;
         const tag = p.click ? `button type="button"${p.busy ? ' disabled' : ''}` : 'span';
         el.innerHTML = (p.dot ? `<i class="g-dot ${p.dot}"></i>` : '') + (p.html ? `<${tag} class="lbl ${p.cls || ''}">${p.html}</${tag.split(' ')[0]}>` : '');
         if (p.click) {

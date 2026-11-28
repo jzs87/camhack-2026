@@ -232,8 +232,8 @@ const Flat = (() => {
       emphasized = id || null;
       Object.keys(lines).forEach(styleRoute);
     },
-    flyTo(lat, lon) {
-      const z = Math.max(map.getZoom(), 4);
+    flyTo(lat, lon, close) {
+      const z = Math.max(map.getZoom(), close ? 6.5 : 4);
       const cur = map.getCenter().lng;
       map.flyTo([lat, lon + 360 * Math.round((cur - lon) / 360)], z, { duration: 0.8 });
     },
@@ -251,7 +251,7 @@ const Flat = (() => {
         if (p.click) {
           // a clickable label (chokepoints): a button placed like the globe's labels
           const m = L.marker(at, { keyboard: false, icon: L.divIcon({ className: '', iconSize: [0, 0],
-            html: `<div class="g-lbl dir-${p.dir || 'right'}"><button type="button" class="lbl ${p.cls || ''}" title="${esc(p.title || '')}" aria-label="${esc(p.title || '')}"${p.busy ? ' disabled' : ''}>${p.html}</button></div>` }) }).addTo(placeLayer);
+            html: `<div class="g-lbl dir-${p.dir || 'right'}${p.far ? ' far' : ''}"><button type="button" class="lbl ${p.cls || ''}" title="${esc(p.title || '')}" aria-label="${esc(p.title || '')}"${p.busy ? ' disabled' : ''}>${p.html}</button></div>` }) }).addTo(placeLayer);
           m.on('click', () => onClick && onClick(p.click));
         } else if (p.html) label(at, p.html, p.cls || '', p.dir || 'right').addTo(placeLayer);
       }));

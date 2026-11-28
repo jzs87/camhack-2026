@@ -316,4 +316,12 @@ button.lbl.choke:disabled { cursor: progress; opacity: .6; }
 .mk-line.best { border-color: var(--best-route); border-top-width: 4px; }
 .mk-line.current { height: 4px; border: 0; background: repeating-linear-gradient(90deg, var(--disagree) 0 8px, transparent 8px 13px); }
 .stage[data-view="globe"] .mapkey { bottom: 40px; }
-.last-seen { position: absolute; left: 0; top: 0; width: 10px; height: 10px; transform: translate(-50%, -50%); border: 2px solid var(--c); border-radius: 50%; background: #0a1821; pointer-events: auto; }
+.last-seen { position: absolute; left: 0; top: 0; width: 13px; height: 13px; transform: translate(-50%, -50%); border: 2px solid var(--c); border-radius: 50%; background: #0a1821; pointer-events: auto; }
+
+/* A chokepoint label set away from its spot (Panama), joined by a short leader line, so ships in the canal show */
+.g-lbl.far.dir-left .lbl { right: 74px; }
+.g-lbl.far.dir-right .lbl { left: 74px; }
+.g-lbl.far::before { content: ""; position: absolute; top: -1px; height: 2px; width: 66px; background: var(--ink); opacity: .7; pointer-events: none; }
+.g-lbl.far.dir-left::before { right: 6px; }
+.g-lbl.far.dir-right::before { left: 6px; }
+.g-lbl.far::after { content: ""; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); opacity: .8; pointer-events: none; }
