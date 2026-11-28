@@ -1,8 +1,10 @@
 /* "Out of Sync": a 60-second game on real 2021-22 prices.
-   Time races (one second = ten days). Cargoes pop out of Texas every 1.5 seconds: send each
+   Time races (one second = about a week), Oct 2021 to Dec 2022. Cargoes pop out of Texas every 1.5 seconds: send each
    one to Europe (→) or Asia (←). The price chart keeps moving while it sails, and you're paid at
    the price on ARRIVAL. When the better market flips, ships heading the wrong way flash
-   "OUT OF SYNC" for a moment: click one to turn it round. No hint says which port pays more: read the chart. Your score is how often you stayed in sync,
+   "OUT OF SYNC" with what turning would gain at today's prices: press Space (or click it) to turn it round.
+   About a third of cargoes are on fixed-destination contracts: they sail on their own, and turning one
+   costs a $10m break fee (illustrative). No hint says which port pays more: read the chart. Your score is how often you stayed in sync,
    against the real US cargoes in the same months (US government data).
 
    Economics are a simplified copy of the live model (engine/netback.py): US gas 1.15 x Henry Hub,
@@ -12,8 +14,9 @@
 (() => {
   const P = { cargo: 3.6e6, boil: 0.001, charter: 31000, fuel: 25000, port: 5e5, regas: 0.58, hh: 1.15, kn: 17.5, ballastKn: 16 };
   const ROUTE = { Europe: { nm: 5000, wait: 0, toll: 0 }, Asia: { nm: 9200, wait: 2, toll: 5e5 } };
-  const START = Date.UTC(2021, 5, 1), END = Date.UTC(2022, 11, 31), DAY = 864e5;
-  const DAYS_PER_SEC = 10, SPAWN_MS = 1500, DECIDE_MS = 1700, WARN_MS = 1800;
+  const START = Date.UTC(2021, 9, 1), END = Date.UTC(2022, 11, 31), DAY = 864e5;
+  const DAYS_PER_SEC = 7.6, SPAWN_MS = 1300, DECIDE_MS = 2000;
+  const CONTRACT_SHARE = 0.35, CONTRACT_FEE = 10e6;   // illustrative: share of cargoes on fixed-destination contracts, and the cost of breaking one
   const EVENTS = [
     { at: Date.UTC(2021, 11, 21), text: 'European gas hits a record high' },
     { at: Date.UTC(2022, 1, 24), text: 'Russia invades Ukraine' },
@@ -85,7 +88,7 @@
       <div class="s-stage"><canvas width="${W}" height="${H}"></canvas><div class="g-over"></div></div>
       <div class="g-controls s-controls">
         <button type="button" class="intro-btn g-as" data-go="Asia">◀ Asia</button>
-        <span class="g-keys">← → to send · click a flashing ship to turn it round</span>
+        <button type="button" class="intro-btn alt g-turn" data-turn="1">↺ Turn best ship <small>Space</small></button>
         <button type="button" class="intro-btn g-eu" data-go="Europe">Europe ▶</button>
       </div>
     </div>`;
@@ -117,17 +120,17 @@
       <p class="intro-kicker">60 seconds · real 2021-22 prices</p>
       <h2>Out of Sync</h2>
       <ul class="d-rules">
-        <li>A cargo leaves Texas every 1.5 seconds. Send it fast: <b class="as">← Asia</b> or <b class="eu">Europe →</b>.</li>
+        <li>Cargoes leave Texas non-stop. Send each free one fast: <b class="as">← Asia</b> or <b class="eu">Europe →</b>. Too slow counts as out of sync.</li>
         <li>Prices keep moving while it sails. <b>You're paid on arrival</b>, not today. Read the chart: no one tells you which port pays more.</li>
-        <li>When the market flips, wrong-way ships flash <b class="bad">OUT OF SYNC</b> for a moment. Click one to turn it round.</li>
-        <li>Too slow and the cargo counts as out of sync.</li>
+        <li>When the market flips, wrong-way ships flash <b class="bad">OUT OF SYNC</b> with what turning would gain. Press <b>Space</b> (or click the ship) to turn the best one.</li>
+        <li>About a third of cargoes are on <b>contracts</b> 🔒 with a fixed buyer. Turning one costs a <b>$10m break fee</b>. Worth it?</li>
         <li>Stay in sync more often than the real US cargoes did in 2021-22.</li>
       </ul>
       <div class="intro-go"><button type="button" class="intro-btn" data-act="start">Start</button></div>`;
   }
 
   function fresh() {
-    return { t: START, cargoes: [], pops: [], cash: 0, n: 0, inSync: 0, streak: 0, best: 0, slow: 0, flips: 0, nextSpawn: 0, ev: 0, banner: null, done: false, flash: 0, lastBest: null, worst: null };
+    return { t: START, cargoes: [], pops: [], cash: 0, n: 0, inSync: 0, streak: 0, best: 0, slow: 0, flips: 0, broken: 0, fees: 0, nextSpawn: 0, ev: 0, banner: null, done: false, flash: 0, lastBest: null, worst: null };
   }
   function start() {
     g = fresh(); over.className = 'g-over'; over.innerHTML = '';
@@ -150,7 +153,6 @@
   }
 
   function tick(now, dt) {
-    const prevT = g.t;
     if (g.t < END) g.t = Math.min(END, g.t + dt / 1000 * DAYS_PER_SEC * DAY);
     // events
     while (g.ev < EVENTS.length && g.t >= EVENTS[g.ev].at) { g.banner = { text: EVENTS[g.ev].text, at: now }; g.ev++; beep(330, 200, 'triangle'); }
@@ -160,9 +162,22 @@
     g.lastBest = bn;
     // spawn
     g.nextSpawn -= dt;
-    if (g.t < END - 20 * DAY && g.nextSpawn <= 0 && !g.cargoes.some(c => c.state === 'dock')) {
-      g.cargoes.push({ id: g.ids = (g.ids || 0) + 1, state: 'dock', born: now, loadT: g.t });
-      g.nextSpawn = SPAWN_MS; beep(880, 40, 'sine', 0.03);
+    if (g.t < END - 25 * DAY && g.nextSpawn <= 0) {
+      const docked = g.cargoes.some(c => c.state === 'dock');
+      const contract = docked ? Math.random() < 0.5 : Math.random() < CONTRACT_SHARE;
+      if (contract) {
+        // a contract cargo: its buyer fixed the destination (drawn from the real Europe/Asia split that month)
+        {
+          const m = real[new Date(g.t).toISOString().slice(0, 7)], e = m ? m.flows.Europe || 0 : 1, a = m ? m.flows.Asia || 0 : 1;
+          const c = { id: g.ids = (g.ids || 0) + 1, loadT: g.t, contract: true };
+          g.cargoes.push(c); send(c, Math.random() < a / (e + a || 1) ? 'Asia' : 'Europe', false);
+          g.pops.push({ x: PT.us[0] + (c.dest === 'Europe' ? 120 : -120), y: PT.us[1] - 10, text: `CONTRACT → ${c.dest.toUpperCase()}`, good: true, neutral: true, at: now, tag: 'fixed buyer' });
+        }
+      } else if (!docked) {
+        g.cargoes.push({ id: g.ids = (g.ids || 0) + 1, state: 'dock', born: now, loadT: g.t });
+        beep(880, 40, 'sine', 0.03);
+      }
+      g.nextSpawn = SPAWN_MS;
     }
     for (const c of g.cargoes) {
       if (c.state === 'dock' && now - c.born > DECIDE_MS) {
@@ -171,12 +186,12 @@
         send(c, m && (m.flows.Asia || 0) > (m.flows.Europe || 0) ? 'Asia' : 'Europe', true);
       }
       if (c.state === 'sea') {
-        c.k += (g.t - prevT) / (c.laden * DAY);
+        c.k += dt / 1000 * DAYS_PER_SEC / c.laden;   // ships keep sailing after the last month
         if (c.k >= 1) arrive(c, now);
       }
     }
     g.cargoes = g.cargoes.filter(c => c.state !== 'done');
-    if (g.t >= END && !g.cargoes.length) finish();
+    if (g.t >= END) { g.endWait = (g.endWait || 0) + dt; if (!g.cargoes.length || g.endWait > 8000) finish(); }   // never hang at the end
   }
 
   function send(c, dest, slow) {
@@ -186,15 +201,31 @@
   }
 
   // turn a ship round mid-voyage: sail back the way it came, then the other route
-  function turn(c) {
-    if (c.state !== 'sea' || c.turned) return;
+  function plan(c) {
     const other = c.dest === 'Europe' ? 'Asia' : 'Europe';
     const sailedDays = c.k * c.laden, back = c.k * ROUTE[c.dest].nm, v = voyage(other);
     const leftDays = (back + ROUTE[other].nm) / (P.kn * 24) + ROUTE[other].wait;
-    Object.assign(c, { from: c.dest, dest: other, turned: true, k0: c.k, k: 0, laden: sailedDays + leftDays, legDays: leftDays, cost: v.cost + P.charter * (sailedDays + back / (P.kn * 24)) });
-    c.k = sailedDays / c.laden;
+    const p = { from: c.dest, dest: other, k0: c.k, laden: sailedDays + leftDays, legDays: leftDays, k: sailedDays / (sailedDays + leftDays),
+      cost: v.cost + P.charter * (sailedDays + back / (P.kn * 24)) + (c.contract ? CONTRACT_FEE : 0) };
+    // what turning gains at today's prices
+    p.gain = value(other, c.loadT, g.t, p.laden, p.cost) - value(c.dest, c.loadT, g.t, c.laden, c.cost);
+    return p;
+  }
+  function turn(c) {
+    if (!c || c.state !== 'sea' || c.turned) return;
+    const p = plan(c);
+    Object.assign(c, p, { turned: true, broke: !!c.contract });
+    if (c.contract) { g.broken++; g.fees += CONTRACT_FEE; }
+    const [x, y] = shipXY(c);
+    g.pops.push({ x, y: y - 30, text: c.contract ? `CONTRACT BROKEN −$10m` : 'TURNED', good: true, neutral: true, at: performance.now(), tag: '' });
     beep(500, 80); beep(760, 100);
   }
+  // ships heading to the market that pays less today; the target is the one worth most to turn
+  function wrongWay() {
+    const bn = betterNow(g.t);
+    return g.cargoes.filter(c => c.state === 'sea' && !c.turned && c.dest !== bn && c.k < 0.85).map(c => ({ c, gain: plan(c).gain }));
+  }
+  function target() { const w = wrongWay().filter(o => o.gain > 0).sort((a, b) => b.gain - a.gain)[0]; return w ? w.c : null; }
 
   function arrive(c, now) {
     c.state = 'done';
@@ -205,7 +236,7 @@
     else { g.streak = 0; beep(120, 240, 'square', 0.05); g.shake = now; }
     if (!c.slow && (!g.worst || p - c.est < g.worst.miss)) g.worst = { miss: p - c.est, dest: c.dest, est: c.est, got: p, when: c.loadT };
     const [x, y] = PT[c.dest];
-    g.pops.push({ x, y: y - 26, text: money(p), good: inSync, at: now, tag: inSync ? 'IN SYNC' : c.slow ? 'TOO SLOW' : 'OUT OF SYNC' });
+    g.pops.push({ x, y: y - 26, text: money(p), good: inSync, at: now, tag: (inSync ? 'IN SYNC' : c.slow ? 'TOO SLOW' : 'OUT OF SYNC') + (c.contract && !c.broke ? ' · CONTRACT' : '') });
   }
   // at the moment it arrives, would the other market have paid more for this same cargo?
   function bestAtArrival(c) {
@@ -217,7 +248,7 @@
   // real US cargoes: share that went to the better market in the months you played
   function realSync() {
     let w = 0, s = 0;
-    for (const m of months.slice(0, 19)) {
+    for (const m of months.filter(m => m.month >= '2021-10' && m.month <= '2022-12')) {
       const t = Date.UTC(+m.month.slice(0, 4), +m.month.slice(5) - 1, 15), b = better(t);
       const e = m.flows.Europe || 0, a = m.flows.Asia || 0;
       if (e + a) { s += (b === 'Europe' ? e : a) / (e + a); w++; }
@@ -238,11 +269,11 @@
       <div class="g-score">
         <div><b class="${mine >= (theirs || 0) ? 'good' : 'bad'}">${Math.round(mine * 100)}%</b><span>You: ${g.inSync} of ${g.n} cargoes paid more where you sent them. Best streak ${g.best}.</span></div>
         <div><b>${theirs == null ? '—' : Math.round(theirs * 100) + '%'}</b><span>Real US cargoes, same months (US government data)</span></div>
-        <div><b class="good">${money(g.cash)}</b><span>Your profit${g.slow ? `, ${g.slow} too slow` : ''}</span></div>
+        <div><b class="good">${money(g.cash)}</b><span>Your profit${g.slow ? `, ${g.slow} too slow` : ''}. Contracts broken: ${g.broken}${g.broken ? ` (${money(-g.fees)} in fees)` : ''}.</span></div>
       </div>
       ${w && w.miss < -3e6 ? `<p class="g-res">Most out of sync: a cargo you sent to <b>${w.dest}</b> in ${fmt(w.when)} looked like ${money(w.est)} when it left and made ${money(w.got)} on arrival.</p>` : ''}
-      <p class="g-res">${mine >= (theirs || 0) ? 'You beat the real market.' : 'The real market beat you.'} The market flipped <b>${g.flips} times</b> while ships were at sea. Real cargoes are slower still: contracts and month-old decisions. <b>Our live map shows that gap for real ships today.</b></p>
-      <p class="g-hint">"In sync" = the market you chose paid more on the day the ship arrived. Simplified economics from our model; monthly average prices. Estimates.</p>
+      <p class="g-res">${mine >= (theirs || 0) ? 'You beat the real market.' : 'The real market beat you.'} The market flipped <b>${g.flips} times</b> while ships were at sea. Real cargoes are slower still: most are tied to contracts, and decisions are a month old. Flexibility has a price: our tool shows how much each cargo is worth moving. <b>Our live map shows that gap for real ships today.</b></p>
+      <p class="g-hint">"In sync" = the market you chose paid more on the day the ship arrived. Simplified economics from our model; monthly average prices. Contract share and the $10m break fee are illustrative. Estimates.</p>
       <div class="intro-go"><button type="button" class="intro-btn" data-act="start">Play again</button><button type="button" class="intro-btn alt" data-act="live">See today's ships</button></div>`;
     beep(mine >= (theirs || 0) ? 784 : 220, 500, 'triangle');
   }
@@ -284,7 +315,7 @@
       if (Math.abs(ly.ttf - ly.jkm) < 18) { const m = (ly.ttf + ly.jkm) / 2, up = ly.ttf <= ly.jkm ? 'ttf' : 'jkm'; ly[up] = m - 9; ly[up === 'ttf' ? 'jkm' : 'ttf'] = m + 9; }
       for (const [hub, c] of [['ttf', eu], ['jkm', as]]) {
         ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.beginPath();
-        for (let t = Math.max(START, g.t - back), i = 0; t <= g.t; t += 2 * DAY, i++) { const X = tx(t), Y = ty(price(hub, t)); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
+        for (let t = Math.max(Date.UTC(2021, 5, 1), g.t - back), i = 0; t <= g.t; t += 2 * DAY, i++) { const X = tx(t), Y = ty(price(hub, t)); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
         ctx.stroke();
         ctx.fillStyle = c; ctx.font = '700 16px "IBM Plex Mono", monospace'; ctx.textAlign = 'left';
         ctx.fillText(`${hub === 'ttf' ? 'Europe' : 'Asia'} $${price(hub, g.t).toFixed(1)}`, tx(g.t) + 8, ly[hub] + 5);
@@ -315,6 +346,7 @@
     port(PT.Asia, as, 'ASIA', false);
 
     // ships
+    const wrong = new Map(g.done ? [] : wrongWay().map(o => [o.c, o.gain])), tgt = g.done ? null : target();
     for (const c of g.cargoes) {
       const [x, y] = shipXY(c);
       if (c.state === 'dock') {
@@ -325,14 +357,18 @@
         ctx.fillStyle = '#e8eef2'; ctx.font = '700 14px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('← WHERE TO? →', x, y - 32);
         continue;
       }
-      const wrong = bn && c.dest !== bn && !c.turned && g.flash && now - g.flash < WARN_MS;
+      const w = wrong.get(c);
       const col = c.slow ? '#8a9aa5' : c.dest === 'Europe' ? eu : as;
-      if (wrong) {
-        ctx.strokeStyle = bad; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(now / 90); ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(x, y, 17, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
-        ctx.fillStyle = bad; ctx.font = '700 11px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('OUT OF SYNC · CLICK', x, y - 22);
+      if (w != null) {
+        const isT = c === tgt;
+        ctx.strokeStyle = bad; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(now / 90); ctx.lineWidth = isT ? 4 : 2;
+        ctx.beginPath(); ctx.arc(x, y, isT ? 22 : 17, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+        ctx.textAlign = 'center'; ctx.font = '700 12px "Barlow Condensed", sans-serif';
+        ctx.fillStyle = w > 0 ? good : '#8a9aa5';
+        ctx.fillText(`${isT ? 'SPACE: ' : ''}TURN ${money(w)}`, x, y - (isT ? 28 : 22));
       }
       ship(x, y, col, 1);
+      if (c.contract && !c.broke) lock(x, y + 14);
     }
 
     // money pops
@@ -340,7 +376,7 @@
     for (const p of g.pops) {
       const a = 1 - (now - p.at) / 1500;
       ctx.globalAlpha = a; ctx.textAlign = 'center';
-      ctx.fillStyle = p.good ? good : bad; ctx.font = '700 24px "Barlow Condensed", sans-serif'; ctx.fillText(p.text, p.x, p.y - (1 - a) * 44);
+      ctx.fillStyle = p.neutral ? '#e8eef2' : p.good ? good : bad; ctx.font = p.neutral ? '700 16px "Barlow Condensed", sans-serif' : '700 24px "Barlow Condensed", sans-serif'; ctx.fillText(p.text, p.x, p.y - (1 - a) * 44);
       ctx.font = '700 12px "Barlow Condensed", sans-serif'; ctx.fillText(p.tag, p.x, p.y + 14 - (1 - a) * 44); ctx.globalAlpha = 1;
     }
     // news banner
@@ -364,6 +400,10 @@
     ctx.fillStyle = 'rgba(0,0,0,.35)'; [-6, 1, 8].forEach(dx => { ctx.beginPath(); ctx.arc(dx, -4, 3, Math.PI, 0); ctx.fill(); });
     ctx.restore();
   }
+  function lock(x, y) {
+    ctx.save(); ctx.translate(x, y); ctx.fillStyle = '#e8eef2'; ctx.strokeStyle = '#e8eef2'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(0, -2, 3, Math.PI, 0); ctx.stroke(); ctx.fillRect(-4.5, -2, 9, 7); ctx.restore();
+  }
   function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
   function hud() {
@@ -385,6 +425,7 @@
       if (b.classList.contains('intro-x')) return close();
       if (b.classList.contains('g-mute')) { muted = !muted; b.classList.toggle('off', muted); return; }
       if (b.dataset.go) return steer(b.dataset.go);
+      if (b.dataset.turn) return g && !g.done && turn(target());
       if (b.dataset.act === 'start') return start();
       if (b.dataset.act === 'live') { close(); document.querySelector('.modetoggle button[data-mode="live"]').click(); }
       return;
@@ -392,7 +433,7 @@
     if (e.target === cv && g && !g.done) {
       const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height;
       const hit = g.cargoes.filter(c => c.state === 'sea').map(c => ({ c, d: Math.hypot(shipXY(c)[0] - x, shipXY(c)[1] - y) })).sort((a, b) => a.d - b.d)[0];
-      if (hit && hit.d < 30) return turn(hit.c);
+      if (hit && hit.d < 50) return turn(hit.c);
       if (y > CH) steer(x < W / 2 ? 'Asia' : 'Europe');
     }
   });
@@ -401,6 +442,7 @@
     if (e.key === 'Escape') return close();
     if (['ArrowLeft', 'a', 'A'].includes(e.key)) { e.preventDefault(); steer('Asia'); }
     if (['ArrowRight', 'd', 'D'].includes(e.key)) { e.preventDefault(); steer('Europe'); }
+    if ([' ', 'ArrowUp', 'w', 'W'].includes(e.key)) { e.preventDefault(); if (g && !g.done) turn(target()); }
   });
 
   // "Play" in the top bar, and on the intro card
@@ -417,5 +459,5 @@
     b2.addEventListener('click', () => { document.querySelector('.intro').hidden = true; open(); });
     go.appendChild(b2);
   }
-  window.Game = { open, _state: () => g, _turn: c => turn(c), _best: () => g && betterNow(g.t) };
+  window.Game = { open, _state: () => g, _turn: c => turn(c), _target: () => g && target() };
 })();
