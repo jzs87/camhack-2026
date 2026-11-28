@@ -8,6 +8,6 @@
    If the backend can't be reached (venue Wi-Fi often blocks laptop-to-laptop
    traffic), the page falls back to the example files and says so in the badge. */
 window.LNG_CONFIG = {
-  API_BASE: '',
+  API_BASE: 'http://172.20.3.156:8000',   // jzs87's laptop (ipconfig getifaddr en0), venue Wi-Fi
   PROBE_TIMEOUT_MS: 2500,
 };
