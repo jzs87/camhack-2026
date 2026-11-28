@@ -458,7 +458,14 @@ const Globe = (() => {
         focusLines.push(makeLine(pts, style, 5));
         return pts;
       };
-      if (bestId) draw(bestId, { color: colors.best, width: 5, opacity: 1 });
+      if (bestId) {
+        const pts = draw(bestId, { color: colors.best, width: 5, opacity: 1 });
+        if (pts) {
+          const n = labelCount(pts), fr = [];
+          for (let k = 0; k < n; k++) fr.push((k + 0.22) / n, (k + 0.78) / n);
+          addRouteLabels(bestId, pts, 'BEST ROUTE', fr, { cls: 'best', focus: true });
+        }
+      }
       if (curId && curId !== bestId) {
         const pts = draw(curId, { color: colors.current, width: 4, opacity: 1, dashed: 'dash' });
         if (pts) {
