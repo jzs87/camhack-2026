@@ -19,7 +19,8 @@ const PLACES = {
     { dest: 'Asia', port: 'Tokyo Bay', hub: 'JKM', at: [35.30, 139.80] },
   ],
   chokepoints: [
-    { id: 'panama', name: 'Panama', at: [9.1, -79.7], dir: 'bottom' },
+    // far: the label sits away from the canal on a short leader line, so ships in the canal stay visible
+    { id: 'panama', name: 'Panama', at: [9.1, -79.7], dir: 'left', far: true },
     { id: 'suez', name: 'Suez', at: [30.6, 32.4], dir: 'left' },
     { id: 'hormuz', name: 'Hormuz', at: [26.5, 56.4], dir: 'right' },
   ],

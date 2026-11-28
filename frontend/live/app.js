@@ -81,7 +81,7 @@
     PLACES.chokepoints.forEach(c => {
       const st = states[c.id] || 'open';
       const note = notes[c.id] && notes[c.id].note;
-      places.push({ lat: c.at[0], lon: c.at[1], html: `${esc(c.name)} · ${STATE_LABEL[st]}`, cls: 'choke ' + st, dir: c.dir || 'top',
+      places.push({ lat: c.at[0], lon: c.at[1], html: `${esc(c.name)} · ${STATE_LABEL[st]}`, cls: 'choke ' + st, dir: c.dir || 'top', far: !!c.far,
                     click: c.id, title: `${note || c.name + ': ' + STATE_LABEL[st]}. Click to make it ${STATE_LABEL[NEXT_STATE[st]]}.`, busy });
     });
     views().forEach(v => v.setPlaces(places, cycleChoke));
@@ -370,7 +370,10 @@
     drawShips(); renderShipList(); renderShipPanel();
     const s = ships.find(x => x.mmsi === selected);
     if (s) {
-      active().flyTo(s.lat, s.lon);
+      // Other ships close by (a canal queue): zoom in further so they separate on screen.
+      const near = ships.some(o => o.mmsi !== s.mmsi && Math.abs(o.lat - s.lat) < 1 && Math.abs(o.lon - s.lon) < 1);
+      if (active() === Flat) Flat.flyTo(s.lat, s.lon, near);
+      else Globe.flyTo(s.lat, s.lon, near ? 0.18 : undefined);
       document.getElementById('shipSec').scrollIntoView({ block: 'nearest' });
       await loadRecs();
       renderShipPanel();

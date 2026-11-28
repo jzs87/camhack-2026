@@ -327,7 +327,15 @@ button.lbl.choke:disabled { cursor: progress; opacity: .6; }
 .mk-line.best { border-color: var(--best-route); border-top-width: 4px; }
 .mk-line.current { height: 4px; border: 0; background: repeating-linear-gradient(90deg, var(--disagree) 0 8px, transparent 8px 13px); }
 .stage[data-view="globe"] .mapkey { bottom: 40px; }
-.last-seen { position: absolute; left: 0; top: 0; width: 10px; height: 10px; transform: translate(-50%, -50%); border: 2px solid var(--c); border-radius: 50%; background: #0a1821; pointer-events: auto; }
+.last-seen { position: absolute; left: 0; top: 0; width: 13px; height: 13px; transform: translate(-50%, -50%); border: 2px solid var(--c); border-radius: 50%; background: #0a1821; pointer-events: auto; }
+
+/* A chokepoint label set away from its spot (Panama), joined by a short leader line, so ships in the canal show */
+.g-lbl.far.dir-left .lbl { right: 74px; }
+.g-lbl.far.dir-right .lbl { left: 74px; }
+.g-lbl.far::before { content: ""; position: absolute; top: -1px; height: 2px; width: 66px; background: var(--ink); opacity: .7; pointer-events: none; }
+.g-lbl.far.dir-left::before { right: 6px; }
+.g-lbl.far.dir-right::before { left: 6px; }
+.g-lbl.far::after { content: ""; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); opacity: .8; pointer-events: none; }
 </style>
 </head>
 <body>
@@ -909,7 +917,7 @@ const Globe = (() => {
       labelLayer.innerHTML = '';
       labels = list.map(p => {
         const el = document.createElement('div');
-        el.className = `g-lbl dir-${p.dir || 'right'}`;
+        el.className = `g-lbl dir-${p.dir || 'right'}${p.far ? ' far' : ''}`;
         const tag = p.click ? `button type="button"${p.busy ? ' disabled' : ''}` : 'span';
         el.innerHTML = (p.dot ? `<i class="g-dot ${p.dot}"></i>` : '') + (p.html ? `<${tag} class="lbl ${p.cls || ''}">${p.html}</${tag.split(' ')[0]}>` : '');
         if (p.click) {
@@ -1176,8 +1184,8 @@ const Flat = (() => {
       emphasized = id || null;
       Object.keys(lines).forEach(styleRoute);
     },
-    flyTo(lat, lon) {
-      const z = Math.max(map.getZoom(), 4);
+    flyTo(lat, lon, close) {
+      const z = Math.max(map.getZoom(), close ? 6.5 : 4);
       const cur = map.getCenter().lng;
       map.flyTo([lat, lon + 360 * Math.round((cur - lon) / 360)], z, { duration: 0.8 });
     },
@@ -1195,7 +1203,7 @@ const Flat = (() => {
         if (p.click) {
           // a clickable label (chokepoints): a button placed like the globe's labels
           const m = L.marker(at, { keyboard: false, icon: L.divIcon({ className: '', iconSize: [0, 0],
-            html: `<div class="g-lbl dir-${p.dir || 'right'}"><button type="button" class="lbl ${p.cls || ''}" title="${esc(p.title || '')}" aria-label="${esc(p.title || '')}"${p.busy ? ' disabled' : ''}>${p.html}</button></div>` }) }).addTo(placeLayer);
+            html: `<div class="g-lbl dir-${p.dir || 'right'}${p.far ? ' far' : ''}"><button type="button" class="lbl ${p.cls || ''}" title="${esc(p.title || '')}" aria-label="${esc(p.title || '')}"${p.busy ? ' disabled' : ''}>${p.html}</button></div>` }) }).addTo(placeLayer);
           m.on('click', () => onClick && onClick(p.click));
         } else if (p.html) label(at, p.html, p.cls || '', p.dir || 'right').addTo(placeLayer);
       }));
@@ -1253,7 +1261,8 @@ const PLACES = {
     { dest: 'Asia', port: 'Tokyo Bay', hub: 'JKM', at: [35.30, 139.80] },
   ],
   chokepoints: [
-    { id: 'panama', name: 'Panama', at: [9.1, -79.7], dir: 'bottom' },
+    // far: the label sits away from the canal on a short leader line, so ships in the canal stay visible
+    { id: 'panama', name: 'Panama', at: [9.1, -79.7], dir: 'left', far: true },
     { id: 'suez', name: 'Suez', at: [30.6, 32.4], dir: 'left' },
     { id: 'hormuz', name: 'Hormuz', at: [26.5, 56.4], dir: 'right' },
   ],
@@ -1454,7 +1463,7 @@ const API = (() => {
     PLACES.chokepoints.forEach(c => {
       const st = states[c.id] || 'open';
       const note = notes[c.id] && notes[c.id].note;
-      places.push({ lat: c.at[0], lon: c.at[1], html: `${esc(c.name)} · ${STATE_LABEL[st]}`, cls: 'choke ' + st, dir: c.dir || 'top',
+      places.push({ lat: c.at[0], lon: c.at[1], html: `${esc(c.name)} · ${STATE_LABEL[st]}`, cls: 'choke ' + st, dir: c.dir || 'top', far: !!c.far,
                     click: c.id, title: `${note || c.name + ': ' + STATE_LABEL[st]}. Click to make it ${STATE_LABEL[NEXT_STATE[st]]}.`, busy });
     });
     views().forEach(v => v.setPlaces(places, cycleChoke));
@@ -1743,7 +1752,10 @@ const API = (() => {
     drawShips(); renderShipList(); renderShipPanel();
     const s = ships.find(x => x.mmsi === selected);
     if (s) {
-      active().flyTo(s.lat, s.lon);
+      // Other ships close by (a canal queue): zoom in further so they separate on screen.
+      const near = ships.some(o => o.mmsi !== s.mmsi && Math.abs(o.lat - s.lat) < 1 && Math.abs(o.lon - s.lon) < 1);
+      if (active() === Flat) Flat.flyTo(s.lat, s.lon, near);
+      else Globe.flyTo(s.lat, s.lon, near ? 0.18 : undefined);
       document.getElementById('shipSec').scrollIntoView({ block: 'nearest' });
       await loadRecs();
       renderShipPanel();
