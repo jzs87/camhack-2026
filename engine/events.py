@@ -50,6 +50,7 @@ class EventSpec:
     start: str          # YYYY-MM
     end: str | None     # YYYY-MM, None = latest month with prices
     sources: tuple[str, ...] = ()
+    analysis_from: str | None = None   # months before this are shown for context but not analysed
 
 
 EVENTS = {
@@ -57,9 +58,14 @@ EVENTS = {
     # winter-2020/21 Asian spike and month-to-month JKM noise produce a spurious early switch.)
     "2022": EventSpec("2022", "2022 European energy crisis", "2021-06", "2022-12",
                       ("https://www.eia.gov/todayinenergy/detail.php?id=55920",)),
-    "2026": EventSpec("2026", "2026 Strait of Hormuz closure", "2025-10", None,
+    # The model already favoured Asia (slightly) before the war, so there is no clean switch to find
+    # from Oct 2025. The crisis starts when Iran closes Hormuz on 28 Feb 2026: we show the months
+    # before for context and look for the switch from Mar 2026 on.
+    "2026": EventSpec("2026", "2026 Strait of Hormuz closure", "2025-12", None,
                       ("https://www.lloydslist.com/LL1156506/LNG-shipping-spot-rates-post-record-rise-as-war-fallout-mounts",
-                       "https://www.energy.gov/node/4861022")),
+                       "https://www.energy.gov/node/4861022",
+                       "https://en.wikipedia.org/wiki/2026_Strait_of_Hormuz_campaign"),
+                      analysis_from="2026-03"),
 }
 
 
@@ -302,17 +308,18 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
                      "states": mm["states"], "cargoes": fl["cargoes"] if fl else None,
                      "spot_share": fl["spot_share"] if fl else None})
 
-    gap_opened, target = find_gap_opened(rows)
+    arows = [r for r in rows if not spec.analysis_from or r["month"] >= spec.analysis_from]
+    gap_opened, target = find_gap_opened(arows)
     flows_shifted = midpoint = None
     if gap_opened:
-        flows_shifted, midpoint = find_flows_shifted(rows, gap_opened, target)
+        flows_shifted, midpoint = find_flows_shifted(arows, gap_opened, target)
     lag = months_between(gap_opened, flows_shifted) if gap_opened and flows_shifted else None
-    why = (explain_lag(rows, gap_opened, flows_shifted, target, prices, status, params)
+    why = (explain_lag(arows, gap_opened, flows_shifted, target, prices, status, params)
            if lag is not None else
            {"lag_months": None, "gap": None, "gap_total_usd": None, "estimated": True, "reasons": [],
             "summary": "Not enough data yet to find when the gap opened and when flows followed."})
 
-    lot = left_on_table(rows, gap_opened, target, params) if gap_opened else None
+    lot = left_on_table(arows, gap_opened, target, params) if gap_opened else None
     why["left_on_table"] = lot
     if lot and lot["usd"] > 0:
         why["summary"] += (f" From {lot['from']} to {lot['to']}, about {lot['avg_share_elsewhere']:.0%} of US cargoes "
