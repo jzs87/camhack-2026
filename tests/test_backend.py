@@ -447,3 +447,21 @@ def test_contracts_file_has_sources():
     assert c and all(v["source"].startswith("https://") for v in c.values())
     from backend.service import CHARTER_KIND
     assert all(v["kind"] in CHARTER_KIND for v in c.values())
+
+
+def test_no_hindsight_counts_wrong_calls_as_losses():
+    from engine.events import no_hindsight
+    from engine.netback import Params
+    p = Params()
+    rows = [
+        # loading-month prices say Europe and Europe really paid $2 more: Asia cargoes are a gain
+        {"month": "2022-03", "flows": {"Europe": 0.5, "Asia": 0.5}, "cargoes": 10,
+         "netback_spot": {"Europe": 10, "Asia": 9}, "netback": {"Europe": 12, "Asia": 10}},
+        # loading-month prices say Asia but Europe really paid $1 more: Europe cargoes are a loss
+        {"month": "2022-04", "flows": {"Europe": 0.5, "Asia": 0.5}, "cargoes": 10,
+         "netback_spot": {"Europe": 9, "Asia": 10}, "netback": {"Europe": 11, "Asia": 10}},
+    ]
+    out = no_hindsight(rows, "2022-03", "2022-04", p)
+    assert out["gains_usd"] == round(2 * 5 * p.cargo_mmbtu)
+    assert out["losses_usd"] == round(-1 * 5 * p.cargo_mmbtu)
+    assert out["usd"] == round(1 * 5 * p.cargo_mmbtu)

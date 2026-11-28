@@ -246,7 +246,17 @@
     "2026-08": 2959123550,
     "2026-09": 2015164800
    },
-   "estimated": true
+   "estimated": true,
+   "no_hindsight": {
+    "from": "2026-04",
+    "to": "2026-09",
+    "months": 6,
+    "usd": 6266123081,
+    "gains_usd": 7349915350,
+    "losses_usd": -1083792269,
+    "estimated": true,
+    "method": "Follow the better market on loading-month prices; scored on realised arrival prices."
+   }
   }
  },
  "method": "Model run monthly on average prices; arrival prices are realised averages (perfect foresight). Lag split by a stated rule; all figures are estimates.",

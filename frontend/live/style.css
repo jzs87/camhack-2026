@@ -678,3 +678,7 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
   .h-strip .h-key { font-size: 12px; }
   .h-top .h-big { font-size: 40px; }
 }
+.h-nh { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); text-align: right; }
+.h-nh b { color: var(--ink); }
+.h-nhside { font-size: 14px; line-height: 1.45; color: var(--muted); margin: 0 0 10px; }
+.h-nhside b { color: var(--ink); }

@@ -337,6 +337,7 @@
         <div class="h-count" aria-live="off">
           <span class="h-big" id="hBig">$0</span>
           <span class="h-cap">profit missed${lot ? ` <span class="muted">of ${bn(lot.usd)}, estimate</span>` : ''}</span>
+          ${lot && lot.no_hindsight ? `<span class="h-nh" title="Each month, follow the market that paid more on the prices known when the ship loaded, scored on what cargoes really earned">Without hindsight: <b>${bn(Math.max(0, lot.no_hindsight.usd))}</b></span>` : ''}
         </div>
       </div>
       <div class="h-strip">
@@ -435,6 +436,7 @@
         ${stat(`$${(lot.avg_gap || 0).toFixed(2)}`, `more per MMBtu in ${C.target}, on average`)}
         ${stat(`${Math.round((lot.avg_share_elsewhere || 0) * 100)}%`, `of US cargoes still went elsewhere, ${label(lot.from)} to ${label(lot.to)}`)}
       </div>` : ''}
+      ${lot && lot.no_hindsight ? `<p class="h-nhside"><b>Without hindsight: about ${bn(Math.max(0, lot.no_hindsight.usd))}.</b> The total above prices each cargo at its arrival month, which nobody knew when it loaded. Using only the prices known at loading, and counting the months that rule got wrong as losses, it's about ${bn(Math.max(0, lot.no_hindsight.usd))} over the same months. Estimate.</p>` : ''}
       <p class="h-story">${ev.gap_opened ? `The model switched to <b class="${C.target === 'Europe' ? 'eu' : 'as'}">${C.target}</b> in <b>${label(ev.gap_opened)}</b>${C.hook}.` : ''}
         ${lot ? ` ${C.after(Math.round(lot.avg_share_elsewhere * 100))}` : ''}</p>
       <details class="h-more"><summary>What about other places, and how is it worked out?</summary>
