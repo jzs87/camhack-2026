@@ -138,6 +138,8 @@ const Flat = (() => {
     labelLayer = L.layerGroup().addTo(map);
     placeLayer = L.layerGroup().addTo(map);
     shipLayer = L.layerGroup().addTo(map);
+    // The clicked ship sits above every label (tooltips are at z 650), so it is never hidden.
+    map.createPane('selship').style.zIndex = 700;
     map.on('zoomend moveend', declutter);
 
   }
@@ -177,7 +179,7 @@ const Flat = (() => {
       OFFSETS.forEach(off => list.forEach(sh => {
         if (sh.estimated && sh.estTrack && sh.estTrack.length > 1) {
           L.polyline(sh.estTrack.map(([la, lo]) => [la, lo + off]),
-            { color: sh.color, weight: 2.5, opacity: 0.9, dashArray: '7 6', interactive: false }).addTo(shipLayer);
+            { color: sh.color, weight: sh.selected ? 3.5 : 2.5, opacity: 0.9, dashArray: '7 6', interactive: false }).addTo(shipLayer);
         }
         if (sh.trail && sh.trail.length > 1) {
           L.polyline(sh.trail.concat(sh.estimated ? [] : [[sh.lat, sh.lon]]).map(([la, lo]) => [la, lo + off]),
@@ -187,7 +189,8 @@ const Flat = (() => {
           className: '', iconSize: [0, 0],
           html: `<button type="button" class="g-ship${sh.selected ? ' sel' : ''}${sh.estimated ? ' est' : ''}" style="--c:${sh.color};--hd:${sh.heading || 0}deg" aria-label="${esc(sh.title || sh.name)}" title="${esc(sh.title || sh.name)}">${HULL}</button><span class="ship-name${sh.selected ? ' sel' : ''}">${esc(sh.name)}${sh.sub ? '<small>' + esc(sh.sub) + '</small>' : ''}</span>`,
         });
-        const m = L.marker([sh.lat, sh.lon + off], { icon, keyboard: false, zIndexOffset: sh.selected ? 1000 : 0 }).addTo(shipLayer);
+        const m = L.marker([sh.lat, sh.lon + off], { icon, keyboard: false, zIndexOffset: sh.selected ? 1000 : 0,
+                                                     ...(sh.selected ? { pane: 'selship' } : {}) }).addTo(shipLayer);
         m.on('click', () => onClick && onClick(sh.mmsi));
         shipMarkers.push({ m, selected: sh.selected, nameW: Math.max(sh.name.length * (sh.selected ? 8.5 : 7.2), (sh.sub || '').length * 5.6) + 6,
                            nameH: sh.sub ? 28 : 16 });

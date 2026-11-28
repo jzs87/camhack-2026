@@ -71,10 +71,9 @@
   /* ---------- places ---------- */
   function drawPlaces() {
     const places = [];
-    PLACES.terminals.forEach(t => places.push({ lat: t.at[0], lon: t.at[1], dot: 'term', title: t.name + (t.note ? ' · ' + t.note : '') }));
+    PLACES.terminals.filter(t => !t.qatar).forEach(t => places.push({ lat: t.at[0], lon: t.at[1], dot: 'term', title: t.name + (t.note ? ' · ' + t.note : '') }));
     // The US terminals sit within ~4° of each other: one group label, names on hover.
     places.push({ lat: 29.0, lon: -94.5, html: 'US Gulf terminals', cls: 'term', dir: 'left' });
-    places.push({ lat: 25.92, lon: 51.58, html: 'Ras Laffan', cls: 'term', dir: 'bottom' });
     PLACES.destinations.forEach(d => {
       const cls = d.dest === 'Europe' ? 'eu' : 'as';
       places.push({ lat: d.at[0], lon: d.at[1], dot: 'dest ' + cls, html: `${esc(d.dest)} · ${esc(d.hub)}`, cls, dir: 'top' });
@@ -175,24 +174,41 @@
         <ul class="reasons">${reasons.map(r => `<li class="nobar"><div class="rtop"><span class="factor">${esc(r.factor)}</span></div>
           <p class="signal">${nice(r.signal)}</p></li>`).join('')}</ul>${foot}</div>`;
     }
-    // per-cargo dollars: the backend gives gap in $/MMBtu and gap_usd for one cargo
+    // per-cargo dollars: the backend gives gap in $/MMBtu and gap_usd for one cargo, and each
+    // measured reason's effect_usd. The measured bars add up to gap_usd (the backend splits the gap
+    // fairly between overlapping reasons; "Contracts and other reasons" is whatever is left).
     const perCargo = x.gap_usd != null ? x.gap_usd / x.gap : 3.6e6;
     const gapUsd = x.gap_usd != null ? x.gap_usd : x.gap * perCargo;
+    const usd = r => r.effect_usd != null ? r.effect_usd : r.effect * perCargo;
     const best = s.best_dest, mine = s.guessed_dest;
+    const bars = reasons.filter(r => r.effect != null);
+    const text = reasons.filter(r => r.effect == null);
+    const adds = x.method != null;                 // newer backends: the bars sum to the total
+    const scale = Math.max(gapUsd, ...bars.map(r => Math.abs(usd(r))));
+    // one stacked bar: the whole gap, split into its reasons (positive parts only)
+    const PALETTE = ['#ff3b30', '#ff8a3d', '#ffc94d', '#c58bff', '#6fb7ff', '#8d9ba1'];
+    const colorOf = {};
+    bars.filter(r => usd(r) > 0).forEach((r, i) => { colorOf[r.factor] = r.factor === 'Contracts and other reasons' ? '#8d9ba1' : PALETTE[i % 5]; });
+    const posTotal = bars.reduce((t, r) => t + Math.max(0, usd(r)), 0) || 1;
+    const stack = adds && bars.length ? `<div class="stack" role="img" aria-label="How the ${money(gapUsd)} splits between the reasons">${
+      bars.filter(r => usd(r) > 0).map(r => `<i style="width:${(usd(r) / posTotal * 100).toFixed(1)}%;background:${colorOf[r.factor]}" title="${esc(r.factor)}: ${money(usd(r))}"></i>`).join('')}</div>` : '';
     return `<div class="why">
       <h3>Why the difference?</h3>
       <p class="why-head"><span class="big">${money(gapUsd)}</span> more profit at <b class="${destCls(best)}">${esc(best)}</b>${gapUsd < 250e3 ? ': almost a tie' : ''}</p>
-      <p class="why-sub">The ship is heading for <b class="${destCls(mine)}">${esc(mine || 'elsewhere')}</b>. Possible reasons, biggest first:</p>
-      <ol class="reasons">${reasons.map(r => {
-        if (r.effect == null) return `<li class="nobar"><div class="rtop"><span class="factor">${esc(r.factor)}</span><span class="amt muted">not measured</span></div>
-          <p class="signal">${nice(r.signal)}</p></li>`;
-        const share = Math.max(0, Math.min(1, r.effect / x.gap));
-        return `<li><div class="rtop"><span class="factor">${esc(r.factor)}</span><span class="amt${r.effect < 0 ? ' neg' : ''}">${r.effect < 0 ? 'widens it by ' : ''}${money(Math.abs(r.effect) * perCargo)}</span></div>
-          <div class="rbar" title="Could explain ${Math.round(share * 100)}% of the gap"><i style="width:${(share * 100).toFixed(1)}%"></i></div>
-          <p class="signal">${nice(r.signal)}</p></li>`;
+      <p class="why-sub">The ship is heading for <b class="${destCls(mine)}">${esc(mine || 'elsewhere')}</b>. ${adds ? `Here is how the ${money(gapUsd)} splits between the reasons:` : 'Possible reasons, biggest first:'}</p>
+      ${stack}
+      <ol class="reasons">${bars.map(r => {
+        const v = usd(r), neg = v < 0;
+        const share = Math.min(1, Math.abs(v) / scale);
+        const c = neg ? 'var(--agree)' : (colorOf[r.factor] || 'var(--disagree)');
+        return `<li><div class="rtop"><span class="factor"><i class="key" style="background:${c}"></i>${esc(r.factor)}</span><span class="amt${neg ? ' neg' : ''}">${neg ? '−' : ''}${money(Math.abs(v))}</span></div>
+          <div class="rbar${neg ? ' neg' : ''}" title="${neg ? 'Works the other way: makes the ship\'s choice look better' : Math.round(v / gapUsd * 100) + '% of the gap'}"><i style="width:${(share * 100).toFixed(1)}%;background:${c}"></i></div>
+          <p class="signal">${neg ? '<b>Works the other way.</b> ' : ''}${nice(r.signal)}</p></li>`;
       }).join('')}</ol>
-      <p class="fine">Bar: how much of the ${money(gapUsd)} each reason could explain.</p>
-      ${foot}</div>`;
+      ${adds ? `<p class="total"><span>Total</span><b>${money(gapUsd)}</b></p>` : ''}
+      ${text.length ? `<ul class="reasons also">${text.map(r => `<li class="nobar"><div class="rtop"><span class="factor">${esc(r.factor)}</span><span class="amt muted">not in the total</span></div>
+          <p class="signal">${nice(r.signal)}</p></li>`).join('')}</ul>` : ''}
+      <p class="why-foot" ${adds ? `title="${esc(x.method)}"` : ''}>${adds ? 'The bars add up to the total: where two reasons overlap, they share the difference fairly. ' : ''}Possible reasons: we can't see private contracts.</p></div>`;
   }
 
   // For a ship heading somewhere other than the model's pick: carry on as planned, turn now, or
@@ -296,7 +312,6 @@
       <p class="verdict ${v.key}">${esc(v.label)}</p>
       <p class="vnote">${esc(v.note)}</p>
       <dl class="facts">
-        <div><dt>AIS destination</dt><dd>${esc(s.declared_dest || '—')}</dd></div>
         <div><dt>Heading for</dt><dd class="${destCls(s.guessed_dest)}">${esc(s.guessed_dest || 'unknown')}</dd></div>
         <div><dt>Model's pick</dt><dd class="${destCls(s.best_dest)}">${esc(s.best_dest || '—')}</dd></div>
         <div><dt>Where</dt><dd>${esc(where(s))}</dd></div>
@@ -304,7 +319,9 @@
       </dl>
       ${extras(s)}
       ${whyCard(s, why, money)}
-      ${table}`;
+      ${table}
+      <p class="aisdest"><span>Destination typed by the crew (AIS)</span> ${esc(s.declared_dest || 'blank')}
+        <small>We read where it's heading from this, plus its course.</small></p>`;
     document.getElementById('shipClose').addEventListener('click', () => select(null));
     const tb = sec.querySelector('table.nb tbody');
     if (tb) {
@@ -365,7 +382,6 @@
       return `<tr data-id="${esc(r.id)}" title="Click to fly to this route"><td class="${destCls(r.dest)}">${esc(r.dest)}</td><td>${esc(routeName(r.route))}</td><td class="r">${r.distance_nm.toLocaleString()}</td><td><span class="state ${st}">${st === 'partial' ? 'partly' : st}</span></td></tr>`;
     };
     document.getElementById('routesUs').innerHTML = lines.filter(r => r.origin === 'us_gulf').map(row).join('');
-    document.getElementById('routesQa').innerHTML = lines.filter(r => r.origin !== 'us_gulf').map(row).join('');
   }
 
   document.getElementById('chokes').addEventListener('click', e => {
@@ -397,7 +413,7 @@
   }
 
   // Hovering a route row highlights its line; clicking flies to it.
-  ['routesUs', 'routesQa'].forEach(id => {
+  ['routesUs'].forEach(id => {
     const tb = document.getElementById(id);
     tb.addEventListener('mouseover', e => { const tr = e.target.closest('tr'); if (tr) views().forEach(v => v.highlight(tr.dataset.id, true)); });
     tb.addEventListener('mouseout', e => { const tr = e.target.closest('tr'); if (tr) views().forEach(v => v.highlight(tr.dataset.id, false)); });
@@ -436,6 +452,16 @@
     el.hidden = false;
     el.textContent = msg;
   }
+
+  /* ---------- on-map key: open by default, remembered per browser ---------- */
+  (() => {
+    const key = document.getElementById('mapkey'); if (!key) return;
+    const btn = key.querySelector('.mk-toggle');
+    const set = open => { key.classList.toggle('closed', !open); btn.setAttribute('aria-expanded', String(open)); btn.textContent = open ? 'Key ▾' : 'Key ▸'; };
+    let open = true; try { open = localStorage.getItem('mapkey') !== 'closed'; } catch { }
+    set(open);
+    btn.addEventListener('click', () => { open = !open; set(open); try { localStorage.setItem('mapkey', open ? 'open' : 'closed'); } catch { } });
+  })();
 
   /* ---------- boot ---------- */
   const src = document.getElementById('source');
