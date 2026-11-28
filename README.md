@@ -14,6 +14,7 @@ The work splits by language. The contract between the two halves is the JSON in 
 ## Docs
 
 - [Build plan](https://claude.ai/artifact/FBvHtHrMc9FpFkYTF3fSM3) (Claude doc): schedule, checkpoints, risks, demo script
+- [`docs/handover_python_side.md`](docs/handover_python_side.md): **start here if you're a new Claude session on the Python side**: what's done, what's running, gotchas, next tasks
 - [`docs/engine_spec_model_and_explainer.md`](docs/engine_spec_model_and_explainer.md): the Python side: model, routes, explainer, history logic
 - [`docs/teammate_handover_ui_and_data.md`](docs/teammate_handover_ui_and_data.md): the UI side: screens, API contract with mock examples, data to collect
 - [`docs/LNG_Navigator_MVP_handover.md`](docs/LNG_Navigator_MVP_handover.md): original single-page prototype spec (superseded, kept for reference)
