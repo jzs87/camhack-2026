@@ -41,6 +41,7 @@ BOUNDING_BOX = [[27.0, -98.0], [30.5, -88.0]]
 # Approximate LNG export terminal locations - check on a map and adjust.
 TERMINALS = {
     "Sabine Pass LNG": (29.74, -93.87),
+    "Golden Pass LNG": (29.76, -93.93),   # exporting since Apr 2026
     "Cameron LNG": (30.04, -93.33),
     "Calcasieu Pass LNG": (29.78, -93.34),
     "Freeport LNG": (28.94, -95.31),
