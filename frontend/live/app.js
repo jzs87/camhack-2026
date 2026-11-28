@@ -1,19 +1,32 @@
-/* Live mode, step 1: terminals, destinations, chokepoints and route lines, on two views of the
-   same data: the 3D globe (globe3d.js, the default) and a flat map (map2d.js), switched in the header.
-   Next steps (see build plan): ships from API.ships(), chokepoint toggles via API.setRoutes(),
-   netback table from API.recommendations(), "why" card from API.explain(). */
+/* Live mode: ships, routes and chokepoints on two views of the same data, the 3D globe
+   (globe3d.js, the default) and a flat map (map2d.js), switched in the header.
+
+   - Ships (GET /api/ships) are coloured by what the model thinks of where each one is heading.
+     Only likely LNG carriers are shown, as small LNG-carrier icons pointing the way they're heading.
+     Routes are light grey with a label in a gap every so often (EUROPE/USA, JKM/USA · PANAMA);
+     chokepoint labels are boxed in their state's colour. Panama and Hormuz ships are the
+     "chokepoint watch".
+   - Chokepoint buttons cycle open -> restricted -> closed (POST /api/routes); everything redraws.
+   - Clicking a ship opens its panel: netbacks best first (GET /api/recommendations), with the
+     best route picked out on the map.
+   Next step (see build plan): the "why" card from API.explain(). */
 (() => {
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  const C = { eu: css('--eu'), as: css('--as'), us: css('--us'), closed: css('--closed'), restricted: css('--restricted'), open: css('--open'), bg: css('--bg') };
+  const C = { eu: css('--eu'), as: css('--as'), us: css('--us'), closed: css('--closed'), restricted: css('--restricted'),
+              open: css('--open'), bg: css('--bg'), agree: css('--agree'), disagree: css('--disagree'),
+              undecided: css('--undecided'), outside: css('--outside'), route: css('--route'), routeOpen: css('--route-open') };
   const destColor = d => d === 'Europe' ? C.eu : C.as;
+  const destCls = d => d === 'Europe' ? 'eu' : d === 'Asia' ? 'as' : '';
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const routeName = r => r === 'Direct' ? 'Direct' : 'via ' + r;
 
   /* ---------- routes ---------- */
   const STATE_RANK = { open: 0, restricted: 1, closed: 2 };
+  const NEXT_STATE = { open: 'restricted', restricted: 'closed', closed: 'open' };
   // A route is as bad as its worst chokepoint.
-  const routeState = (r, states) => r.chokepoints.reduce((w, c) => STATE_RANK[states[c]] > STATE_RANK[w] ? states[c] : w, 'open');
+  const routeState = (r, st) => r.chokepoints.reduce((w, c) => STATE_RANK[st[c]] > STATE_RANK[w] ? st[c] : w, 'open');
 
-  let lines = [], states = {};
+  let lines = [], states = {}, ships = [], selected = null, recs = null, busy = false;
 
   /* ---------- views ---------- */
   let globeOk = false;                    // set once the globe has started (it needs WebGL)
@@ -29,19 +42,27 @@
   }
   document.querySelectorAll('.viewtoggle button').forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
 
+  // All routes light grey. Restricted: dashed. Closed: faint and dotted. The chokepoint labels carry the colour.
   function routeStyle(r) {
     const st = routeState(r, states);
     const us = r.origin === 'us_gulf';
-    if (st === 'closed') return { color: C.closed, width: 3, opacity: 0.95, dashed: true };
-    if (st === 'restricted') return { color: C.restricted, width: 3, opacity: 0.95, dashed: true };
-    return { color: destColor(r.dest), width: us ? 3.5 : 2.5, opacity: us ? 0.95 : 0.6 };
+    const base = { color: C.route, width: us ? 2.5 : 2, opacity: us ? 0.85 : 0.5 };
+    if (st === 'closed') return { ...base, opacity: 0.3, dashed: 'dot' };
+    if (st === 'restricted') return { ...base, dashed: 'dash' };
+    return { ...base, color: C.routeOpen };         // open: a lighter shade
   }
+  // "EUROPE/USA", "JKM/USA · PANAMA": where the route goes / where it starts, plus the way if there's a choice.
+  const routeLabel = r => `${r.dest === 'Europe' ? 'EUROPE' : r.dest === 'Asia' ? 'JKM' : String(r.dest).toUpperCase()}/${r.origin === 'us_gulf' ? 'USA' : 'QATAR'}`
+    + (r.route !== 'Direct' && lines.filter(x => x.origin === r.origin && x.dest === r.dest).length > 1 ? ' · ' + String(r.route).toUpperCase() : '');
 
   function drawRoutes() {
-    const list = lines.map(r => ({ id: r.id, waypoints: r.waypoints, ...routeStyle(r),
+    const list = lines.map(r => ({ id: r.id, waypoints: r.waypoints, ...routeStyle(r), label: routeLabel(r), us: r.origin === 'us_gulf',
       tip: `${r.dest} ${r.route === 'Direct' ? 'direct' : 'via ' + r.route} · ${r.distance_nm.toLocaleString()} nm · ${routeState(r, states)}` }));
     views().forEach(v => v.setRoutes(list));
   }
+
+  // The route line for a netback row: US Gulf routes, matched by destination and route.
+  const lineFor = n => n && lines.find(r => r.origin === 'us_gulf' && r.dest === n.dest && r.route === n.route);
 
   /* ---------- places ---------- */
   function drawPlaces() {
@@ -56,27 +77,183 @@
     });
     PLACES.chokepoints.forEach(c => {
       const st = states[c.id] || 'open';
-      places.push({ lat: c.at[0], lon: c.at[1], html: `${esc(c.name)} · ${st}`, cls: 'choke ' + st, dir: c.dir || 'top' });
+      places.push({ lat: c.at[0], lon: c.at[1], html: `${esc(c.name)} · ${st}`, cls: 'choke ' + st, dir: c.dir || 'top',
+                    click: c.id, title: `${c.name}: ${st}. Click to make it ${NEXT_STATE[st]}.`, busy });
     });
-    views().forEach(v => v.setPlaces(places));
+    views().forEach(v => v.setPlaces(places, cycleChoke));
   }
 
-  /* ---------- panel ---------- */
-  function renderPanel() {
+  /* ---------- ships ---------- */
+  // What the model thinks of where a ship is heading.
+  function verdict(s) {
+    if (s.region === 'hormuz' || s.best_dest == null)
+      return { key: 'outside', label: 'Outside the US model', note: s.region === 'hormuz' ? 'Qatari cargo near Hormuz: the model prices US cargoes only' : 'The model has no pick for this ship' };
+    if (!s.guessed_dest)
+      return { key: 'undecided', label: 'No destination yet', note: `AIS destination "${s.declared_dest || 'blank'}": the cargo may not be sold yet` };
+    if (s.disagrees)
+      return { key: 'disagree', label: 'Model disagrees', note: `Heading for ${s.guessed_dest}; the model prefers ${s.best_dest}` };
+    if (s.guessed_dest === s.best_dest)
+      return { key: 'agree', label: 'Model agrees', note: `Heading for ${s.guessed_dest}, the model's pick too` };
+    return { key: 'outside', label: 'Outside the model', note: `Heading for ${s.guessed_dest}; the model only prices Europe and Asia` };
+  }
+  const isWatch = s => s.region === 'panama' || s.region === 'hormuz';
+
+  function drawShips() {
+    const list = ships.map(s => {
+      const v = verdict(s);
+      return { mmsi: s.mmsi, name: s.name, lat: s.lat, lon: s.lon, heading: s.heading, trail: s.trail,
+               color: C[v.key], selected: s.mmsi === selected, title: `${s.name} · ${v.label}` };
+    });
+    views().forEach(v => v.setShips(list, select));
+  }
+
+  // Only ships the backend counts as likely LNG carriers. The rest ("possible": right size and shape,
+  // no other evidence) are left out; add names to data/lng_carriers.txt to bring ships in.
+  const keep = list => list.filter(s => s.likely_lng);
+
+  function shipRow(s) {
+    const v = verdict(s);
+    return `<li><button type="button" class="shiprow${s.mmsi === selected ? ' sel' : ''}" data-mmsi="${s.mmsi}">
+      <i class="sdot ${v.key}"></i>
+      <span class="sname">${esc(s.name)}</span>
+      <span class="sdest">${s.guessed_dest ? '→ <b class="' + destCls(s.guessed_dest) + '">' + esc(s.guessed_dest) + '</b>' : '<span class="muted">no destination</span>'}</span>
+      <span class="spick">${s.best_dest ? 'model: <b class="' + destCls(s.best_dest) + '">' + esc(s.best_dest) + '</b>' : '<span class="muted">outside model</span>'}</span>
+    </button></li>`;
+  }
+
+  function renderShipList() {
+    const us = ships.filter(s => !isWatch(s)), watch = ships.filter(isWatch);
+    const n = ships.filter(s => s.disagrees).length;
+    document.getElementById('shipsCount').textContent = ships.length ? `${ships.length} ships · ${n} the model disagrees with` : '';
+    document.getElementById('shipsUs').innerHTML = us.map(shipRow).join('') || '<li class="muted">No ships right now</li>';
+    document.getElementById('shipsWatch').innerHTML = PLACES.chokepoints.filter(c => c.id !== 'suez').map(c => {
+      const st = states[c.id] || 'open', inside = watch.filter(s => s.region === c.id);
+      return `<div class="zonebox ${st}"><div class="zhead"><span>${esc(c.name)}</span><span>${st}</span></div>
+        <ul class="ships">${inside.map(shipRow).join('') || '<li class="muted">No ships in the box right now</li>'}</ul></div>`;
+    }).join('');
+  }
+
+  ['shipsUs', 'shipsWatch'].forEach(id => document.getElementById(id).addEventListener('click', e => {
+    const b = e.target.closest('[data-mmsi]'); if (b) select(Number(b.dataset.mmsi));
+  }));
+
+  /* ---------- selected ship: netbacks ---------- */
+  const fmtDate = iso => { const d = new Date(iso + 'T00:00:00Z'); return isNaN(d) ? esc(iso) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); };
+
+  function renderShipPanel() {
+    const sec = document.getElementById('shipSec');
+    const s = ships.find(x => x.mmsi === selected);
+    if (!s) { sec.hidden = true; views().forEach(v => v.emphasize(null)); return; }
+    sec.hidden = false;
+    const v = verdict(s);
+    // Qatari cargoes near Hormuz are outside the US model: the backend's netbacks for them are
+    // US Gulf numbers, so they aren't shown.
+    const nb = s.region === 'hormuz' ? [] : recs && recs.mmsi === s.mmsi ? (recs.netbacks || []) : null;
+    const best = nb && nb[0];
+    let table;
+    if (nb === null) table = '<p class="muted">Loading netbacks…</p>';
+    else if (!nb.length) table = `<p class="muted">${s.region === 'hormuz' ? 'No netbacks: this is a Qatari cargo, and the model prices US cargoes only.' : 'No open route to a market the model prices.'}</p>`;
+    else table = `<table class="nb"><thead><tr><th>To</th><th>Route</th><th class="r">$/MMBtu</th><th class="r" title="Difference from the best netback">Gap</th><th class="r">Days</th><th class="r">Arrives</th></tr></thead><tbody>${
+      nb.map((n, i) => {
+        const line = lineFor(n);
+        return `<tr class="${i === 0 ? 'best' : ''}"${line ? ` data-id="${esc(line.id)}"` : ''}>
+          <td class="${destCls(n.dest)}">${esc(n.dest)}${i === 0 ? ' <span class="tag">best</span>' : ''}</td>
+          <td>${esc(n.route)}</td>
+          <td class="r">${n.netback.toFixed(2)}</td>
+          <td class="r">${i === 0 ? '' : (n.netback - best.netback).toFixed(2)}</td>
+          <td class="r">${n.days.toFixed(0)}</td>
+          <td class="r">${fmtDate(n.arrival)}</td></tr>`;
+      }).join('')}</tbody></table>
+      <p class="fine">Netback: what the cargo is worth at the destination, minus shipping, in $ per MMBtu. Closed routes are left out.</p>`;
+    sec.innerHTML = `
+      <div class="shiphead">
+        <h2><i class="sdot ${v.key}"></i>${esc(s.name)}</h2>
+        <button type="button" class="x" id="shipClose" aria-label="Close ship panel">×</button>
+      </div>
+      <p class="verdict ${v.key}">${esc(v.label)}</p>
+      <p class="vnote">${esc(v.note)}</p>
+      <dl class="facts">
+        <div><dt>AIS destination</dt><dd>${esc(s.declared_dest || '—')}</dd></div>
+        <div><dt>Heading for</dt><dd class="${destCls(s.guessed_dest)}">${esc(s.guessed_dest || 'unknown')}</dd></div>
+        <div><dt>Model's pick</dt><dd class="${destCls(s.best_dest)}">${esc(s.best_dest || '—')}</dd></div>
+        <div><dt>Where</dt><dd>${isWatch(s) ? esc((PLACES.chokepoints.find(c => c.id === s.region) || {}).name || s.region) + ' watch box' : 'Leaving the US Gulf'}</dd></div>
+      </dl>
+      ${table}`;
+    document.getElementById('shipClose').addEventListener('click', () => select(null));
+    const tb = sec.querySelector('table.nb tbody');
+    if (tb) {
+      tb.addEventListener('mouseover', e => { const tr = e.target.closest('tr[data-id]'); if (tr) views().forEach(x => x.highlight(tr.dataset.id, true)); });
+      tb.addEventListener('mouseout', e => { const tr = e.target.closest('tr[data-id]'); if (tr) views().forEach(x => x.highlight(tr.dataset.id, false)); });
+    }
+    const bestLine = lineFor(best);
+    views().forEach(x => x.emphasize(bestLine ? bestLine.id : null));
+  }
+
+  async function loadRecs() {
+    if (selected == null) { recs = null; return; }
+    const want = selected;
+    try {
+      const r = await API.recommendations(want);
+      if (selected === want) recs = r;
+    } catch { if (selected === want) recs = { mmsi: want, netbacks: [] }; }
+  }
+
+  async function select(mmsi) {
+    selected = mmsi ?? null;
+    recs = null;
+    drawShips(); renderShipList(); renderShipPanel();
+    const s = ships.find(x => x.mmsi === selected);
+    if (s) {
+      active().flyTo(s.lat, s.lon);
+      document.getElementById('shipSec').scrollIntoView({ block: 'nearest' });
+      await loadRecs();
+      renderShipPanel();
+    }
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && selected != null) select(null); });
+
+  /* ---------- chokepoints and route tables ---------- */
+  function renderChokes() {
     document.getElementById('chokes').innerHTML = PLACES.chokepoints.map(c => {
       const st = states[c.id] || 'open';
-      return `<div class="choke"><span>${c.name}</span><span class="state ${st}">${st}</span></div>`;
+      return `<button type="button" class="choke ${st}" data-id="${c.id}" ${busy ? 'disabled' : ''}
+        title="Click to make it ${NEXT_STATE[st]}" aria-label="${esc(c.name)}: ${st}. Click to make it ${NEXT_STATE[st]}.">
+        <span>${esc(c.name)}</span><span class="state ${st}">${st}</span></button>`;
     }).join('');
+  }
+
+  function renderRoutes() {
     const row = r => {
       const st = routeState(r, states);
-      const cls = r.dest === 'Europe' ? 'eu' : 'as';
-      return `<tr data-id="${esc(r.id)}" title="Click to fly to this route"><td class="${cls}">${esc(r.dest)}</td><td>${esc(r.route === 'Direct' ? 'Direct' : 'via ' + r.route)}</td><td class="r">${r.distance_nm.toLocaleString()}</td><td><span class="state ${st}">${st}</span></td></tr>`;
+      return `<tr data-id="${esc(r.id)}" title="Click to fly to this route"><td class="${destCls(r.dest)}">${esc(r.dest)}</td><td>${esc(routeName(r.route))}</td><td class="r">${r.distance_nm.toLocaleString()}</td><td><span class="state ${st}">${st}</span></td></tr>`;
     };
     document.getElementById('routesUs').innerHTML = lines.filter(r => r.origin === 'us_gulf').map(row).join('');
     document.getElementById('routesQa').innerHTML = lines.filter(r => r.origin !== 'us_gulf').map(row).join('');
   }
 
-  // Hovering a route row highlights its line; clicking flies the globe to it.
+  document.getElementById('chokes').addEventListener('click', e => {
+    const b = e.target.closest('button.choke'); if (b) cycleChoke(b.dataset.id);
+  });
+
+  // open -> restricted -> closed -> open, from the side panel or the labels on the globe and map
+  async function cycleChoke(id) {
+    if (busy) return;
+    busy = true; renderChokes(); drawPlaces();
+    try {
+      states = await API.setRoutes({ [id]: NEXT_STATE[states[id] || 'open'] });
+      drawRoutes(); drawPlaces(); renderRoutes(); renderShipList();
+      // the backend re-runs the model: fetch ships and the open ship's netbacks again
+      const [sh] = await Promise.all([API.ships(), loadRecs()]);
+      ships = keep(sh);
+      drawShips(); renderShipList(); renderShipPanel();
+    } catch (err) {
+      showError(`Couldn't change ${id}: ${err.message}`);
+    } finally {
+      busy = false; renderChokes(); drawPlaces();
+    }
+  }
+
+  // Hovering a route row highlights its line; clicking flies to it.
   ['routesUs', 'routesQa'].forEach(id => {
     const tb = document.getElementById(id);
     tb.addEventListener('mouseover', e => { const tr = e.target.closest('tr'); if (tr) views().forEach(v => v.highlight(tr.dataset.id, true)); });
@@ -125,18 +302,33 @@
   Globe.ready
     .then(() => { globeOk = true; })
     .catch(err => showError(`The globe couldn't start (${err.message}), so this is the flat map. The globe needs WebGL and an internet connection for three.js.`))
-    .then(() => { showView(startView); drawPlaces(); return API.ready(); })
+    .then(() => { showView(startView); drawPlaces(); renderChokes(); return API.ready(); })
     .then(() => {
       src.textContent = API.source;
       src.classList.toggle('live', API.isLive);
       src.classList.toggle('warn', API.fellBack);
       if (API.fellBack) src.title = 'The backend did not answer, so this page is showing the example files. Venue Wi-Fi often blocks laptop-to-laptop traffic: try a shared phone hotspot.';
       loadPrices();
-      if (API.isLive) setInterval(loadPrices, 60000);   // the backend refreshes its quotes every 5 minutes
-      return Promise.all([API.routeLines(), API.routes()]);
+      if (API.isLive) {
+        setInterval(loadPrices, 60000);        // the backend refreshes its quotes every 5 minutes
+        setInterval(refreshShips, 60000);      // and its ship positions as the AIS feed comes in
+      }
+      return Promise.all([API.routeLines(), API.routes(), API.ships()]);
     })
-    .then(([l, s]) => { lines = l; states = s; drawRoutes(); drawPlaces(); renderPanel(); })
-    .catch(err => { showError(`Couldn't load route data: ${err.message}. ` +
+    .then(([l, s, sh]) => {
+      lines = l; states = s; ships = keep(sh);
+      drawRoutes(); drawPlaces(); renderChokes(); renderRoutes(); drawShips(); renderShipList();
+    })
+    .catch(err => { showError(`Couldn't load data: ${err.message}. ` +
       (API.isLive ? 'Check the backend is running and reachable, or drop ?api= to use the example files.'
                   : 'Serve the repo over HTTP (python3 -m http.server from the repo root); browsers block file:// fetches.')); });
+
+  async function refreshShips() {
+    if (busy) return;
+    try {
+      ships = keep(await API.ships());
+      drawShips(); renderShipList();
+      if (selected != null) { await loadRecs(); renderShipPanel(); }
+    } catch { /* keep the last positions */ }
+  }
 })();

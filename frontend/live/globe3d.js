@@ -8,7 +8,8 @@
    doesn't work (some embedded previews), the page falls back to its own simpler ribbon lines. The Earth's surface is painted
    in the page's own dark style from the land outline in land.js (Natural Earth, public domain).
 
-   app.js uses:  await Globe.ready;  Globe.setRoutes([...]);  Globe.setPlaces([...]);
+   app.js uses:  await Globe.ready;  Globe.setRoutes([...]);  Globe.setPlaces([...]);  Globe.setShips([...], onClick);
+                 Globe.emphasize(routeId | null);
                  Globe.highlight(id, on);  Globe.flyTo(lat, lon, alt);  Globe.flyToRoute(id). */
 const Globe = (() => {
   const D2R = Math.PI / 180;
@@ -16,7 +17,8 @@ const Globe = (() => {
   const view = { lat: 18, lon: -76, alt: 1.05 };   // alt: camera height in Earth radii
   const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
   let THREE, pxScale = 0.001, Line2 = null, LineMaterial = null, LineGeometry = null;
-  let renderer, scene, camera, host, labelLayer, w = 1, h = 1;
+  let renderer, scene, camera, host, labelLayer, routeLabelLayer, shipLayer, w = 1, h = 1;
+  let ships = [], trails = [], routeLabels = [], emphasized = null, hovered = null;
   let flight = null;
   const routes = {};                      // id -> {line, under, style, mid}
   let labels = [];                        // {el, v: Vector3, dir}
@@ -84,8 +86,9 @@ const Globe = (() => {
   function makeLine2(points, { color, width, opacity, dashed }, order) {
     const g = new LineGeometry();
     g.setPositions(points.flatMap(p => [p.x, p.y, p.z]));
+    const dot = dashed === 'dot';
     const m = new LineMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), linewidth: width, transparent: true,
-                                 opacity, dashed: !!dashed, dashSize: 0.018, gapSize: 0.014, depthWrite: false });
+                                 opacity, dashed: !!dashed, dashSize: dot ? 0.004 : 0.018, gapSize: dot ? 0.009 : 0.014, depthWrite: false });
     m.resolution.set(w, h);
     const line = new Line2(g, m);
     if (dashed) line.computeLineDistances();
@@ -124,7 +127,7 @@ const Globe = (() => {
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: opacity }, uWidth: { value: width },
-                  uPx: { value: pxScale }, uDash: { value: dashed ? 1 : 0 } },
+                  uPx: { value: pxScale }, uDash: { value: dashed === 'dot' ? 2 : dashed ? 1 : 0 } },
       vertexShader: `attribute vec3 off; attribute float side; attribute float dist;
         uniform float uWidth; uniform float uPx; varying float vSide; varying float vDist;
         void main() {
@@ -136,7 +139,8 @@ const Globe = (() => {
       fragmentShader: `uniform vec3 uColor; uniform float uOpacity; uniform float uDash; uniform float uWidth;
         varying float vSide; varying float vDist;
         void main() {
-          if (uDash > 0.5 && mod(vDist, 0.032) > 0.018) discard;
+          if (uDash > 1.5 && mod(vDist, 0.013) > 0.004) discard;
+          if (uDash > 0.5 && uDash < 1.5 && mod(vDist, 0.032) > 0.018) discard;
           float edge = 1.5 / (uWidth + 1.5);
           float a = 1.0 - smoothstep(1.0 - edge, 1.0, abs(vSide));
           gl_FragColor = vec4(uColor, uOpacity * a);
@@ -183,16 +187,85 @@ const Globe = (() => {
   }
 
   const tmp = () => new THREE.Vector3();
+  const HULL = '<svg class="hull" viewBox="0 0 12 34" aria-hidden="true"><path class="h" d="M6 0.6C9.2 4.6 10.6 9 10.6 13.4V30.2Q10.6 33.4 7.4 33.4H4.6Q1.4 33.4 1.4 30.2V13.4C1.4 9 2.8 4.6 6 0.6Z"/><circle class="t" cx="6" cy="9.6" r="2.6"/><circle class="t" cx="6" cy="15.4" r="2.6"/><circle class="t" cx="6" cy="21.2" r="2.6"/><circle class="t" cx="6" cy="27" r="2.6"/><rect class="b" x="3" y="30.4" width="6" height="2" rx=".6"/></svg>';
   function placeLabels() {
-    const cam = camera.position, v = tmp();
-    labels.forEach(lb => {
+    const cam = camera.position, v = tmp(), a = tmp();
+    labels.concat(ships, routeLabels).forEach(lb => {
       // on the near side of the globe? (a surface point is visible when n·camera > 1)
       const facing = lb.v.clone().normalize().dot(cam) > 1.02;
       v.copy(lb.v).project(camera);
       const on = facing && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
       lb.el.style.display = on ? '' : 'none';
-      if (on) lb.el.style.transform = `translate(${(v.x + 1) / 2 * w}px, ${(1 - v.y) / 2 * h}px)`;
+      if (!on) return;
+      const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
+      lb.el.style.transform = `translate(${x}px, ${y}px)`;
+      lb.x = x; lb.y = y; lb.on = true;
+      if (lb.ahead && lb.turn) {
+        // the screen direction from this point towards `ahead` (ship heading, or along the route)
+        a.copy(lb.ahead).project(camera);
+        let deg = Math.atan2((1 - a.y) / 2 * h - y, (a.x + 1) / 2 * w - x) * 180 / Math.PI;
+        if (lb.turn === 'hull') deg += 90;
+        else if (deg > 90 || deg < -90) deg += 180;          // keep route text the right way up
+        lb.rot.style.setProperty(lb.turn === 'hull' ? '--hd' : '--ang', deg + 'deg');
+      }
     });
+    // ship names and route labels keep clear of the place labels (chokepoint buttons above all)
+    const obstacles = labelBoxes(labelLayer, '.lbl');
+    const taken = placeNames(ships.filter(s => s.el.style.display !== 'none'), obstacles);
+    routeLabels.forEach(l => { if (l.el.style.display === 'none') l.x = null; });
+    declutterRouteLabels(routeLabels, taken);
+  }
+
+  // Route labels: keep as many as fit without overlapping, US Gulf routes first.
+  function declutterRouteLabels(items, obstacles = []) {
+    const placed = obstacles.slice();
+    items.slice().sort((a, b) => (b.us ? 1 : 0) - (a.us ? 1 : 0)).forEach(l => {
+      if (l.x == null) return;
+      const hw = l.w / 2 + 4, hh = 9;
+      const box = [l.x - hw, l.y - hh, l.x + hw, l.y + hh];
+      const hit = placed.some(p => box[0] < p[2] && box[2] > p[0] && box[1] < p[3] && box[3] > p[1]);
+      l.el.style.visibility = hit ? 'hidden' : '';
+      if (!hit) placed.push(box);
+    });
+  }
+
+
+
+  const overlaps = (b, list) => list.some(p => b[0] < p[2] && b[2] > p[0] && b[1] < p[3] && b[3] > p[1]);
+  // Screen boxes of the place labels (chokepoint buttons, terminals, destinations), relative to `root`.
+  function labelBoxes(root, selector) {
+    const r0 = root.getBoundingClientRect();
+    return [...root.querySelectorAll(selector)].filter(el => el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden')
+      .map(el => { const r = el.getBoundingClientRect(); return [r.left - r0.left - 3, r.top - r0.top - 3, r.right - r0.left + 3, r.bottom - r0.top + 3]; })
+      .filter(b => b[2] > b[0]);
+  }
+  // Put each name in the first free spot round its ship; hide it only if all four are taken.
+  const SPOTS = ['below', 'above', 'right', 'left'];
+  function placeNames(items, obstacles) {
+    const placed = obstacles.slice();
+    items.slice().sort((a, b) => (b.selected ? 1 : 0) - (a.selected ? 1 : 0)).forEach(s => {
+      const w = s.nameW, hw = w / 2, x = s.x, y = s.y;
+      const boxes = { below: [x - hw, y + 12, x + hw, y + 28], above: [x - hw, y - 28, x + hw, y - 12],
+                      right: [x + 14, y - 8, x + 14 + w, y + 8], left: [x - 14 - w, y - 8, x - 14, y + 8] };
+      const spot = SPOTS.find(k => !overlaps(boxes[k], placed));
+      s.name.style.visibility = spot ? '' : 'hidden';
+      if (spot) { s.name.dataset.spot = spot; placed.push(boxes[spot]); }
+    });
+    return placed;
+  }
+
+  // Route styles: the normal look, a highlight on hover, and one route picked out (the
+  // selected ship's best route) with the rest faded.
+  function styleRoute(id) {
+    const o = routes[id]; if (!o) return;
+    const on = id === hovered || id === emphasized;
+    const faded = emphasized && !on;
+    routeLabels.filter(l => l.id === id).forEach(l => { l.el.classList.toggle('faded', !!faded); l.el.classList.toggle('hl', on); });
+    const width = on ? o.style.width + (id === emphasized ? 4 : 3) : o.style.width;
+    setWidth(o.line, width);
+    setWidth(o.under, width + 3);
+    setOpacity(o.line, on ? 1 : faded ? o.style.opacity * 0.3 : o.style.opacity);
+    setOpacity(o.under, faded ? 0.2 : 0.55);
   }
 
   function tick(now) {
@@ -256,6 +329,12 @@ const Globe = (() => {
     labelLayer = document.createElement('div');
     labelLayer.className = 'g-labels';
     host.appendChild(labelLayer);
+    routeLabelLayer = document.createElement('div');
+    routeLabelLayer.className = 'g-labels';
+    host.insertBefore(routeLabelLayer, labelLayer);
+    shipLayer = document.createElement('div');
+    shipLayer.className = 'g-labels g-ships';
+    host.appendChild(shipLayer);
 
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(42, 1, 0.005, 200);
@@ -276,31 +355,96 @@ const Globe = (() => {
     // [{id, waypoints: [[lat, lon], ...], color, width, opacity, dashed}]
     setRoutes(list) {
       Object.values(routes).forEach(o => { scene.remove(o.line); scene.remove(o.under); });
+      routeLabels.forEach(l => l.el.remove());
+      routeLabels = [];
       list.forEach(r => {
         const pts = routePoints(r.waypoints);
+        // a label every ~35° along the route, in a gap: the label's background is the sea
+        if (r.label) {
+          let len = 0;
+          const cum = pts.map((p, i) => (len += i ? p.distanceTo(pts[i - 1]) : 0));
+          const n = Math.max(1, Math.round(len / 0.6));
+          for (let k = 0; k < n; k++) {
+            const at = len * (k + 0.5) / n;
+            const i = Math.max(1, cum.findIndex(c => c >= at));
+            const el = document.createElement('div');
+            el.className = 'route-lbl';
+            el.innerHTML = '<span></span>';
+            el.firstChild.textContent = r.label;
+            routeLabelLayer.appendChild(el);
+            routeLabels.push({ id: r.id, el, rot: el.firstChild, turn: 'route', v: pts[i - 1].clone(), ahead: pts[Math.min(pts.length - 1, i + 2)].clone(),
+                               us: !!r.us, w: r.label.length * 7 + 12 });
+          }
+        }
         const under = makeLine(pts, { color: 0x05121a, width: r.width + 3, opacity: 0.55 }, 1);
         const line = makeLine(pts, r, 2);
         routes[r.id] = { line, under, style: r, mid: r.waypoints[Math.floor(r.waypoints.length / 2)] };
       });
+      Object.keys(routes).forEach(styleRoute);
+    },
+    // [{mmsi, name, lat, lon, heading, trail: [[lat, lon], ...], color, dim, watch, selected, title}]
+    setShips(list, onClick) {
+      shipLayer.innerHTML = '';
+      trails.forEach(t => scene.remove(t));
+      trails = [];
+      ships = list.map(sh => {
+        const el = document.createElement('div');
+        el.className = 'g-lbl';
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `g-ship${sh.selected ? ' sel' : ''}`;
+        b.style.setProperty('--c', sh.color);
+        b.title = sh.title || sh.name;
+        b.setAttribute('aria-label', sh.title || sh.name);
+        b.innerHTML = HULL;
+        b.addEventListener('click', e => { e.stopPropagation(); onClick && onClick(sh.mmsi); });
+        el.appendChild(b);
+        const nm = document.createElement('span');
+        nm.className = 'ship-name' + (sh.selected ? ' sel' : '');
+        nm.textContent = sh.name;
+        el.appendChild(nm);
+        shipLayer.appendChild(el);
+        if (sh.trail && sh.trail.length > 1) {
+          const pts = sh.trail.map(([la, lo]) => toVec(la, lo, 1.003)).concat([toVec(sh.lat, sh.lon, 1.003)]);
+          const t = makeLine(pts, { color: sh.color, width: sh.selected ? 3 : 2, opacity: 0.8 }, 3);
+          trails.push(t);
+        }
+        // a point a little way along the heading, to turn the icon on screen
+        const hd = (sh.heading || 0) * D2R;
+        const ahead = toVec(sh.lat + 0.5 * Math.cos(hd), sh.lon + 0.5 * Math.sin(hd) / Math.max(0.2, Math.cos(sh.lat * D2R)), 1.003);
+        return { el, v: toVec(sh.lat, sh.lon, 1.003), ahead, turn: 'hull', rot: b, name: nm,
+                 nameW: sh.name.length * (sh.selected ? 8.5 : 7.2) + 6, selected: sh.selected };
+      });
+    },
+    emphasize(id) {
+      const prev = emphasized;
+      emphasized = id || null;
+      [prev, emphasized].forEach(r => r && styleRoute(r));
+      if (!prev !== !emphasized) Object.keys(routes).forEach(styleRoute);
     },
     // [{lat, lon, html, cls, dir: 'top'|'bottom'|'left'|'right', dot: 'term'|'dest-eu'|...}]
-    setPlaces(list) {
+    // p.click: the label is a button that calls onClick(p.click) (the chokepoint labels)
+    setPlaces(list, onClick) {
       labelLayer.innerHTML = '';
       labels = list.map(p => {
         const el = document.createElement('div');
         el.className = `g-lbl dir-${p.dir || 'right'}`;
-        el.innerHTML = (p.dot ? `<i class="g-dot ${p.dot}"></i>` : '') + (p.html ? `<span class="lbl ${p.cls || ''}">${p.html}</span>` : '');
+        const tag = p.click ? `button type="button"${p.busy ? ' disabled' : ''}` : 'span';
+        el.innerHTML = (p.dot ? `<i class="g-dot ${p.dot}"></i>` : '') + (p.html ? `<${tag} class="lbl ${p.cls || ''}">${p.html}</${tag.split(' ')[0]}>` : '');
+        if (p.click) {
+          const b = el.querySelector('button');
+          b.setAttribute('aria-label', p.title || p.html);
+          b.addEventListener('click', e => { e.stopPropagation(); onClick && onClick(p.click); });
+        }
         if (p.title) el.title = p.title;
         labelLayer.appendChild(el);
         return { el, v: toVec(p.lat, p.lon, 1.003) };
       });
     },
     highlight(id, on) {
-      const o = routes[id]; if (!o) return;
-      const width = on ? o.style.width + 3 : o.style.width;
-      setWidth(o.line, width);
-      setOpacity(o.line, on ? 1 : o.style.opacity);
-      setWidth(o.under, width + 3);
+      const prev = hovered;
+      hovered = on ? id : (hovered === id ? null : hovered);
+      [prev, id].forEach(r => r && styleRoute(r));
     },
     flyTo(lat, lon, alt = view.alt) {
       // go the short way round

@@ -17,8 +17,17 @@ const API = (() => {
   let fellBack = false;
   const MOCK = window.MOCK_BASE || '../../mock/';   // preview builds override this
 
-  // In mock mode, POST /api/routes just keeps the state in memory.
+  // In mock mode, POST /api/routes just keeps the state in memory, and ships and netbacks come
+  // from mock/by_state/<panama>-<suez>-<hormuz>/ (real model output for every combination).
   let mockRoutes = null;
+  async function stateDir() {
+    if (!mockRoutes) mockRoutes = await getJson(`${MOCK}routes.json`);
+    return `${MOCK}by_state/${mockRoutes.panama}-${mockRoutes.suez}-${mockRoutes.hormuz}/`;
+  }
+  async function mockStateful(file, fallback) {
+    try { return await getJson((await stateDir()) + file); }
+    catch { return fallback(); }
+  }
 
   async function getJson(url) {
     // The double-click build (live-standalone.html) carries the mock files inside the page.
@@ -63,7 +72,7 @@ const API = (() => {
 
     prices: () => base ? getJson(`${base}/api/prices`) : getJson(`${MOCK}prices.json`),
 
-    ships: () => base ? getJson(`${base}/api/ships`) : getJson(`${MOCK}ships.json`),
+    ships: () => base ? getJson(`${base}/api/ships`) : mockStateful('ships.json', () => getJson(`${MOCK}ships.json`)),
 
     routeLines: () => base ? getJson(`${base}/api/route_lines`) : getJson(`${MOCK}route_lines.json`),
 
@@ -85,7 +94,8 @@ const API = (() => {
       return { ...mockRoutes };
     },
 
-    recommendations: mmsi => base ? getJson(`${base}/api/recommendations?mmsi=${mmsi}`) : mockPerShip('recommendations', mmsi),
+    recommendations: mmsi => base ? getJson(`${base}/api/recommendations?mmsi=${mmsi}`)
+      : mockStateful(`recommendations_${mmsi}.json`, () => mockPerShip('recommendations', mmsi)),
 
     explain: mmsi => base ? getJson(`${base}/api/explain?mmsi=${mmsi}`) : mockPerShip('explain', mmsi),
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LNG Navigator · Live</title>
+<title>Out of Sync: Prices vs Ships</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
@@ -12,26 +12,33 @@
 <body>
 <div class="app">
   <header class="bar">
-    <h1>LNG Navigator</h1>
+    <h1>Out of Sync: <span>Prices vs Ships</span></h1>
     <span class="mode">Live</span>
     <div class="prices" id="prices" aria-live="polite" aria-label="Today's gas prices"></div>
     <div class="viewtoggle" role="group" aria-label="Map view">
       <button type="button" data-view="globe" aria-pressed="true">Globe</button>
       <button type="button" data-view="map" aria-pressed="false">Map</button>
     </div>
-    <span class="source" id="source"></span>
   </header>
   <main class="main">
     <div class="stage" data-view="globe">
+      <span class="source" id="source"></span>
       <div id="globe" role="img" aria-label="Globe of US Gulf LNG terminals, destinations and shipping routes">
         <p class="globe-hint">Drag to move · scroll to zoom · click a route in the panel to fly to it</p>
       </div>
       <div id="map" aria-label="Flat map of US Gulf LNG terminals, destinations and shipping routes"></div>
     </div>
     <aside class="panel">
+      <section class="sec shipsec" id="shipSec" hidden aria-live="polite"></section>
       <section class="sec">
-        <h2>Chokepoints</h2>
+        <h2>Chokepoints <small>click to change</small></h2>
         <div class="chokes" id="chokes"></div>
+      </section>
+      <section class="sec">
+        <h2>Ships leaving the US Gulf <small id="shipsCount"></small></h2>
+        <ul class="ships" id="shipsUs"></ul>
+        <h3 class="sub">Chokepoint watch <small>ships inside each box</small></h3>
+        <div id="shipsWatch"></div>
       </section>
       <section class="sec">
         <h2>Routes from the US Gulf</h2>
@@ -42,10 +49,13 @@
         <table class="routes"><thead><tr><th>To</th><th>Route</th><th class="r">nm</th><th>Status</th></tr></thead><tbody id="routesQa"></tbody></table>
       </section>
       <section class="sec legend">
-        <div><i class="sw eu"></i>To Europe (TTF)</div>
-        <div><i class="sw as"></i>To Asia (JKM)</div>
-        <div><i class="sw restricted"></i>Restricted</div>
-        <div><i class="sw closed"></i>Closed</div>
+        <div><i class="sdot agree"></i>Model agrees</div>
+        <div><i class="sdot disagree"></i>Model disagrees</div>
+        <div><i class="sdot undecided"></i>No destination yet, or outside the model</div>
+        <div><i class="sw route"></i>Route (open)</div>
+        <div><i class="sw restricted"></i>Route, restricted</div>
+        <div><i class="sw closed"></i>Route, closed</div>
+        <div><i class="choke-sw" style="--c: var(--open)"></i><i class="choke-sw" style="--c: var(--restricted)"></i><i class="choke-sw" style="--c: var(--closed)"></i>Chokepoint open / restricted / closed</div>
         <div><i class="dot term"></i>US export terminal</div>
       </section>
       <p class="err" id="err" hidden></p>

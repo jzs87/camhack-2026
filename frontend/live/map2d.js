@@ -1,11 +1,98 @@
 /* The flat map view (Leaflet), the alternative to the globe. Same interface as Globe, so app.js
-   draws both:  Flat.setRoutes([...]);  Flat.setPlaces([...]);  Flat.highlight(id, on);  Flat.flyToRoute(id).
+   draws both:  Flat.setRoutes([...]);  Flat.setPlaces([...]);  Flat.setShips([...], onClick);
+                Flat.highlight(id, on);  Flat.emphasize(id | null);  Flat.flyToRoute(id);  Flat.flyTo(lat, lon).
    Dark CARTO tiles; if they can't load (no internet, or a preview build), it falls back to the land
    outline from land.js. */
 const Flat = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  let map, routeLayer, placeLayer;
+  let map, routeLayer, placeLayer, shipLayer, labelLayer;
+  let routeLabels = [];
+  const HULL = '<svg class="hull" viewBox="0 0 12 34" aria-hidden="true"><path class="h" d="M6 0.6C9.2 4.6 10.6 9 10.6 13.4V30.2Q10.6 33.4 7.4 33.4H4.6Q1.4 33.4 1.4 30.2V13.4C1.4 9 2.8 4.6 6 0.6Z"/><circle class="t" cx="6" cy="9.6" r="2.6"/><circle class="t" cx="6" cy="15.4" r="2.6"/><circle class="t" cx="6" cy="21.2" r="2.6"/><circle class="t" cx="6" cy="27" r="2.6"/><rect class="b" x="3" y="30.4" width="6" height="2" rx=".6"/></svg>';
   const lines = {};            // id -> {pls: [polyline], style}
+  let hovered = null, emphasized = null;
+
+  // Ship names and route labels keep clear of the place labels (chokepoint buttons above all).
+  let shipMarkers = [];
+  const PLACE_LABELS = '.leaflet-tooltip.lbl, button.lbl';
+  function declutter() {
+    const items = [];
+    shipMarkers.forEach(s => {
+      const el = s.m.getElement(); if (!el) return;
+      const nm = el.querySelector('.ship-name'); if (!nm) return;
+      const p = map.latLngToContainerPoint(s.m.getLatLng());
+      items.push({ x: p.x, y: p.y, name: nm, nameW: s.nameW, selected: s.selected });
+    });
+    const taken = placeNames(items, labelBoxes(map.getContainer(), PLACE_LABELS));
+    turnLabels(taken);
+  }
+
+  const overlaps = (b, list) => list.some(p => b[0] < p[2] && b[2] > p[0] && b[1] < p[3] && b[3] > p[1]);
+  // Screen boxes of the place labels (chokepoint buttons, terminals, destinations), relative to `root`.
+  function labelBoxes(root, selector) {
+    const r0 = root.getBoundingClientRect();
+    return [...root.querySelectorAll(selector)].filter(el => el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden')
+      .map(el => { const r = el.getBoundingClientRect(); return [r.left - r0.left - 3, r.top - r0.top - 3, r.right - r0.left + 3, r.bottom - r0.top + 3]; })
+      .filter(b => b[2] > b[0]);
+  }
+  // Put each name in the first free spot round its ship; hide it only if all four are taken.
+  const SPOTS = ['below', 'above', 'right', 'left'];
+  function placeNames(items, obstacles) {
+    const placed = obstacles.slice();
+    items.slice().sort((a, b) => (b.selected ? 1 : 0) - (a.selected ? 1 : 0)).forEach(s => {
+      const w = s.nameW, hw = w / 2, x = s.x, y = s.y;
+      const boxes = { below: [x - hw, y + 12, x + hw, y + 28], above: [x - hw, y - 28, x + hw, y - 12],
+                      right: [x + 14, y - 8, x + 14 + w, y + 8], left: [x - 14 - w, y - 8, x - 14, y + 8] };
+      const spot = SPOTS.find(k => !overlaps(boxes[k], placed));
+      s.name.style.visibility = spot ? '' : 'hidden';
+      if (spot) { s.name.dataset.spot = spot; placed.push(boxes[spot]); }
+    });
+    return placed;
+  }
+
+
+  // Route labels sit along the line, turned to follow it (recomputed on zoom; Mercator angles
+  // don't change when panning).
+  function turnLabels(obstacles) {
+    routeLabels.forEach(l => {
+      const el = l.m.getElement(); if (!el) return;
+      const a = map.latLngToContainerPoint(l.a), b = map.latLngToContainerPoint(l.b);
+      let deg = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+      if (deg > 90 || deg < -90) deg += 180;
+      el.querySelector('span').style.setProperty('--ang', deg + 'deg');
+    });
+    routeLabels.forEach(l => {
+      const el = l.m.getElement(); l.el = el;
+      if (!el) { l.x = null; return; }
+      const p = map.latLngToContainerPoint(l.pos); l.x = p.x; l.y = p.y;
+    });
+    declutterRouteLabels(routeLabels.filter(l => l.el), obstacles || labelBoxes(map.getContainer(), PLACE_LABELS));
+  }
+
+  // Route labels: keep as many as fit without overlapping, US Gulf routes first.
+  function declutterRouteLabels(items, obstacles = []) {
+    const placed = obstacles.slice();
+    items.slice().sort((a, b) => (b.us ? 1 : 0) - (a.us ? 1 : 0)).forEach(l => {
+      if (l.x == null) return;
+      const hw = l.w / 2 + 4, hh = 9;
+      const box = [l.x - hw, l.y - hh, l.x + hw, l.y + hh];
+      const hit = placed.some(p => box[0] < p[2] && box[2] > p[0] && box[1] < p[3] && box[3] > p[1]);
+      l.el.style.visibility = hit ? 'hidden' : '';
+      if (!hit) placed.push(box);
+    });
+  }
+
+
+  function styleRoute(id) {
+    const o = lines[id]; if (!o) return;
+    const on = id === hovered || id === emphasized;
+    const faded = emphasized && !on;
+    routeLabels.filter(l => l.id === id).forEach(l => { const el = l.m.getElement(); if (el) { el.classList.toggle('faded', !!faded); el.classList.toggle('hl', on); } });
+    o.pls.forEach(pl => {
+      pl.setStyle(on ? { weight: o.style.weight + (id === emphasized ? 4 : 3), opacity: 1 }
+        : { weight: o.style.weight, opacity: faded ? o.style.opacity * 0.3 : o.style.opacity });
+      if (on) pl.bringToFront();
+    });
+  }
   // Everything is drawn twice, at its own longitude and 360° west, so the Panama route
   // (whose longitudes run past -180 to reach Tokyo across the Pacific) meets an Asia marker.
   const OFFSETS = [0, -360];
@@ -33,7 +120,11 @@ const Flat = (() => {
     // Wide enough to show the Panama route crossing the Pacific to Tokyo (-220°) and Qatar → Tokyo (140°).
     map.fitBounds([[-40, -225], [58, 145]]);
     routeLayer = L.layerGroup().addTo(map);
+    labelLayer = L.layerGroup().addTo(map);
     placeLayer = L.layerGroup().addTo(map);
+    shipLayer = L.layerGroup().addTo(map);
+    map.on('zoomend moveend', declutter);
+
   }
 
   function label(at, html, cls, dir) {
@@ -45,16 +136,64 @@ const Flat = (() => {
   init();
 
   return {
-    shown() { map.invalidateSize(); },
+    // the map is laid out while hidden behind the globe, so place the labels again once it shows
+    shown() { map.invalidateSize(); requestAnimationFrame(declutter); },
     setRoutes(list) {
       routeLayer.clearLayers();
+      labelLayer.clearLayers();
+      routeLabels = [];
       list.forEach(r => {
-        const style = { color: r.color, weight: r.width, opacity: r.opacity, dashArray: r.dashed ? '8 7' : null };
+        const style = { color: r.color, weight: r.width, opacity: r.opacity,
+                        dashArray: r.dashed === 'dot' ? '1 6' : r.dashed ? '8 7' : null, lineCap: r.dashed === 'dot' ? 'round' : 'butt' };
+        // labels every ~35° of route, in a gap in the line
+        if (r.label) {
+          const wp = r.waypoints;
+          const seg = wp.slice(1).map((p, i) => Math.hypot(p[0] - wp[i][0], p[1] - wp[i][1]));
+          const len = seg.reduce((x, y) => x + y, 0), n = Math.max(1, Math.round(len / 60));
+          for (let k = 0; k < n; k++) {
+            let at = len * (k + 0.5) / n, i = 0;
+            while (i < seg.length - 1 && at > seg[i]) { at -= seg[i]; i++; }
+            const t = seg[i] ? at / seg[i] : 0, A = wp[i], B = wp[i + 1];
+            const pos = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
+            const m = L.marker(pos, { interactive: false, keyboard: false,
+              icon: L.divIcon({ className: 'route-lbl', iconSize: [0, 0], html: `<span>${esc(r.label)}</span>` }) }).addTo(labelLayer);
+            routeLabels.push({ id: r.id, m, a: A, b: B, pos, us: !!r.us, w: r.label.length * 7 + 12 });
+          }
+        }
         const pls = [L.polyline(r.waypoints, style).bindTooltip(esc(r.tip || ''), { sticky: true }).addTo(routeLayer)];
         lines[r.id] = { pls, style };
       });
+      Object.keys(lines).forEach(styleRoute);
+      turnLabels();
     },
-    setPlaces(list) {
+    setShips(list, onClick) {
+      shipLayer.clearLayers();
+      shipMarkers = [];
+      OFFSETS.forEach(off => list.forEach(sh => {
+        if (sh.trail && sh.trail.length > 1) {
+          L.polyline(sh.trail.concat([[sh.lat, sh.lon]]).map(([la, lo]) => [la, lo + off]),
+            { color: sh.color, weight: sh.selected ? 3 : 2, opacity: 0.8, interactive: false }).addTo(shipLayer);
+        }
+        const icon = L.divIcon({
+          className: '', iconSize: [0, 0],
+          html: `<button type="button" class="g-ship${sh.selected ? ' sel' : ''}" style="--c:${sh.color};--hd:${sh.heading || 0}deg" aria-label="${esc(sh.title || sh.name)}" title="${esc(sh.title || sh.name)}">${HULL}</button><span class="ship-name${sh.selected ? ' sel' : ''}">${esc(sh.name)}</span>`,
+        });
+        const m = L.marker([sh.lat, sh.lon + off], { icon, keyboard: false, zIndexOffset: sh.selected ? 1000 : 0 }).addTo(shipLayer);
+        m.on('click', () => onClick && onClick(sh.mmsi));
+        shipMarkers.push({ m, selected: sh.selected, nameW: sh.name.length * (sh.selected ? 8.5 : 7.2) + 6 });
+      }));
+      declutter();
+    },
+    emphasize(id) {
+      emphasized = id || null;
+      Object.keys(lines).forEach(styleRoute);
+    },
+    flyTo(lat, lon) {
+      const z = Math.max(map.getZoom(), 4);
+      const cur = map.getCenter().lng;
+      map.flyTo([lat, lon + 360 * Math.round((cur - lon) / 360)], z, { duration: 0.8 });
+    },
+    setPlaces(list, onClick) {
       placeLayer.clearLayers();
       OFFSETS.forEach(off => list.forEach(p => {
         const at = [p.lat, p.lon + off];
@@ -65,12 +204,18 @@ const Flat = (() => {
           const color = getComputedStyle(document.documentElement).getPropertyValue(p.dot.includes('eu') ? '--eu' : '--as').trim();
           L.circleMarker(at, { radius: 7, color, weight: 3, fillColor: '#0a1821', fillOpacity: 1, interactive: false }).addTo(placeLayer);
         }
-        if (p.html) label(at, p.html, p.cls || '', p.dir || 'right').addTo(placeLayer);
+        if (p.click) {
+          // a clickable label (chokepoints): a button placed like the globe's labels
+          const m = L.marker(at, { keyboard: false, icon: L.divIcon({ className: '', iconSize: [0, 0],
+            html: `<div class="g-lbl dir-${p.dir || 'right'}"><button type="button" class="lbl ${p.cls || ''}" title="${esc(p.title || '')}" aria-label="${esc(p.title || '')}"${p.busy ? ' disabled' : ''}>${p.html}</button></div>` }) }).addTo(placeLayer);
+          m.on('click', () => onClick && onClick(p.click));
+        } else if (p.html) label(at, p.html, p.cls || '', p.dir || 'right').addTo(placeLayer);
       }));
     },
     highlight(id, on) {
-      const o = lines[id]; if (!o) return;
-      o.pls.forEach(pl => on ? pl.setStyle({ weight: o.style.weight + 3, opacity: 1 }).bringToFront() : pl.setStyle(o.style));
+      const prev = hovered;
+      hovered = on ? id : (hovered === id ? null : hovered);
+      [prev, id].forEach(r => r && styleRoute(r));
     },
     flyToRoute(id) {
       const o = lines[id]; if (!o) return;

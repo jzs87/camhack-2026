@@ -1,0 +1,1 @@
+{"mmsi":999000003,"netbacks":[{"dest":"Europe","route":"Direct","netback":26.731,"days":11.9,"arrival":"2026-12-10"},{"dest":"Asia","route":"Panama","netback":26.073,"days":23.9,"arrival":"2026-12-22"},{"dest":"Asia","route":"Cape","netback":25.513,"days":38.1,"arrival":"2027-01-05"},{"dest":"Asia","route":"Suez","netback":25.331,"days":35.5,"arrival":"2027-01-03"}]}

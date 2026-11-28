@@ -13,6 +13,7 @@ numbers (the backend has no event logic yet). Never present either as data.
 from __future__ import annotations
 
 import json
+import shutil
 import math
 import sqlite3
 import tempfile
@@ -105,18 +106,28 @@ def event_2022() -> dict:
     }
 
 
-def write(name: str, obj) -> None:
+STATES = ("open", "restricted", "closed")
+
+
+def write(name: str, obj, compact: bool = False) -> None:
     p = OUT / name
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(obj, indent=2) + "\n", encoding="utf-8")
-    print("wrote", p.relative_to(ROOT))
+    text = json.dumps(obj, separators=(",", ":")) if compact else json.dumps(obj, indent=2)
+    p.write_text(text + "\n", encoding="utf-8")
+    if not compact:
+        print("wrote", p.relative_to(ROOT))
 
 
 def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         db = Path(tmp) / "example_ais.sqlite"
         build_db(db)
-        svc = Service(db, today=TODAY)
+        # A copy of data/ whose lng_carriers.txt names the example ships, so they all count as
+        # likely LNG carriers (the UI hides "possible" ones) and every card variant stays visible.
+        data = Path(tmp) / "data"
+        shutil.copytree(ROOT / "data", data)
+        (data / "lng_carriers.txt").write_text("\n".join(name for name, *_ in SHIPS) + "\n", encoding="utf-8")
+        svc = Service(db, data_dir=data, today=TODAY)
         ships = svc.ships()
         write("ships.json", ships)
         write("routes.json", svc.get_route_states())
@@ -131,6 +142,20 @@ def main() -> None:
         for s in ships:
             write(f"by_mmsi/recommendations_{s['mmsi']}.json", svc.recommendations(s["mmsi"]))
             write(f"by_mmsi/explain_{s['mmsi']}.json", svc.explain(s["mmsi"]))
+
+        # Every combination of chokepoint states, so the UI's toggles change the numbers in mock
+        # mode just as they would on the backend: by_state/<panama>-<suez>-<hormuz>/...
+        # Compact JSON to keep the double-click build small.
+        default = svc.get_route_states()
+        for pa in STATES:
+            for su in STATES:
+                for ho in STATES:
+                    svc.set_route_states({"panama": pa, "suez": su, "hormuz": ho})
+                    key = f"by_state/{pa}-{su}-{ho}"
+                    write(f"{key}/ships.json", svc.ships(), compact=True)
+                    for s in ships:
+                        write(f"{key}/recommendations_{s['mmsi']}.json", svc.recommendations(s["mmsi"]), compact=True)
+        svc.set_route_states(default)
     write("event_2022.json", event_2022())
 
 

@@ -15,6 +15,12 @@
   --closed: #ff4f6d;
   --restricted: #ffb020;
   --open: #6fd3a0;
+  --route: #a9b8bd;          /* restricted and closed routes */
+  --route-open: #e9f0f1;     /* open routes: a lighter shade */
+  --agree: #39ff88;
+  --disagree: #ff3b30;
+  --undecided: #8d9ba1;
+  --outside: #8d9ba1;
   --globe-sea: #0f2632;
   --globe-land: #24414c;
   --globe-coast: #3d6170;
@@ -28,10 +34,11 @@ body { background: var(--bg); color: var(--ink); font: 16px/1.4 var(--f-body); }
 
 .app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
 .bar { display: flex; align-items: baseline; gap: 14px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.bar h1 { margin: 0; font: 700 26px var(--f-display); letter-spacing: .05em; text-transform: uppercase; }
+.bar h1 { margin: 0; font: 700 23px var(--f-display); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.bar h1 span { color: var(--muted); }
 .mode { font: 600 15px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--bg); background: var(--ink); padding: 2px 8px; border-radius: 4px; }
 /* price strip */
-.prices { display: flex; align-items: baseline; gap: 18px; margin-left: 10px; flex-wrap: wrap; }
+.prices { display: flex; align-items: baseline; gap: 14px; margin-left: 6px; flex-wrap: wrap; }
 .px { display: inline-flex; align-items: baseline; gap: 6px; color: inherit; text-decoration: none; }
 a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .px .k { font: 600 13px var(--f-display); letter-spacing: .1em; text-transform: uppercase; }
@@ -45,6 +52,7 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
 .viewtoggle button + button { border-left: 1px solid var(--line); }
 .viewtoggle button[aria-pressed="true"] { color: var(--bg); background: var(--ink); }
 .viewtoggle button:focus-visible { outline: 2px solid var(--eu); outline-offset: -2px; }
+.stage > .source { position: absolute; left: 12px; bottom: 10px; z-index: 1000; background: rgba(10,24,33,.85); }
 .source { font-size: 13px; color: var(--muted); border: 1px dashed var(--faint); border-radius: 999px; padding: 3px 12px; }
 .source.live { color: var(--open); border: 1px solid var(--open); }
 .source.warn { color: var(--restricted); border: 1px solid var(--restricted); }
@@ -82,7 +90,83 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
 .sec h2 small { font: 400 12px var(--f-body); letter-spacing: 0; text-transform: none; color: var(--faint); margin-left: 6px; }
 
 .chokes { display: grid; gap: 8px; }
-.choke { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; font-weight: 600; }
+.chokes .choke { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border: 2px solid var(--zc, var(--line)); border-radius: 6px; font: 600 16px var(--f-body); color: var(--ink); background: transparent; width: 100%; cursor: pointer; text-align: left; }
+.chokes .choke:hover:not(:disabled) { background: var(--panel-2); border-color: var(--faint); }
+.chokes .choke:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; }
+.chokes .choke:disabled { cursor: progress; opacity: .6; }
+.chokes .choke.open { --zc: var(--open); } .chokes .choke.restricted { --zc: var(--restricted); } .chokes .choke.closed { --zc: var(--closed); }
+
+/* ship markers (globe and map) */
+.g-ship { position: absolute; left: 0; top: 0; width: 28px; height: 28px; transform: translate(-50%, -50%); padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
+/* LNG carrier icon: hull in the verdict colour, tank domes and bridge darker */
+.g-ship .hull { position: absolute; left: 50%; top: 50%; width: 10px; height: 28px; transform: translate(-50%, -50%) rotate(var(--hd, 0deg)); overflow: visible; filter: drop-shadow(0 0 3px var(--c)) drop-shadow(0 0 1px #000); transition: width .1s, height .1s; }
+.g-ship .hull .h { fill: var(--c); stroke: #06121a; stroke-width: .9; }
+.g-ship .hull .t { fill: rgba(6,18,26,.35); stroke: rgba(6,18,26,.75); stroke-width: .6; }
+.g-ship .hull .b { fill: #06121a; }
+.g-ship.sel::after { content: ""; position: absolute; inset: -3px; border: 2px solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 3px rgba(10,24,33,.7); }
+.g-ship:hover .hull { width: 12px; height: 34px; }
+.g-ship:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 50%; }
+.g-ships { z-index: 2; }
+/* each ship's name, small, under its marker */
+.ship-name { position: absolute; left: 0; top: 15px; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+  font: 600 11px var(--f-display); letter-spacing: .04em; text-transform: uppercase; color: var(--muted);
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; }
+.ship-name.sel { color: var(--ink); font-size: 13px; top: 17px; }
+/* where the name goes when the spot below is taken (set by placeNames in globe3d.js / map2d.js) */
+.ship-name[data-spot="above"] { top: auto; bottom: 15px; }
+.ship-name[data-spot="right"] { left: 15px; top: 0; transform: translateY(-50%); }
+.ship-name[data-spot="left"] { left: auto; right: 15px; top: 0; transform: translateY(-50%); }
+/* route labels: sit in a gap in the line (their background is the sea), turned along the route */
+.route-lbl { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; }
+.route-lbl span { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%) rotate(var(--ang, 0deg)); padding: 1px 6px;
+  font: 600 10px var(--f-display); letter-spacing: .12em; color: var(--route); background: var(--globe-sea); border-radius: 3px; }
+.route-lbl.faded span { opacity: .45; }
+.route-lbl.hl span { color: var(--bg); background: var(--route); }
+
+/* ship list */
+.sec h3.sub { margin: 14px 0 8px; font: 600 13px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+.sec h3.sub small, .sec h2 small { font: 400 12px var(--f-body); letter-spacing: 0; text-transform: none; color: var(--faint); margin-left: 6px; }
+ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.shiprow { display: grid; grid-template-columns: 14px 1fr auto; grid-template-areas: "dot name dest" "dot pick pick"; gap: 0 8px; align-items: baseline; width: 100%; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ink); font: 14px var(--f-body); text-align: left; cursor: pointer; }
+.shiprow:hover { background: var(--panel-2); }
+.shiprow.sel { border-color: var(--ink); background: var(--panel-2); }
+.shiprow .sdot { grid-area: dot; align-self: center; }
+.shiprow .sname { grid-area: name; font-weight: 600; }
+.shiprow .sdest { grid-area: dest; font-size: 13px; color: var(--muted); }
+.shiprow .spick { grid-area: pick; font-size: 12px; color: var(--faint); }
+.muted { color: var(--faint); }
+.sdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--undecided)); flex: none; }
+.sdot.agree { --c: var(--agree); } .sdot.disagree { --c: var(--disagree); } .sdot.undecided { --c: var(--undecided); } .sdot.outside { --c: var(--outside); }
+.zonebox { border: 2px solid var(--zc, var(--line)); border-radius: 8px; padding: 4px 6px 6px; margin-bottom: 8px; }
+.zonebox .zhead { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 4px; font: 600 13px var(--f-display); letter-spacing: .1em; text-transform: uppercase; color: var(--zc); }
+.zonebox.open { --zc: var(--open); } .zonebox.restricted { --zc: var(--restricted); } .zonebox.closed { --zc: var(--closed); }
+.zonebox ul.ships { gap: 0; }
+.zonebox .muted { padding: 2px 4px; font-size: 13px; }
+
+/* selected ship panel */
+.shipsec { background: var(--panel-2); }
+.shiphead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.shiphead h2 { display: flex; align-items: center; gap: 10px; margin: 0; font: 700 20px var(--f-display); letter-spacing: .05em; color: var(--ink); text-transform: uppercase; }
+.shiphead .sdot { width: 12px; height: 12px; }
+.x { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 6px; width: 30px; height: 30px; font-size: 20px; line-height: 1; cursor: pointer; }
+.x:hover { color: var(--ink); border-color: var(--faint); }
+.verdict { margin: 10px 0 2px; font: 600 15px var(--f-display); letter-spacing: .1em; text-transform: uppercase; }
+.verdict.agree { color: var(--agree); } .verdict.disagree { color: var(--disagree); } .verdict.undecided { color: var(--undecided); } .verdict.outside { color: var(--outside); }
+.vnote { margin: 0 0 10px; font-size: 14px; color: var(--muted); }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 0 0 12px; }
+.facts div { min-width: 0; }
+.facts dt { font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
+.facts dd { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+table.nb { width: 100%; border-collapse: collapse; font-size: 13px; }
+.nb th { text-align: left; font-weight: 500; font-size: 11px; color: var(--faint); padding: 4px 4px; border-bottom: 1px solid var(--line); }
+.nb td { padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.nb td, .nb th { white-space: nowrap; }
+.nb .r { text-align: right; font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.nb tr[data-id] { cursor: default; }
+.nb tr[data-id]:hover td { background: rgba(255,255,255,.04); }
+.nb tr.best td { font-weight: 600; background: rgba(238,244,245,.06); }
+.nb .tag { font: 600 10px var(--f-display); letter-spacing: .1em; text-transform: uppercase; color: var(--bg); background: var(--ink); border-radius: 3px; padding: 1px 4px; margin-left: 4px; vertical-align: 1px; }
+.fine { margin: 8px 0 0; font-size: 12px; color: var(--faint); }
 .state { font: 600 13px var(--f-display); letter-spacing: .1em; text-transform: uppercase; padding: 2px 8px; border-radius: 4px; }
 .state.open { color: var(--open); border: 1px solid var(--open); }
 .state.restricted { color: var(--bg); background: var(--restricted); }
@@ -100,8 +184,10 @@ table.routes { width: 100%; border-collapse: collapse; font-size: 14px; }
 .legend div { display: flex; align-items: center; gap: 8px; }
 .sw { display: inline-block; width: 22px; height: 0; border-top: 3px solid; }
 .sw.eu { border-color: var(--eu); } .sw.as { border-color: var(--as); }
-.sw.restricted { border-top-style: dashed; border-color: var(--restricted); }
-.sw.closed { border-top-style: dashed; border-color: var(--closed); }
+.sw.route { border-color: var(--route-open); }
+.sw.restricted { border-top-style: dashed; border-color: var(--route); }
+.sw.closed { border-top-style: dotted; border-color: var(--route); opacity: .5; }
+.choke-sw { display: inline-block; width: 18px; height: 12px; border: 2px solid var(--c); border-radius: 3px; }
 .dot.term { width: 10px; height: 10px; border-radius: 50%; background: var(--us); }
 .err { margin: 16px 20px; padding: 10px 12px; border: 1px solid var(--closed); border-radius: 6px; color: var(--closed); font-size: 14px; }
 
@@ -110,9 +196,15 @@ table.routes { width: 100%; border-collapse: collapse; font-size: 14px; }
 .lbl.eu { border-color: var(--eu); color: var(--eu); }
 .lbl.as { border-color: var(--as); color: var(--as); }
 .lbl.term { font-size: 12px; color: var(--us); border-color: transparent; background: transparent; text-shadow: 0 0 3px #000, 0 0 3px #000; padding: 0 4px; }
+/* chokepoint labels: a box in the state's colour */
+.lbl.choke { border-width: 2px; background: rgba(10,24,33,.92); padding: 3px 9px; }
+button.lbl.choke { cursor: pointer; pointer-events: auto; line-height: 1.4; }
+button.lbl.choke:hover { background: var(--panel-2); }
+button.lbl.choke:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+button.lbl.choke:disabled { cursor: progress; opacity: .6; }
 .lbl.choke.open { border-color: var(--open); color: var(--open); }
-.lbl.choke.restricted { background: var(--restricted); border-color: var(--restricted); color: var(--bg); }
-.lbl.choke.closed { background: var(--closed); border-color: var(--closed); color: var(--bg); }
+.lbl.choke.restricted { border-color: var(--restricted); color: var(--restricted); }
+.lbl.choke.closed { border-color: var(--closed); color: var(--closed); }
 
 @media (max-width: 900px) {
   .app { display: block; height: auto; }

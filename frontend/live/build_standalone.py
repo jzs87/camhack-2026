@@ -19,7 +19,7 @@ mock = {str(p.relative_to(ROOT / "mock")): json.loads(p.read_text(encoding="utf-
         for p in sorted((ROOT / "mock").rglob("*.json"))}
 
 html = html.replace('<link rel="stylesheet" href="style.css">', "<style>\n" + read("style.css") + "</style>")
-html = html.replace("<title>LNG Navigator · Live</title>", "<title>LNG Navigator · Live (offline example)</title>")
+html = html.replace("<title>Out of Sync: Prices vs Ships</title>", "<title>Out of Sync: Prices vs Ships (offline example)</title>")
 for name in ("land.js", "globe3d.js", "map2d.js", "config.js", "places.js", "api.js", "app.js"):
     html = html.replace(f'<script src="{name}"></script>', f"<script>\n{read(name)}</script>")
 embedded = ("<script>\n// Example API responses from mock/ (made-up ships; see mock/README.md)\n"
