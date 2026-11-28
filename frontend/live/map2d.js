@@ -142,7 +142,7 @@ const Flat = (() => {
       routeLabels = [];
       list.forEach(r => {
         const style = { color: r.color, weight: r.width, opacity: r.opacity,
-                        dashArray: r.dashed === 'dot' ? '1 6' : r.dashed ? '8 7' : null, lineCap: r.dashed === 'dot' ? 'round' : 'butt' };
+                        dashArray: r.dashed === 'dot' ? '1 6' : r.dashed === 'long' ? '16 5' : r.dashed ? '8 7' : null, lineCap: r.dashed === 'dot' ? 'round' : 'butt' };
         // labels every ~35° of route, in a gap in the line
         if (r.label) {
           const wp = r.waypoints;

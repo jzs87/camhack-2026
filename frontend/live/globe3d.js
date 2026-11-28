@@ -86,9 +86,10 @@ const Globe = (() => {
   function makeLine2(points, { color, width, opacity, dashed }, order) {
     const g = new LineGeometry();
     g.setPositions(points.flatMap(p => [p.x, p.y, p.z]));
-    const dot = dashed === 'dot';
+    const dot = dashed === 'dot', long = dashed === 'long';
     const m = new LineMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), linewidth: width, transparent: true,
-                                 opacity, dashed: !!dashed, dashSize: dot ? 0.004 : 0.018, gapSize: dot ? 0.009 : 0.014, depthWrite: false });
+                                 opacity, dashed: !!dashed, dashSize: dot ? 0.004 : long ? 0.03 : 0.018,
+                                 gapSize: dot ? 0.009 : long ? 0.008 : 0.014, depthWrite: false });
     m.resolution.set(w, h);
     const line = new Line2(g, m);
     if (dashed) line.computeLineDistances();
@@ -127,7 +128,7 @@ const Globe = (() => {
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: opacity }, uWidth: { value: width },
-                  uPx: { value: pxScale }, uDash: { value: dashed === 'dot' ? 2 : dashed ? 1 : 0 } },
+                  uPx: { value: pxScale }, uDash: { value: dashed === 'long' ? 3 : dashed === 'dot' ? 2 : dashed ? 1 : 0 } },
       vertexShader: `attribute vec3 off; attribute float side; attribute float dist;
         uniform float uWidth; uniform float uPx; varying float vSide; varying float vDist;
         void main() {
@@ -139,7 +140,8 @@ const Globe = (() => {
       fragmentShader: `uniform vec3 uColor; uniform float uOpacity; uniform float uDash; uniform float uWidth;
         varying float vSide; varying float vDist;
         void main() {
-          if (uDash > 1.5 && mod(vDist, 0.013) > 0.004) discard;
+          if (uDash > 2.5 && mod(vDist, 0.038) > 0.030) discard;
+          if (uDash > 1.5 && uDash < 2.5 && mod(vDist, 0.013) > 0.004) discard;
           if (uDash > 0.5 && uDash < 1.5 && mod(vDist, 0.032) > 0.018) discard;
           float edge = 1.5 / (uWidth + 1.5);
           float a = 1.0 - smoothstep(1.0 - edge, 1.0, abs(vSide));
@@ -303,6 +305,15 @@ const Globe = (() => {
     const end = () => { drag = null; host.classList.remove('grabbing'); };
     host.addEventListener('pointerup', end);
     host.addEventListener('pointercancel', end);
+    // + / − buttons: zoom in or out by the same step as a scroll notch or two
+    host.querySelectorAll('.gzoom button').forEach(b => {
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('click', e => {
+        e.stopPropagation();
+        const to = Math.max(0.18, Math.min(4, view.alt * (b.dataset.zoom === 'in' ? 0.7 : 1 / 0.7)));
+        flight = { t0: performance.now(), ms: 350, from: { ...view }, to: { ...view, alt: to }, hop: 0 };
+      });
+    });
     host.addEventListener('wheel', e => {
       e.preventDefault(); flight = null;
       view.alt = Math.max(0.18, Math.min(4, view.alt * Math.exp(e.deltaY * 0.0012)));

@@ -24,6 +24,10 @@
     <div class="stage" data-view="globe">
       <span class="source" id="source"></span>
       <div id="globe" role="img" aria-label="Globe of US Gulf LNG terminals, destinations and shipping routes">
+        <div class="gzoom" role="group" aria-label="Zoom">
+          <button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in">+</button>
+          <button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out">−</button>
+        </div>
         <p class="globe-hint">Drag to move · scroll to zoom · click a route in the panel to fly to it</p>
       </div>
       <div id="map" aria-label="Flat map of US Gulf LNG terminals, destinations and shipping routes"></div>
@@ -51,9 +55,10 @@
         <div><i class="sdot disagree"></i>Model disagrees</div>
         <div><i class="sdot undecided"></i>No destination yet, or outside the model</div>
         <div><i class="sw route"></i>Route (open)</div>
+        <div><i class="sw partial"></i>Route, partly restricted</div>
         <div><i class="sw restricted"></i>Route, restricted</div>
         <div><i class="sw closed"></i>Route, closed</div>
-        <div><i class="choke-sw" style="--c: var(--open)"></i><i class="choke-sw" style="--c: var(--restricted)"></i><i class="choke-sw" style="--c: var(--closed)"></i>Chokepoint open / restricted / closed</div>
+        <div><i class="choke-sw" style="--c: var(--open)"></i><i class="choke-sw" style="--c: var(--partial)"></i><i class="choke-sw" style="--c: var(--restricted)"></i><i class="choke-sw" style="--c: var(--closed)"></i>Chokepoint open / partly restricted / restricted / closed</div>
         <div><i class="dot term"></i>US export terminal</div>
       </section>
       <p class="err" id="err" hidden></p>

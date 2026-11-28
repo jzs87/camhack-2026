@@ -111,7 +111,7 @@ def event_2022() -> dict:
     }
 
 
-STATES = ("open", "restricted", "closed")
+STATES = ("open", "partial", "restricted", "closed")
 
 
 def write(name: str, obj, compact: bool = False) -> None:
@@ -140,6 +140,8 @@ def main() -> None:
         ships = svc.ships()
         write("ships.json", ships)
         write("routes.json", svc.get_route_states())
+        if hasattr(svc, "route_notes"):
+            write("route_notes.json", svc.route_notes())
         write("prices.json", svc.price_status())
         write("route_lines.json", svc.route_lines())
 
@@ -162,6 +164,8 @@ def main() -> None:
                     svc.set_route_states({"panama": pa, "suez": su, "hormuz": ho})
                     key = f"by_state/{pa}-{su}-{ho}"
                     write(f"{key}/ships.json", svc.ships(), compact=True)
+                    if hasattr(svc, "route_notes"):
+                        write(f"{key}/route_notes.json", svc.route_notes(), compact=True)
                     for s in ships:
                         write(f"{key}/recommendations_{s['mmsi']}.json", svc.recommendations(s["mmsi"]), compact=True)
                         write(f"{key}/explain_{s['mmsi']}.json", svc.explain(s["mmsi"]), compact=True)

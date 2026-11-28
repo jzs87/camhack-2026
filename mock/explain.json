@@ -1,11 +1,11 @@
 {
   "mmsi": 999000001,
-  "gap": 0.548,
-  "gap_usd": 1972800,
+  "gap": 0.553,
+  "gap_usd": 1990800,
   "reasons": [
     {
       "factor": "Route constraints",
-      "effect": 0.503,
+      "effect": 0.508,
       "signal": "Not fully open: panama (restricted), suez (restricted), hormuz (restricted)"
     },
     {

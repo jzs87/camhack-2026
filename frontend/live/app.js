@@ -21,8 +21,11 @@
   const routeName = r => r === 'Direct' ? 'Direct' : 'via ' + r;
 
   /* ---------- routes ---------- */
-  const STATE_RANK = { open: 0, restricted: 1, closed: 2 };
-  const NEXT_STATE = { open: 'restricted', restricted: 'closed', closed: 'open' };
+  // Four states per chokepoint (the backend's engine/routes.py): partial = partly restricted.
+  const STATE_RANK = { open: 0, partial: 1, restricted: 2, closed: 3 };
+  const NEXT_STATE = { open: 'partial', partial: 'restricted', restricted: 'closed', closed: 'open' };
+  const STATE_LABEL = { open: 'open', partial: 'partly restricted', restricted: 'restricted', closed: 'closed' };
+  let notes = {};                         // GET /api/route_notes
   // A route is as bad as its worst chokepoint.
   const routeState = (r, st) => r.chokepoints.reduce((w, c) => STATE_RANK[st[c]] > STATE_RANK[w] ? st[c] : w, 'open');
 
@@ -49,6 +52,7 @@
     const base = { color: C.route, width: us ? 2.5 : 2, opacity: us ? 0.85 : 0.5 };
     if (st === 'closed') return { ...base, opacity: 0.3, dashed: 'dot' };
     if (st === 'restricted') return { ...base, dashed: 'dash' };
+    if (st === 'partial') return { ...base, color: C.routeOpen, dashed: 'long' };   // lighter dash than restricted
     return { ...base, color: C.routeOpen };         // open: a lighter shade
   }
   // "EUROPE/USA", "JKM/USA · PANAMA": where the route goes / where it starts, plus the way if there's a choice.
@@ -77,8 +81,9 @@
     });
     PLACES.chokepoints.forEach(c => {
       const st = states[c.id] || 'open';
-      places.push({ lat: c.at[0], lon: c.at[1], html: `${esc(c.name)} · ${st}`, cls: 'choke ' + st, dir: c.dir || 'top',
-                    click: c.id, title: `${c.name}: ${st}. Click to make it ${NEXT_STATE[st]}.`, busy });
+      const note = notes[c.id] && notes[c.id].note;
+      places.push({ lat: c.at[0], lon: c.at[1], html: `${esc(c.name)} · ${STATE_LABEL[st]}`, cls: 'choke ' + st, dir: c.dir || 'top',
+                    click: c.id, title: `${note || c.name + ': ' + STATE_LABEL[st]}. Click to make it ${STATE_LABEL[NEXT_STATE[st]]}.`, busy });
     });
     views().forEach(v => v.setPlaces(places, cycleChoke));
   }
@@ -339,16 +344,18 @@
   function renderChokes() {
     document.getElementById('chokes').innerHTML = PLACES.chokepoints.map(c => {
       const st = states[c.id] || 'open';
-      return `<button type="button" class="choke ${st}" data-id="${c.id}" ${busy ? 'disabled' : ''}
-        title="Click to make it ${NEXT_STATE[st]}" aria-label="${esc(c.name)}: ${st}. Click to make it ${NEXT_STATE[st]}.">
-        <span>${esc(c.name)}</span><span class="state ${st}">${st}</span></button>`;
+      const n = notes[c.id] && notes[c.id].state === st ? notes[c.id] : null;
+      return `<div class="chokewrap"><button type="button" class="choke ${st}" data-id="${c.id}" ${busy ? 'disabled' : ''}
+        title="Click to make it ${STATE_LABEL[NEXT_STATE[st]]}" aria-label="${esc(c.name)}: ${STATE_LABEL[st]}. Click to make it ${STATE_LABEL[NEXT_STATE[st]]}.">
+        <span>${esc(c.name)}</span><span class="state ${st}">${STATE_LABEL[st]}</span></button>
+        ${n && n.note ? `<p class="cnote">${esc(n.note)}${n.source ? ` <a href="${esc(n.source)}" target="_blank" rel="noopener">source</a>` : ''}</p>` : ''}</div>`;
     }).join('');
   }
 
   function renderRoutes() {
     const row = r => {
       const st = routeState(r, states);
-      return `<tr data-id="${esc(r.id)}" title="Click to fly to this route"><td class="${destCls(r.dest)}">${esc(r.dest)}</td><td>${esc(routeName(r.route))}</td><td class="r">${r.distance_nm.toLocaleString()}</td><td><span class="state ${st}">${st}</span></td></tr>`;
+      return `<tr data-id="${esc(r.id)}" title="Click to fly to this route"><td class="${destCls(r.dest)}">${esc(r.dest)}</td><td>${esc(routeName(r.route))}</td><td class="r">${r.distance_nm.toLocaleString()}</td><td><span class="state ${st}">${st === 'partial' ? 'partly' : st}</span></td></tr>`;
     };
     document.getElementById('routesUs').innerHTML = lines.filter(r => r.origin === 'us_gulf').map(row).join('');
     document.getElementById('routesQa').innerHTML = lines.filter(r => r.origin !== 'us_gulf').map(row).join('');
@@ -358,13 +365,19 @@
     const b = e.target.closest('button.choke'); if (b) cycleChoke(b.dataset.id);
   });
 
-  // open -> restricted -> closed -> open, from the side panel or the labels on the globe and map
+  async function loadNotes() {
+    try { notes = (await API.routeNotes()) || {}; } catch { notes = {}; }   // older backends: no notes
+    renderChokes(); drawPlaces();
+  }
+
+  // open -> partly restricted -> restricted -> closed -> open, from the side panel or the labels on the globe and map
   async function cycleChoke(id) {
     if (busy) return;
     busy = true; renderChokes(); drawPlaces();
     try {
       states = await API.setRoutes({ [id]: NEXT_STATE[states[id] || 'open'] });
       drawRoutes(); drawPlaces(); renderRoutes(); renderShipList();
+      loadNotes();
       // the backend re-runs the model: fetch ships and the open ship's netbacks again
       const [sh] = await Promise.all([API.ships(), loadRecs()]);
       ships = keep(sh);
@@ -440,6 +453,7 @@
     })
     .then(([l, s, sh]) => {
       lines = l; states = s; ships = keep(sh);
+      loadNotes();
       drawRoutes(); drawPlaces(); renderChokes(); renderRoutes(); drawShips(); renderShipList();
     })
     .catch(err => { showError(`Couldn't load data: ${err.message}. ` +

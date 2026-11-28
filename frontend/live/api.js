@@ -74,6 +74,10 @@ const API = (() => {
 
     ships: () => base ? getJson(`${base}/api/ships`) : mockStateful('ships.json', () => getJson(`${MOCK}ships.json`)),
 
+    // {panama: {state, note, source}, ...}: what each chokepoint's current state means, one line each
+    routeNotes: () => base ? getJson(`${base}/api/route_notes`)
+      : mockStateful('route_notes.json', () => getJson(`${MOCK}route_notes.json`)),
+
     routeLines: () => base ? getJson(`${base}/api/route_lines`) : getJson(`${MOCK}route_lines.json`),
 
     async routes() {

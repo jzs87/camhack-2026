@@ -16,19 +16,6 @@
     },
     {
       "dest": "Asia",
-      "route": "Panama",
-      "netback": 26.151,
-      "days": 32.9,
-      "arrival": "2026-12-31",
-      "profit": 22.392,
-      "profit_usd": 80611200,
-      "us_gas_cost": 3.759,
-      "voyage_cost_usd": 4330573,
-      "financing_usd": 401115,
-      "speed_kn": 17.5
-    },
-    {
-      "dest": "Asia",
       "route": "Cape",
       "netback": 26.146,
       "days": 38.1,
@@ -42,15 +29,28 @@
     },
     {
       "dest": "Asia",
-      "route": "Suez",
-      "netback": 25.509,
-      "days": 40.5,
-      "arrival": "2027-01-08",
-      "profit": 21.75,
-      "profit_usd": 78300000,
+      "route": "Panama",
+      "netback": 26.143,
+      "days": 23.9,
+      "arrival": "2026-12-22",
+      "profit": 22.384,
+      "profit_usd": 80582400,
       "us_gas_cost": 3.759,
-      "voyage_cost_usd": 5774913,
-      "financing_usd": 490100,
+      "voyage_cost_usd": 5387573,
+      "financing_usd": 294115,
+      "speed_kn": 17.5
+    },
+    {
+      "dest": "Asia",
+      "route": "Suez",
+      "netback": 25.33,
+      "days": 35.5,
+      "arrival": "2027-01-03",
+      "profit": 21.571,
+      "profit_usd": 77655600,
+      "us_gas_cost": 3.759,
+      "voyage_cost_usd": 6989913,
+      "financing_usd": 431869,
       "speed_kn": 17.5
     }
   ],
@@ -75,18 +75,6 @@
       },
       {
         "dest": "Asia",
-        "route": "Panama",
-        "remaining_nm": 9067,
-        "days": 32.6,
-        "arrival": "2026-12-31",
-        "price": 28.4,
-        "netback": 26.164,
-        "chokepoints_ahead": [
-          "panama"
-        ]
-      },
-      {
-        "dest": "Asia",
         "route": "Cape",
         "remaining_nm": 15851,
         "days": 37.7,
@@ -97,12 +85,24 @@
       },
       {
         "dest": "Asia",
+        "route": "Panama",
+        "remaining_nm": 9067,
+        "days": 23.6,
+        "arrival": "2026-12-22",
+        "price": 28.4,
+        "netback": 26.156,
+        "chokepoints_ahead": [
+          "panama"
+        ]
+      },
+      {
+        "dest": "Asia",
         "route": "Suez",
         "remaining_nm": 14347,
-        "days": 40.2,
-        "arrival": "2027-01-07",
+        "days": 35.2,
+        "arrival": "2027-01-02",
         "price": 28.4,
-        "netback": 25.523,
+        "netback": 25.344,
         "chokepoints_ahead": [
           "suez"
         ]

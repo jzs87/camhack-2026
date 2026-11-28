@@ -1,11 +1,11 @@
 {
   "mmsi": 999000007,
-  "gap": 0.548,
-  "gap_usd": 1972800,
+  "gap": 0.553,
+  "gap_usd": 1990800,
   "reasons": [
     {
       "factor": "Route constraints",
-      "effect": 0.503,
+      "effect": 0.508,
       "signal": "Not fully open: panama (restricted), suez (restricted), hormuz (restricted)"
     },
     {
@@ -16,7 +16,7 @@
     {
       "factor": "Diversion now",
       "effect": null,
-      "signal": "From its current position, turning to Europe (Direct) would still earn about $1.4m more"
+      "signal": "From its current position, turning to Europe (Direct) would still earn about $1.5m more"
     },
     {
       "factor": "Contracts",

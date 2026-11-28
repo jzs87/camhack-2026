@@ -16,19 +16,6 @@
     },
     {
       "dest": "Asia",
-      "route": "Panama",
-      "netback": 26.151,
-      "days": 32.9,
-      "arrival": "2026-12-31",
-      "profit": 22.392,
-      "profit_usd": 80611200,
-      "us_gas_cost": 3.759,
-      "voyage_cost_usd": 4330573,
-      "financing_usd": 401115,
-      "speed_kn": 17.5
-    },
-    {
-      "dest": "Asia",
       "route": "Cape",
       "netback": 26.146,
       "days": 38.1,
@@ -42,15 +29,28 @@
     },
     {
       "dest": "Asia",
-      "route": "Suez",
-      "netback": 25.509,
-      "days": 40.5,
-      "arrival": "2027-01-08",
-      "profit": 21.75,
-      "profit_usd": 78300000,
+      "route": "Panama",
+      "netback": 26.143,
+      "days": 23.9,
+      "arrival": "2026-12-22",
+      "profit": 22.384,
+      "profit_usd": 80582400,
       "us_gas_cost": 3.759,
-      "voyage_cost_usd": 5774913,
-      "financing_usd": 490100,
+      "voyage_cost_usd": 5387573,
+      "financing_usd": 294115,
+      "speed_kn": 17.5
+    },
+    {
+      "dest": "Asia",
+      "route": "Suez",
+      "netback": 25.33,
+      "days": 35.5,
+      "arrival": "2027-01-03",
+      "profit": 21.571,
+      "profit_usd": 77655600,
+      "us_gas_cost": 3.759,
+      "voyage_cost_usd": 6989913,
+      "financing_usd": 431869,
       "speed_kn": 17.5
     }
   ],
@@ -60,8 +60,8 @@
     "best_dest": "Europe",
     "best_route": "Direct",
     "divert": true,
-    "gain": 0.395,
-    "gain_usd": 1422000,
+    "gain": 0.403,
+    "gain_usd": 1450800,
     "options": [
       {
         "dest": "Europe",
@@ -77,10 +77,10 @@
         "dest": "Asia",
         "route": "Panama",
         "remaining_nm": 7761,
-        "days": 29.5,
-        "arrival": "2026-12-27",
+        "days": 20.5,
+        "arrival": "2026-12-18",
         "price": 28.4,
-        "netback": 26.289,
+        "netback": 26.281,
         "chokepoints_ahead": [
           "panama"
         ]
@@ -99,10 +99,10 @@
         "dest": "Asia",
         "route": "Suez",
         "remaining_nm": 14661,
-        "days": 40.9,
-        "arrival": "2027-01-08",
+        "days": 35.9,
+        "arrival": "2027-01-03",
         "price": 28.4,
-        "netback": 25.493,
+        "netback": 25.314,
         "chokepoints_ahead": [
           "suez"
         ]
