@@ -279,12 +279,12 @@ def print_report(db, names):
 
 # ---------- streaming ----------
 
-async def stream(api_key, minutes, db, names):
+async def stream(api_key, minutes, db, names, regions=None):
     import websockets  # pip install websockets
 
     sub = {
         "APIKey": api_key,
-        "BoundingBoxes": list(REGIONS.values()),
+        "BoundingBoxes": [REGIONS[r] for r in (regions or REGIONS)],
         "FilterMessageTypes": ["PositionReport", "ShipStaticData"],
     }
     deadline = time.time() + minutes * 60 if minutes else None
@@ -333,6 +333,8 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--report", action="store_true", help="summarise recorded data and exit")
     ap.add_argument("--minutes", type=float, default=None, help="stop after N minutes")
+    ap.add_argument("--regions", default=",".join(REGIONS),
+                    help="comma-separated areas to watch (default: %(default)s)")
     args = ap.parse_args()
 
     db = open_db()
@@ -348,7 +350,12 @@ def main():
     if not key:
         sys.exit("No API key given.")
     try:
-        asyncio.run(stream(key, args.minutes, db, names))
+        regions = [r.strip() for r in args.regions.split(",") if r.strip()]
+        unknown = [r for r in regions if r not in REGIONS]
+        if unknown:
+            sys.exit("Unknown region(s): {}. Choose from: {}".format(", ".join(unknown), ", ".join(REGIONS)))
+        print("Watching: " + ", ".join(regions))
+        asyncio.run(stream(key, args.minutes, db, names, regions))
     except KeyboardInterrupt:
         print("\nStopped.")
     finally:
