@@ -52,3 +52,14 @@ def test_eurusd_monthly_average():
     raw = json.dumps({"chart": {"result": [{"timestamp": [1641024000, 1641110400, 1643702400],
                                             "indicators": {"quote": [{"close": [1.12, 1.14, None]}]}}]}})
     assert abs(eurusd_monthly(raw.encode())["2022-01"] - 1.13) < 1e-9
+
+
+def test_futures_fill_months_after_world_bank():
+    wb = {"2024-12": {"hh": 3.0, "ttf": 13.9, "lng_japan": 12.8}}
+    fx = {"2024-12": 1.05, "2026-10": 1.10}
+    fut = {"hh": {"2024-12": 9.9, "2026-10": 3.2}, "ttf_eur": {"2024-12": 99.0, "2026-10": 88.0}}
+    rows = build_rows(wb, fx, {"2026-10": (27.0, "https://example.org/jkm")}, ["2024-01:2026-12"], fut)
+    assert [r["month"] for r in rows] == ["2024-12", "2026-10"]
+    assert rows[0]["hh_usd"] == 3.0                      # World Bank wins where it has data
+    assert rows[1]["hh_usd"] == 3.2 and rows[1]["ttf_eur_mwh"] == 88.0
+    assert "NG=F" in rows[1]["source_url"] and rows[1]["jkm_estimate"] == "false"
