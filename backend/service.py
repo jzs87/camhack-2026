@@ -102,6 +102,18 @@ def load_freight_median(path: Path, today: date, days: int = 90) -> float | None
     return statistics.median(vals) if vals else None
 
 
+def load_contracts(path: Path) -> dict:
+    """Sourced charters, keyed by MMSI and by name."""
+    out = {}
+    if not Path(path).exists():
+        return out
+    for row in csv.DictReader(Path(path).open(encoding="utf-8")):
+        c = {"charterer": row["charterer"], "about": row["about"], "source": row["source_url"]}
+        out[row["mmsi"].strip()] = c
+        out[row["name"].strip().upper()] = c
+    return out
+
+
 class Service:
     def __init__(self, db_path: Path, data_dir: Path = DATA, today: date | None = None,
                  params: Params | None = None, live: LivePrices | bool = False,
@@ -123,6 +135,7 @@ class Service:
         self.shocks: dict[str, float] = {}           # "what if" percent changes by hub
         self.replay_source = replay_source or ReplaySource()
         self.lng_names = rec.load_names(self.data_dir / "lng_carriers.txt") | rec.load_names()
+        self.contracts = load_contracts(self.data_dir / "ship_contracts.csv")
         status = R.load_status_table(self.data_dir / "route_status.csv")
         self.route_states = R.states_on(self.today, status, base=LIVE_DEFAULT_STATES)
         mp = self.data_dir / "prices_monthly.csv"
@@ -197,6 +210,12 @@ class Service:
     @params.setter
     def params(self, value: Params) -> None:
         self._params = value
+
+    def contract(self, r: dict | None) -> dict | None:
+        """Who charters this ship, when a public source says so (data/ship_contracts.csv)."""
+        if not r:
+            return None
+        return self.contracts.get(str(r.get("mmsi"))) or self.contracts.get((r.get("name") or "").upper())
 
     def cargo(self, r: dict | None) -> dict:
         """This ship's estimated cargo from its AIS size, or the standard cargo when unknown."""
@@ -351,6 +370,7 @@ class Service:
                 "disagrees": in_model and guessed in ("Europe", "Asia") and guessed != ship_best,
                 "divert_gain_usd": div["gain_usd"] if div and div["divert"] else None,
                 "cargo_mmbtu": cg["mmbtu"], "cargo_m3": cg["m3"], "cargo_estimated": cg["estimated"],
+                "contract": self.contract(r),
                 "likely_lng": r["label"] == "LIKELY",
                 "updated": r.get("last_ts"),
                 "trail": r["trail"],
@@ -377,7 +397,7 @@ class Service:
                                                 self.prices, self.params),
                     "flip_risk": self.flip_risk(),
                     "diversion": div,
-                    "cargo": self.cargo(ship)}
+                    "cargo": self.cargo(ship), "contract": self.contract(ship)}
 
     def _diversion(self, r: dict, heading_to: str | None) -> dict | None:
         return diversion(ORIGIN, (r.get("lat"), r.get("lon")), heading_to, self.today,
@@ -512,9 +532,14 @@ class Service:
             if key in effects and abs(e) < 0.005:
                 continue
             reasons.append({"factor": factor, "effect": e, "signal": signal})
+        con = self.contract(ship)
         reasons.append({"factor": "Contracts and other reasons", "effect": rest,
-                        "signal": "What is left once the reasons above are taken away. Most US LNG is sold "
-                                  "under long-term contracts and the buyer picks the port"})
+                        "signal": (f"What is left once the reasons above are taken away. This ship is on charter to "
+                                   f"{con['charterer']} ({con['about']}), so the charterer picks the port, usually "
+                                   f"to supply its own buyers" if con else
+                                   "What is left once the reasons above are taken away. Most US LNG is sold "
+                                   "under long-term contracts and the buyer picks the port"),
+                        **({"source": con["source"]} if con else {})})
         for r in reasons:
             r["effect_usd"] = None if r["effect"] is None else round(r["effect"] * self.params.cargo_mmbtu)
 

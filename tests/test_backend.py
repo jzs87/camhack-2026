@@ -75,7 +75,8 @@ def svc(tmp_path):
 
 SHIP_KEYS = {"mmsi", "name", "lat", "lon", "heading", "declared_dest", "guessed_dest",
              "best_dest", "disagrees", "likely_lng", "updated", "trail", "region", "divert_gain_usd",
-             "position", "last_seen", "est_track", "cargo_mmbtu", "cargo_m3", "cargo_estimated"}
+             "position", "last_seen", "est_track", "cargo_mmbtu", "cargo_m3", "cargo_estimated",
+             "contract"}
 
 
 def test_ships_match_contract(svc):
@@ -427,3 +428,19 @@ def test_sync_meter(svc):
     off = s["official"]
     assert off["month"] <= "2026-11" and off["months_behind"] >= 1
     assert abs(sum(off["share"].values()) - 1) < 0.01
+
+
+def test_sourced_charter_names_the_charterer(svc):
+    svc.contracts = {"2": {"charterer": "Example Trading Co.", "about": "carries its own offtake", "source": "https://example.org"}}
+    assert svc.recommendations(2)["contract"]["charterer"] == "Example Trading Co."
+    assert {s["mmsi"]: s["contract"] for s in svc.ships()}[1] is None
+    e = svc.explain(2 if svc.best_dest() == "Europe" else 1)
+    if e["mmsi"] == 2:
+        c = next(r for r in e["reasons"] if r["factor"] == "Contracts and other reasons")
+        assert "Example Trading Co." in c["signal"] and c["source"] == "https://example.org"
+
+
+def test_contracts_file_has_sources():
+    from backend.service import load_contracts, DATA
+    c = load_contracts(DATA / "ship_contracts.csv")
+    assert c and all(v["source"].startswith("https://") for v in c.values())
