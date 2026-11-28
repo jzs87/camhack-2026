@@ -489,11 +489,21 @@
         ${seg(h[s.pick], pc, s.pick)}${seg(h[s.other], oc + ' wrong', s.other)}${seg(h.other, 'oth', 'other places')}${seg(h.undecided, 'und', 'no destination yet')}
       </div>
       <p class="sy-cap">The ${total} ships we can see: <b class="${pc}">${h[s.pick]} to ${esc(s.pick)}</b> · <b class="wrongtxt">${h[s.other]} to ${esc(s.other)}</b>${h.other ? ` · ${h.other} elsewhere` : ''}${h.undecided ? ` · ${h.undecided} no destination yet` : ''}</p>` : ''}
+      <p class="sy-flip">${esc(s.pick)} stays the better market unless ${s.pick === 'Europe' ? 'TTF falls' : 'JKM falls'} about <b>$${s.gap_usd_mmbtu.toFixed(2)}/MMBtu</b> against ${s.pick === 'Europe' ? 'JKM' : 'TTF'}.</p>
       ${wrong ? `<p class="sy-wrong"><b>${wrong} ${pl(wrong, 'ship is', 'ships are')} sailing to the lower-paying market.</b> Turning ${pl(wrong, 'it', 'them')} round would earn about <b>${money(s.wrong_way_gain_usd)}</b> more.</p>` : `<p class="sy-wrong ok">Every ship with a destination is heading where the money is.</p>`}
       <ul class="sy-facts">
         ${lag && lag.months != null ? `<li><b>Ships react about ${lag.months} ${pl(lag.months, 'month', 'months')} late.</b> Over ${lag.n_months} months of history, cargo flows matched the price signal best ${lag.months} ${pl(lag.months, 'month', 'months')} later.</li>` : ''}
         ${off ? `<li><b>The official figures are ${off.months_behind} months old.</b> The latest US government month is ${offMonth}: ${pct(off.share.europe)} of US LNG went to Europe, ${pct(off.share.asia)} to Asia. This map is live.</li>` : ''}
       </ul>
+      ${lag && lag.eu_share_when_eu != null ? `<div class="sy-proof">
+        <h3>Does it work?</h3>
+        <p>We ran the model on ${lag.n_months} months of history (2021 to 2026) and compared it with where US cargoes really went.</p>
+        <div class="sy-proof-row">
+          <div><b>${pct(lag.eu_share_when_eu)}</b><span>of US cargoes went to Europe in months the model said Europe</span></div>
+          <div><b class="muted">${pct(lag.eu_share_when_asia)}</b><span>in months it said Asia</span></div>
+        </div>
+        ${lag.corr_model != null && lag.corr_price_gap != null ? `<p class="sy-small">It also tracks real flows better than the plain price gap does: correlation <b>${lag.corr_model.toFixed(2)}</b> vs ${lag.corr_price_gap.toFixed(2)}, ${lag.months} ${pl(lag.months, 'month', 'months')} ahead. Shipping costs, routes and voyage time are what make the difference.</p>` : ''}
+      </div>` : ''}
       <details class="sy-who"><summary>Who this helps</summary>
         <p><b>Traders</b> see which cargoes to turn round and what each turn is worth. <b>Analysts</b> see shifts in supply weeks before the official data. <b>Governments</b> see how much supply follows price and how much is locked in, ahead of a winter crisis.</p>
       </details>`;

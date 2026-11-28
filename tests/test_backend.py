@@ -425,6 +425,7 @@ def test_sync_meter(svc):
     assert s["gap_usd_cargo"] == round(s["gap_usd_mmbtu"] * 3_600_000)
     assert sum(s["ships"].values()) == len(svc.ships())
     assert s["lag"]["months"] == 1                         # from data/backtest.json
+    assert s["lag"]["corr_model"] > s["lag"]["corr_price_gap"]   # beats the plain price gap
     off = s["official"]
     assert off["month"] <= "2026-11" and off["months_behind"] >= 1
     assert abs(sum(off["share"].values()) - 1) < 0.01
