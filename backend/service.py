@@ -25,6 +25,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from engine import routes as R
+from engine.diversion import diversion
 from engine.events import build_event
 from engine.netback import Params, best, best_by_dest, evaluate, out_of_sync, recommendations
 from engine.prices import MonthlyPrices, SnapshotPrices, month_key, ttf_eur_mwh_to_usd_mmbtu
@@ -219,6 +220,10 @@ class Service:
             region = r.get("region")
             # Hormuz ships are Qatari cargoes: shown on the map, but outside the US model.
             in_model = region != "hormuz"
+            # At sea: judge the ship on what's still ahead of it (sunk costs ignored), not on
+            # the decision at loading.
+            div = self._diversion(r, guessed) if in_model else None
+            ship_best = div["best_dest"] if div else (best_dest if in_model else None)
             out.append({
                 "mmsi": r["mmsi"],
                 "name": r.get("name"),
@@ -227,9 +232,10 @@ class Service:
                 "heading": r.get("cog"),
                 "declared_dest": r.get("destination"),
                 "guessed_dest": guessed,
-                "best_dest": best_dest if in_model else None,
+                "best_dest": ship_best,
                 # Only Europe/Asia are priced, so only those can disagree with the model.
-                "disagrees": in_model and guessed in ("Europe", "Asia") and guessed != best_dest,
+                "disagrees": in_model and guessed in ("Europe", "Asia") and guessed != ship_best,
+                "divert_gain_usd": div["gain_usd"] if div and div["divert"] else None,
                 "likely_lng": r["label"] == "LIKELY",
                 "updated": r.get("last_ts"),
                 "trail": r["trail"],
@@ -244,10 +250,17 @@ class Service:
     # ---------- /api/recommendations ----------
 
     def recommendations(self, mmsi: int) -> dict:
+        ship = self._ship(mmsi)
+        div = self._diversion(ship, self._guess(ship)) if ship and ship.get("region") != "hormuz" else None
         return {"mmsi": mmsi,
                 "netbacks": recommendations(ORIGIN, self.today, self.route_states,
                                             self.prices, self.params),
-                "flip_risk": self.flip_risk()}
+                "flip_risk": self.flip_risk(),
+                "diversion": div}
+
+    def _diversion(self, r: dict, heading_to: str | None) -> dict | None:
+        return diversion(ORIGIN, (r.get("lat"), r.get("lon")), heading_to, self.today,
+                         self.route_states, self.prices, self.params)
 
     def spread_volatility(self) -> float | None:
         """Std dev of the month-on-month change in JKM - TTF ($/MMBtu), last 36 months of real data."""
@@ -324,8 +337,18 @@ class Service:
                  "signal": f"AIS destination: {declared or 'blank'}"}], "summary": note}
         if actual not in ("Europe", "Asia"):
             return {**base, "gap": None, "summary": f"Heading to {actual}, which the live model doesn't price."}
-        if actual == model_pick:
+        div = self._diversion(ship, actual)
+        if div and div["best_dest"] == actual:
+            return {**base, "summary": f"Heading to {actual}, which is still the best option from where it is now."}
+        if actual == model_pick and not div:
             return {**base, "summary": f"Heading to {actual}, which is also the model's pick."}
+        if actual == model_pick:   # right at loading, but prices have moved since it sailed
+            return {**base, "gap": div["gain"], "reasons": [
+                {"factor": "Prices moved after it sailed", "effect": div["gain"],
+                 "signal": f"From here, turning to {div['best_dest']} ({div['best_route']}) would earn about "
+                           f"${div['gain_usd'] / 1e6:.1f}m more"}],
+                "summary": f"{actual} was the right call at loading, but from where it is now "
+                           f"{div['best_dest']} pays about ${div['gain_usd'] / 1e6:.1f}m more: worth diverting."}
 
         gap = self._gap(opts, actual)
         reasons = []
@@ -361,6 +384,10 @@ class Service:
         # 4. Decision lag: re-run the model as if the cargo were sold ~45 days ago, on the
         #    prices of that month. Effect = how much of today's gap disappears on those prices.
         reasons.append(self._decision_lag(gap, actual))
+        if div and div["divert"]:
+            reasons.append({"factor": "Diversion now", "effect": None,
+                            "signal": f"From its current position, turning to {div['best_dest']} "
+                                      f"({div['best_route']}) would still earn about ${div['gain_usd'] / 1e6:.1f}m more"})
         reasons.append({"factor": "Contracts", "effect": None,
                         "signal": "Most US LNG is sold under long-term contracts; the buyer picks the port"})
 
