@@ -15,6 +15,9 @@
   --closed: #ff4f6d;
   --restricted: #ffb020;
   --open: #6fd3a0;
+  --globe-sea: #0f2632;
+  --globe-land: #24414c;
+  --globe-coast: #3d6170;
   --f-display: "Barlow Condensed", "Arial Narrow", sans-serif;
   --f-body: "IBM Plex Sans", system-ui, sans-serif;
   --f-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
@@ -27,13 +30,42 @@ body { background: var(--bg); color: var(--ink); font: 16px/1.4 var(--f-body); }
 .bar { display: flex; align-items: baseline; gap: 14px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .bar h1 { margin: 0; font: 700 26px var(--f-display); letter-spacing: .05em; text-transform: uppercase; }
 .mode { font: 600 15px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--bg); background: var(--ink); padding: 2px 8px; border-radius: 4px; }
-.source { margin-left: auto; font-size: 13px; color: var(--muted); border: 1px dashed var(--faint); border-radius: 999px; padding: 3px 12px; }
+.viewtoggle { margin-left: auto; display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; align-self: center; }
+.viewtoggle button { font: 600 14px var(--f-display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); background: transparent; border: 0; padding: 5px 14px; cursor: pointer; }
+.viewtoggle button + button { border-left: 1px solid var(--line); }
+.viewtoggle button[aria-pressed="true"] { color: var(--bg); background: var(--ink); }
+.viewtoggle button:focus-visible { outline: 2px solid var(--eu); outline-offset: -2px; }
+.source { font-size: 13px; color: var(--muted); border: 1px dashed var(--faint); border-radius: 999px; padding: 3px 12px; }
 .source.live { color: var(--open); border: 1px solid var(--open); }
 .source.warn { color: var(--restricted); border: 1px solid var(--restricted); }
 
-.main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; min-height: 0; }
-#map { min-height: 0; background: var(--bg); }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: 0; }
+.stage { position: relative; min-height: 0; }
+.stage > #globe, .stage > #map { position: absolute; inset: 0; }
+.stage[data-view="globe"] > #map, .stage[data-view="map"] > #globe { visibility: hidden; pointer-events: none; }
+#map { background: var(--bg); }
 .leaflet-container { background: var(--bg); font-family: var(--f-body); }
+.leaflet-tooltip.lbl::before { display: none; }
+.leaflet-tooltip.lbl { box-shadow: none; }
+.leaflet-control-zoom a { background: var(--panel) !important; color: var(--ink) !important; border-color: var(--line) !important; }
+.leaflet-control-attribution { background: rgba(10,24,33,.75) !important; color: var(--faint) !important; }
+.leaflet-control-attribution a { color: var(--muted) !important; }
+#globe { min-height: 0; overflow: hidden; cursor: grab; touch-action: none;
+  background: radial-gradient(ellipse 120% 90% at 50% 100%, #10232e 0%, var(--bg) 75%); }
+#globe.grabbing { cursor: grabbing; }
+#globe canvas { display: block; width: 100%; height: 100%; }
+.globe-hint { position: absolute; left: 0; right: 0; bottom: 10px; margin: 0; z-index: 2; text-align: center; font-size: 12px; color: var(--faint); pointer-events: none; }
+.g-labels { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.g-lbl { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.g-lbl .lbl { position: absolute; display: inline-block; }
+.g-lbl.dir-top .lbl { bottom: 10px; left: 0; transform: translateX(-50%); }
+.g-lbl.dir-bottom .lbl { top: 10px; left: 0; transform: translateX(-50%); }
+.g-lbl.dir-left .lbl { right: 10px; top: 0; transform: translateY(-50%); }
+.g-lbl.dir-right .lbl { left: 10px; top: 0; transform: translateY(-50%); }
+.g-dot { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: auto; }
+.g-dot.term { width: 9px; height: 9px; background: var(--us); border: 1.5px solid var(--bg); }
+.g-dot.dest { width: 14px; height: 14px; background: var(--bg); border: 3px solid; }
+.g-dot.dest.eu { border-color: var(--eu); } .g-dot.dest.as { border-color: var(--as); }
 .panel { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; }
 .sec { padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .sec h2 { margin: 0 0 10px; font: 600 15px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
@@ -63,22 +95,18 @@ table.routes { width: 100%; border-collapse: collapse; font-size: 14px; }
 .dot.term { width: 10px; height: 10px; border-radius: 50%; background: var(--us); }
 .err { margin: 16px 20px; padding: 10px 12px; border: 1px solid var(--closed); border-radius: 6px; color: var(--closed); font-size: 14px; }
 
-/* map labels */
+/* globe labels */
 .lbl { background: rgba(10,24,33,.88); border: 1px solid var(--line); border-radius: 4px; box-shadow: none; color: var(--ink); padding: 3px 8px; font: 600 14px var(--f-display); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
-.lbl::before { display: none; }
 .lbl.eu { border-color: var(--eu); color: var(--eu); }
 .lbl.as { border-color: var(--as); color: var(--as); }
 .lbl.term { font-size: 12px; color: var(--us); border-color: transparent; background: transparent; text-shadow: 0 0 3px #000, 0 0 3px #000; padding: 0 4px; }
 .lbl.choke.open { border-color: var(--open); color: var(--open); }
 .lbl.choke.restricted { background: var(--restricted); border-color: var(--restricted); color: var(--bg); }
 .lbl.choke.closed { background: var(--closed); border-color: var(--closed); color: var(--bg); }
-.leaflet-control-zoom a { background: var(--panel) !important; color: var(--ink) !important; border-color: var(--line) !important; }
-.leaflet-control-attribution { background: rgba(10,24,33,.75) !important; color: var(--faint) !important; }
-.leaflet-control-attribution a { color: var(--muted) !important; }
 
 @media (max-width: 900px) {
   .app { display: block; height: auto; }
   .main { display: block; }
-  #map { height: 60vh; }
+  .stage { height: 70vh; }
   .panel { border-left: 0; }
 }

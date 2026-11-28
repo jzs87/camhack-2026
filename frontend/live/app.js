@@ -1,4 +1,5 @@
-/* Live mode, step 1: base map with terminals, destinations, chokepoints and route lines.
+/* Live mode, step 1: terminals, destinations, chokepoints and route lines, on two views of the
+   same data: the 3D globe (globe3d.js, the default) and a flat map (map2d.js), switched in the header.
    Next steps (see build plan): ships from API.ships(), chokepoint toggles via API.setRoutes(),
    netback table from API.recommendations(), "why" card from API.explain(). */
 (() => {
@@ -7,82 +8,57 @@
   const destColor = d => d === 'Europe' ? C.eu : C.as;
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-  /* ---------- map ---------- */
-  const map = L.map('map', { zoomSnap: 0.25, worldCopyJump: false, minZoom: 2 });
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd', maxZoom: 10,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-  }).addTo(map);
-  // Wide enough to show the Panama route crossing the Pacific to Tokyo (-220°) and Qatar → Tokyo (140°).
-  map.fitBounds([[-40, -225], [58, 145]]);
-
-  // Optional land outline (used by the preview build, where map tiles can't load).
-  if (window.LAND) {
-    [0, -360].forEach(off => L.polygon(window.LAND.map(poly => poly.map(ring => ring.map(([lon, lat]) => [lat, lon + off]))),
-      { color: '#34525d', weight: 0.8, fillColor: '#20363f', fillOpacity: 1, interactive: false }).addTo(map));
-  }
-
-  const routeLayer = L.layerGroup().addTo(map);
-  const placeLayer = L.layerGroup().addTo(map);
-  const chokeLayer = L.layerGroup().addTo(map);
-
-  function label(at, html, cls, direction = 'right', offset = [8, 0]) {
-    return L.marker(at, { icon: L.divIcon({ className: '', iconSize: [0, 0] }), interactive: false, keyboard: false })
-      .bindTooltip(html, { permanent: true, direction, offset, className: 'lbl ' + cls });
-  }
-
-  function drawPlaces() {
-    PLACES.terminals.forEach(t => {
-      L.circleMarker(t.at, { radius: 5, color: C.bg, weight: 1.5, fillColor: C.us, fillOpacity: 1 })
-        .bindTooltip(`${esc(t.name)}${t.note ? ' · ' + esc(t.note) : ''}`)
-        .addTo(placeLayer);
-    });
-    // The US terminals sit within ~4° of each other: one group label, names on hover.
-    label([29.0, -94.5], 'US Gulf terminals', 'term', 'left', [-10, 0]).addTo(placeLayer);
-    label([25.92, 51.58], 'Ras Laffan', 'term', 'bottom', [0, 8]).addTo(placeLayer);
-
-    PLACES.destinations.forEach(d => {
-      const copies = d.copyWest ? [d.at[1], d.at[1] - 360] : [d.at[1]];
-      copies.forEach(lon => {
-        const cls = d.dest === 'Europe' ? 'eu' : 'as';
-        L.circleMarker([d.at[0], lon], { radius: 7, color: destColor(d.dest), weight: 3, fillColor: C.bg, fillOpacity: 1, interactive: false }).addTo(placeLayer);
-        const east = lon > 100;
-        label([d.at[0], lon], `${d.dest} · ${d.hub}`, cls, d.dest === 'Europe' ? 'top' : (east ? 'left' : 'right'), d.dest === 'Europe' ? [0, -10] : (east ? [-10, 0] : [10, 0])).addTo(placeLayer);
-      });
-    });
-  }
-
   /* ---------- routes ---------- */
   const STATE_RANK = { open: 0, restricted: 1, closed: 2 };
   // A route is as bad as its worst chokepoint.
   const routeState = (r, states) => r.chokepoints.reduce((w, c) => STATE_RANK[states[c]] > STATE_RANK[w] ? states[c] : w, 'open');
 
-  let lines = [], states = {}, polylines = {};
+  let lines = [], states = {};
 
-  function drawRoutes() {
-    routeLayer.clearLayers();
-    polylines = {};
-    lines.forEach(r => {
-      const st = routeState(r, states);
-      const style = st === 'closed'
-        ? { color: C.closed, weight: 2.5, opacity: 0.9, dashArray: '6 7' }
-        : st === 'restricted'
-          ? { color: C.restricted, weight: 2.5, opacity: 0.9, dashArray: '10 6' }
-          : { color: destColor(r.dest), weight: r.origin === 'us_gulf' ? 3 : 2, opacity: r.origin === 'us_gulf' ? 0.85 : 0.45 };
-      const pl = L.polyline(r.waypoints, style)
-        .bindTooltip(`${esc(r.dest)} ${esc(r.route === 'Direct' ? 'direct' : 'via ' + r.route)} · ${r.distance_nm.toLocaleString()} nm · ${st}`, { sticky: true })
-        .addTo(routeLayer);
-      polylines[r.id] = { pl, style };
-    });
+  /* ---------- views ---------- */
+  let globeOk = false;                    // set once the globe has started (it needs WebGL)
+  let current = 'globe';
+  const views = () => globeOk ? [Globe, Flat] : [Flat];
+  const active = () => current === 'globe' && globeOk ? Globe : Flat;
+
+  function showView(name) {
+    current = name === 'map' || !globeOk ? 'map' : 'globe';
+    document.querySelector('.stage').dataset.view = current;
+    document.querySelectorAll('.viewtoggle button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === current)));
+    if (current === 'map') Flat.shown();
+  }
+  document.querySelectorAll('.viewtoggle button').forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
+
+  function routeStyle(r) {
+    const st = routeState(r, states);
+    const us = r.origin === 'us_gulf';
+    if (st === 'closed') return { color: C.closed, width: 3, opacity: 0.95, dashed: true };
+    if (st === 'restricted') return { color: C.restricted, width: 3, opacity: 0.95, dashed: true };
+    return { color: destColor(r.dest), width: us ? 3.5 : 2.5, opacity: us ? 0.95 : 0.6 };
   }
 
-  function drawChokepoints() {
-    chokeLayer.clearLayers();
+  function drawRoutes() {
+    const list = lines.map(r => ({ id: r.id, waypoints: r.waypoints, ...routeStyle(r),
+      tip: `${r.dest} ${r.route === 'Direct' ? 'direct' : 'via ' + r.route} · ${r.distance_nm.toLocaleString()} nm · ${routeState(r, states)}` }));
+    views().forEach(v => v.setRoutes(list));
+  }
+
+  /* ---------- places ---------- */
+  function drawPlaces() {
+    const places = [];
+    PLACES.terminals.forEach(t => places.push({ lat: t.at[0], lon: t.at[1], dot: 'term', title: t.name + (t.note ? ' · ' + t.note : '') }));
+    // The US terminals sit within ~4° of each other: one group label, names on hover.
+    places.push({ lat: 29.0, lon: -94.5, html: 'US Gulf terminals', cls: 'term', dir: 'left' });
+    places.push({ lat: 25.92, lon: 51.58, html: 'Ras Laffan', cls: 'term', dir: 'bottom' });
+    PLACES.destinations.forEach(d => {
+      const cls = d.dest === 'Europe' ? 'eu' : 'as';
+      places.push({ lat: d.at[0], lon: d.at[1], dot: 'dest ' + cls, html: `${esc(d.dest)} · ${esc(d.hub)}`, cls, dir: 'top' });
+    });
     PLACES.chokepoints.forEach(c => {
       const st = states[c.id] || 'open';
-      const off = { left: [-10, 0], right: [10, 0], bottom: [0, 10], top: [0, -10] }[c.dir || 'top'];
-      label(c.at, `${c.name} · ${st}`, 'choke ' + st, c.dir || 'top', off).addTo(chokeLayer);
+      places.push({ lat: c.at[0], lon: c.at[1], html: `${esc(c.name)} · ${st}`, cls: 'choke ' + st, dir: c.dir || 'top' });
     });
+    views().forEach(v => v.setPlaces(places));
   }
 
   /* ---------- panel ---------- */
@@ -94,23 +70,18 @@
     const row = r => {
       const st = routeState(r, states);
       const cls = r.dest === 'Europe' ? 'eu' : 'as';
-      return `<tr data-id="${esc(r.id)}"><td class="${cls}">${esc(r.dest)}</td><td>${esc(r.route === 'Direct' ? 'Direct' : 'via ' + r.route)}</td><td class="r">${r.distance_nm.toLocaleString()}</td><td><span class="state ${st}">${st}</span></td></tr>`;
+      return `<tr data-id="${esc(r.id)}" title="Click to fly to this route"><td class="${cls}">${esc(r.dest)}</td><td>${esc(r.route === 'Direct' ? 'Direct' : 'via ' + r.route)}</td><td class="r">${r.distance_nm.toLocaleString()}</td><td><span class="state ${st}">${st}</span></td></tr>`;
     };
     document.getElementById('routesUs').innerHTML = lines.filter(r => r.origin === 'us_gulf').map(row).join('');
     document.getElementById('routesQa').innerHTML = lines.filter(r => r.origin !== 'us_gulf').map(row).join('');
   }
 
-  // Hovering a route row highlights its line on the map.
+  // Hovering a route row highlights its line; clicking flies the globe to it.
   ['routesUs', 'routesQa'].forEach(id => {
     const tb = document.getElementById(id);
-    tb.addEventListener('mouseover', e => {
-      const tr = e.target.closest('tr'); if (!tr || !polylines[tr.dataset.id]) return;
-      polylines[tr.dataset.id].pl.setStyle({ weight: 6, opacity: 1 }).bringToFront();
-    });
-    tb.addEventListener('mouseout', e => {
-      const tr = e.target.closest('tr'); if (!tr || !polylines[tr.dataset.id]) return;
-      polylines[tr.dataset.id].pl.setStyle(polylines[tr.dataset.id].style);
-    });
+    tb.addEventListener('mouseover', e => { const tr = e.target.closest('tr'); if (tr) views().forEach(v => v.highlight(tr.dataset.id, true)); });
+    tb.addEventListener('mouseout', e => { const tr = e.target.closest('tr'); if (tr) views().forEach(v => v.highlight(tr.dataset.id, false)); });
+    tb.addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) active().flyToRoute(tr.dataset.id); });
   });
 
   function showError(msg) {
@@ -122,9 +93,12 @@
   /* ---------- boot ---------- */
   const src = document.getElementById('source');
   src.textContent = 'Connecting…';
-  drawPlaces();
 
-  API.ready()
+  const startView = new URLSearchParams(location.search).get('view') === 'map' ? 'map' : 'globe';
+  Globe.ready
+    .then(() => { globeOk = true; })
+    .catch(err => showError(`The globe couldn't start (${err.message}), so this is the flat map. The globe needs WebGL and an internet connection for three.js.`))
+    .then(() => { showView(startView); drawPlaces(); return API.ready(); })
     .then(() => {
       src.textContent = API.source;
       src.classList.toggle('live', API.isLive);
@@ -132,8 +106,8 @@
       if (API.fellBack) src.title = 'The backend did not answer, so this page is showing the example files. Venue Wi-Fi often blocks laptop-to-laptop traffic: try a shared phone hotspot.';
       return Promise.all([API.routeLines(), API.routes()]);
     })
-    .then(([l, s]) => { lines = l; states = s; drawRoutes(); drawChokepoints(); renderPanel(); })
-    .catch(err => showError(`Couldn't load route data: ${err.message}. ` +
+    .then(([l, s]) => { lines = l; states = s; drawRoutes(); drawPlaces(); renderPanel(); })
+    .catch(err => { showError(`Couldn't load route data: ${err.message}. ` +
       (API.isLive ? 'Check the backend is running and reachable, or drop ?api= to use the example files.'
-                  : 'Serve the repo over HTTP (python3 -m http.server from the repo root); browsers block file:// fetches.')));
+                  : 'Serve the repo over HTTP (python3 -m http.server from the repo root); browsers block file:// fetches.')); });
 })();

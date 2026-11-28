@@ -14,10 +14,19 @@
   <header class="bar">
     <h1>LNG Navigator</h1>
     <span class="mode">Live</span>
+    <div class="viewtoggle" role="group" aria-label="Map view">
+      <button type="button" data-view="globe" aria-pressed="true">Globe</button>
+      <button type="button" data-view="map" aria-pressed="false">Map</button>
+    </div>
     <span class="source" id="source"></span>
   </header>
   <main class="main">
-    <div id="map" aria-label="Map of US Gulf LNG terminals, destinations and shipping routes"></div>
+    <div class="stage" data-view="globe">
+      <div id="globe" role="img" aria-label="Globe of US Gulf LNG terminals, destinations and shipping routes">
+        <p class="globe-hint">Drag to move · scroll to zoom · click a route in the panel to fly to it</p>
+      </div>
+      <div id="map" aria-label="Flat map of US Gulf LNG terminals, destinations and shipping routes"></div>
+    </div>
     <aside class="panel">
       <section class="sec">
         <h2>Chokepoints</h2>
@@ -43,6 +52,16 @@
   </main>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<!-- three.js and its line add-ons (globe3d.js). THREE itself is imported by full URL, so the
+     two entries must name the same version. -->
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+<script src="land.js"></script>
+<script src="globe3d.js"></script>
+<script src="map2d.js"></script>
 <script src="config.js"></script>
 <script src="places.js"></script>
 <script src="api.js"></script>

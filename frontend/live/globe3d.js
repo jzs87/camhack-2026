@@ -1,0 +1,317 @@
+/* The live map: one 3D globe, seen at a tilt from low orbit so the horizon curves across the top.
+
+   Drag to move around, scroll to zoom (zooming out levels the view to straight down),
+   click a route in the side panel to fly to it.
+
+   three.js (WebGL) is imported from its full CDN address. Route lines use three's Line2 add-ons
+   (constant-width, dashed lines), which need the import map in index.html. Where the import map
+   doesn't work (some embedded previews), the page falls back to its own simpler ribbon lines. The Earth's surface is painted
+   in the page's own dark style from the land outline in land.js (Natural Earth, public domain).
+
+   app.js uses:  await Globe.ready;  Globe.setRoutes([...]);  Globe.setPlaces([...]);
+                 Globe.highlight(id, on);  Globe.flyTo(lat, lon, alt);  Globe.flyToRoute(id). */
+const Globe = (() => {
+  const D2R = Math.PI / 180;
+  const MAX_TILT = 52;                    // degrees from straight down, when zoomed in
+  const view = { lat: 18, lon: -76, alt: 1.05 };   // alt: camera height in Earth radii
+  const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
+  let THREE, pxScale = 0.001, Line2 = null, LineMaterial = null, LineGeometry = null;
+  let renderer, scene, camera, host, labelLayer, w = 1, h = 1;
+  let flight = null;
+  const routes = {};                      // id -> {line, under, style, mid}
+  let labels = [];                        // {el, v: Vector3, dir}
+
+  // Earth radius 1. Matches three's SphereGeometry texture layout: lon 0 at +X, lon 90°E at -Z.
+  const toVec = (lat, lon, r = 1) => {
+    const p = lat * D2R, l = lon * D2R;
+    return new THREE.Vector3(r * Math.cos(p) * Math.cos(l), r * Math.sin(p), -r * Math.cos(p) * Math.sin(l));
+  };
+  const north = (lat, lon) => {
+    const p = lat * D2R, l = lon * D2R;
+    return new THREE.Vector3(-Math.sin(p) * Math.cos(l), Math.cos(p), Math.sin(p) * Math.sin(l));
+  };
+  const tiltFor = alt => MAX_TILT * Math.min(1, Math.max(0, (2.4 - alt) / 1.8));
+
+  function placeCamera() {
+    const t = tiltFor(view.alt) * D2R;
+    const P = toVec(view.lat, view.lon), n = P.clone().normalize(), N = north(view.lat, view.lon);
+    camera.position.copy(P).addScaledVector(n, view.alt * Math.cos(t)).addScaledVector(N, -view.alt * Math.sin(t));
+    camera.up.copy(N);
+    camera.lookAt(P);
+  }
+
+  // The Earth's surface: the page's dark sea and land, coastlines and a 10° grid, painted onto an
+  // equirectangular canvas and wrapped round the sphere.
+  function surface() {
+    const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    const W = Math.min(8192, renderer.capabilities.maxTextureSize), H = W / 2;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const x = lon => (lon + 180) / 360 * W, y = lat => (90 - lat) / 180 * H;
+    g.fillStyle = css('--globe-sea'); g.fillRect(0, 0, W, H);
+    g.strokeStyle = css('--line'); g.lineWidth = W / 4096; g.globalAlpha = 0.7;
+    for (let lon = -180; lon <= 180; lon += 10) { g.beginPath(); g.moveTo(x(lon), 0); g.lineTo(x(lon), H); g.stroke(); }
+    for (let lat = -80; lat <= 80; lat += 10) { g.beginPath(); g.moveTo(0, y(lat)); g.lineTo(W, y(lat)); g.stroke(); }
+    g.globalAlpha = 1;
+    g.beginPath();
+    (window.GLOBE_LAND || []).forEach(poly => poly.forEach(ring => {
+      ring.forEach(([lon, lat], i) => i ? g.lineTo(x(lon), y(lat)) : g.moveTo(x(lon), y(lat)));
+      g.closePath();
+    }));
+    g.fillStyle = css('--globe-land'); g.fill('evenodd');
+    g.strokeStyle = css('--globe-coast'); g.lineWidth = W / 3000; g.stroke();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    return tex;
+  }
+
+  // The route files are drawn as straight lines on a flat map; follow the same path on the globe
+  // by adding a point every ~1° of latitude or longitude. Lifted slightly off the surface.
+  function routePoints(waypoints) {
+    const out = [];
+    for (let i = 0; i < waypoints.length - 1; i++) {
+      const [la1, lo1] = waypoints[i], [la2, lo2] = waypoints[i + 1];
+      const n = Math.max(1, Math.ceil(Math.max(Math.abs(la2 - la1), Math.abs(lo2 - lo1))));
+      for (let k = 0; k < n; k++) out.push(toVec(la1 + (la2 - la1) * k / n, lo1 + (lo2 - lo1) * k / n, 1.003));
+    }
+    const [la, lo] = waypoints[waypoints.length - 1];
+    out.push(toVec(la, lo, 1.003));
+    return out;
+  }
+
+  // Route lines with the Line2 add-ons: constant width in pixels all the way to the horizon.
+  function makeLine2(points, { color, width, opacity, dashed }, order) {
+    const g = new LineGeometry();
+    g.setPositions(points.flatMap(p => [p.x, p.y, p.z]));
+    const m = new LineMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), linewidth: width, transparent: true,
+                                 opacity, dashed: !!dashed, dashSize: 0.018, gapSize: 0.014, depthWrite: false });
+    m.resolution.set(w, h);
+    const line = new Line2(g, m);
+    if (dashed) line.computeLineDistances();
+    line.renderOrder = order;
+    scene.add(line);
+    return line;
+  }
+  // Line width, opacity and screen size, for either kind of line.
+  const setWidth = (line, v) => { if (line.material.uniforms.uWidth) line.material.uniforms.uWidth.value = v; else line.material.linewidth = v; };
+  const setOpacity = (line, v) => { if (line.material.uniforms.uOpacity) line.material.uniforms.uOpacity.value = v; else line.material.opacity = v; };
+  const setScreen = line => { if (line.material.uniforms.uPx) line.material.uniforms.uPx.value = pxScale; else line.material.resolution.set(w, h); };
+
+  // Fallback route lines: a ribbon lying on the surface whose width is set in screen pixels, so lines stay
+  // the same thickness at any zoom. Dashes are measured along the route.
+  // They test against the Earth (so the far side is hidden) but not against each other, and draw
+  // in a fixed order: dark outlines first, then the coloured lines on top.
+  function makeLine(points, style, order) {
+    if (Line2) return makeLine2(points, style, order);
+    const { color, width, opacity, dashed } = style;
+    const n = points.length, pos = [], off = [], side = [], dist = [], idx = [];
+    let d = 0;
+    for (let i = 0; i < n; i++) {
+      const p = points[i];
+      if (i) d += p.distanceTo(points[i - 1]);
+      const t = points[Math.min(n - 1, i + 1)].clone().sub(points[Math.max(0, i - 1)]).normalize();
+      const o = new THREE.Vector3().crossVectors(t, p.clone().normalize()).normalize();
+      for (const s of [-1, 1]) { pos.push(p.x, p.y, p.z); off.push(o.x, o.y, o.z); side.push(s); dist.push(d); }
+      if (i < n - 1) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('off', new THREE.Float32BufferAttribute(off, 3));
+    g.setAttribute('side', new THREE.Float32BufferAttribute(side, 1));
+    g.setAttribute('dist', new THREE.Float32BufferAttribute(dist, 1));
+    g.setIndex(idx);
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: opacity }, uWidth: { value: width },
+                  uPx: { value: pxScale }, uDash: { value: dashed ? 1 : 0 } },
+      vertexShader: `attribute vec3 off; attribute float side; attribute float dist;
+        uniform float uWidth; uniform float uPx; varying float vSide; varying float vDist;
+        void main() {
+          float d = distance(cameraPosition, position);
+          vec3 p = position + off * side * (uWidth + 1.5) * 0.5 * d * uPx;
+          vSide = side; vDist = dist;
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: `uniform vec3 uColor; uniform float uOpacity; uniform float uDash; uniform float uWidth;
+        varying float vSide; varying float vDist;
+        void main() {
+          if (uDash > 0.5 && mod(vDist, 0.032) > 0.018) discard;
+          float edge = 1.5 / (uWidth + 1.5);
+          float a = 1.0 - smoothstep(1.0 - edge, 1.0, abs(vSide));
+          gl_FragColor = vec4(uColor, uOpacity * a);
+        }`,
+    });
+    const line = new THREE.Mesh(g, m);
+    line.renderOrder = order;
+    line.frustumCulled = false;
+    scene.add(line);
+    return line;
+  }
+
+  function atmosphere() {
+    // soft blue halo around the limb
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `varying vec3 vN; varying vec3 vP;
+        void main() { vN = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.0); vP = p.xyz; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `varying vec3 vN; varying vec3 vP;
+        void main() { float d = dot(vN, normalize(-vP)); float i = pow(clamp(-d, 0.0, 1.0), 2.2) * 1.6;
+          gl_FragColor = vec4(0.36, 0.78, 0.89, 1.0) * i * 0.45; }`,
+    });
+    scene.add(new THREE.Mesh(new THREE.SphereGeometry(1.06, 96, 96), mat));
+    // thin bright rim on the Earth itself
+    const rim = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `varying vec3 vN; varying vec3 vP;
+        void main() { vN = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.0); vP = p.xyz; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `varying vec3 vN; varying vec3 vP;
+        void main() { float f = pow(1.0 - max(dot(vN, normalize(-vP)), 0.0), 3.0);
+          gl_FragColor = vec4(0.36, 0.78, 0.89, 1.0) * f * 0.35; }`,
+    });
+    scene.add(new THREE.Mesh(new THREE.SphereGeometry(1.002, 96, 96), rim));
+  }
+
+  function resize() {
+    const r = host.getBoundingClientRect();
+    w = Math.max(1, r.width); h = Math.max(1, r.height);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    // world units per screen pixel, per unit of distance from the camera
+    pxScale = 2 * Math.tan(camera.fov * D2R / 2) / h;
+    Object.values(routes).forEach(o => { setScreen(o.line); setScreen(o.under); });
+  }
+
+  const tmp = () => new THREE.Vector3();
+  function placeLabels() {
+    const cam = camera.position, v = tmp();
+    labels.forEach(lb => {
+      // on the near side of the globe? (a surface point is visible when n·camera > 1)
+      const facing = lb.v.clone().normalize().dot(cam) > 1.02;
+      v.copy(lb.v).project(camera);
+      const on = facing && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+      lb.el.style.display = on ? '' : 'none';
+      if (on) lb.el.style.transform = `translate(${(v.x + 1) / 2 * w}px, ${(1 - v.y) / 2 * h}px)`;
+    });
+  }
+
+  function tick(now) {
+    if (flight) {
+      const k = Math.min(1, (now - flight.t0) / flight.ms), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      // fly up and back down when going far
+      const hop = Math.sin(Math.PI * k) * flight.hop;
+      view.lat = flight.from.lat + (flight.to.lat - flight.from.lat) * e;
+      view.lon = flight.from.lon + (flight.to.lon - flight.from.lon) * e;
+      view.alt = flight.from.alt + (flight.to.alt - flight.from.alt) * e + hop;
+      if (k >= 1) flight = null;
+    }
+    placeCamera();
+    renderer.render(scene, camera);
+    placeLabels();
+    requestAnimationFrame(tick);
+  }
+
+  function controls() {
+    let drag = null;
+    host.addEventListener('pointerdown', e => {
+      if (e.target.closest('.g-lbl')) return;
+      drag = { x: e.clientX, y: e.clientY }; flight = null;
+      host.setPointerCapture(e.pointerId); host.classList.add('grabbing');
+    });
+    host.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      drag = { x: e.clientX, y: e.clientY };
+      const k = view.alt * 75 / h;                       // degrees per pixel
+      view.lat = Math.max(-72, Math.min(72, view.lat + dy * k));
+      view.lon -= dx * k / Math.max(0.3, Math.cos(view.lat * D2R));
+    });
+    const end = () => { drag = null; host.classList.remove('grabbing'); };
+    host.addEventListener('pointerup', end);
+    host.addEventListener('pointercancel', end);
+    host.addEventListener('wheel', e => {
+      e.preventDefault(); flight = null;
+      view.alt = Math.max(0.18, Math.min(4, view.alt * Math.exp(e.deltaY * 0.0012)));
+    }, { passive: false });
+  }
+
+  async function init() {
+    host = document.getElementById('globe');
+    THREE = await import(THREE_URL);
+    try {
+      ({ Line2 } = await import('three/addons/lines/Line2.js'));
+      ({ LineMaterial } = await import('three/addons/lines/LineMaterial.js'));
+      ({ LineGeometry } = await import('three/addons/lines/LineGeometry.js'));
+    } catch (e) {
+      Line2 = null;
+      console.info('Line2 add-ons unavailable here; using simple route lines.', e.message);
+    }
+    // Colours go to our own shaders as written in style.css (no colour-space conversion).
+    THREE.ColorManagement.enabled = false;
+
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    host.appendChild(renderer.domElement);
+    labelLayer = document.createElement('div');
+    labelLayer.className = 'g-labels';
+    host.appendChild(labelLayer);
+
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(42, 1, 0.005, 200);
+
+    scene.add(new THREE.Mesh(new THREE.SphereGeometry(1, 160, 160), new THREE.MeshBasicMaterial({ map: surface() })));
+    atmosphere();
+
+    controls();
+    new ResizeObserver(resize).observe(host);
+    resize();
+    requestAnimationFrame(tick);
+  }
+
+  const ready = init();
+
+  return {
+    ready,
+    // [{id, waypoints: [[lat, lon], ...], color, width, opacity, dashed}]
+    setRoutes(list) {
+      Object.values(routes).forEach(o => { scene.remove(o.line); scene.remove(o.under); });
+      list.forEach(r => {
+        const pts = routePoints(r.waypoints);
+        const under = makeLine(pts, { color: 0x05121a, width: r.width + 3, opacity: 0.55 }, 1);
+        const line = makeLine(pts, r, 2);
+        routes[r.id] = { line, under, style: r, mid: r.waypoints[Math.floor(r.waypoints.length / 2)] };
+      });
+    },
+    // [{lat, lon, html, cls, dir: 'top'|'bottom'|'left'|'right', dot: 'term'|'dest-eu'|...}]
+    setPlaces(list) {
+      labelLayer.innerHTML = '';
+      labels = list.map(p => {
+        const el = document.createElement('div');
+        el.className = `g-lbl dir-${p.dir || 'right'}`;
+        el.innerHTML = (p.dot ? `<i class="g-dot ${p.dot}"></i>` : '') + (p.html ? `<span class="lbl ${p.cls || ''}">${p.html}</span>` : '');
+        if (p.title) el.title = p.title;
+        labelLayer.appendChild(el);
+        return { el, v: toVec(p.lat, p.lon, 1.003) };
+      });
+    },
+    highlight(id, on) {
+      const o = routes[id]; if (!o) return;
+      const width = on ? o.style.width + 3 : o.style.width;
+      setWidth(o.line, width);
+      setOpacity(o.line, on ? 1 : o.style.opacity);
+      setWidth(o.under, width + 3);
+    },
+    flyTo(lat, lon, alt = view.alt) {
+      // go the short way round
+      let dl = ((lon - view.lon) % 360 + 540) % 360 - 180;
+      const dist = Math.hypot(lat - view.lat, dl);
+      flight = { t0: performance.now(), ms: 900 + dist * 12, from: { ...view },
+                 to: { lat, lon: view.lon + dl, alt }, hop: Math.min(1.6, dist / 60) };
+    },
+    flyToRoute(id) {
+      const o = routes[id]; if (!o) return;
+      this.flyTo(o.mid[0], o.mid[1], 1.5);
+    },
+  };
+})();

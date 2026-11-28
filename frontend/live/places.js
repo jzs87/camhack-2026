@@ -14,8 +14,9 @@ const PLACES = {
   ],
   destinations: [
     { dest: 'Europe', port: 'Rotterdam (Gate)', hub: 'TTF', at: [51.95, 4.05] },
-    // Tokyo Bay is drawn twice: at 139.8° and at -220.2° where the Panama route arrives across the Pacific.
-    { dest: 'Asia', port: 'Tokyo Bay', hub: 'JKM', at: [35.30, 139.80], copyWest: true },
+    // app.js draws every place on three copies of the world, so Tokyo Bay also appears at -220.2°,
+    // where the Panama route arrives across the Pacific.
+    { dest: 'Asia', port: 'Tokyo Bay', hub: 'JKM', at: [35.30, 139.80] },
   ],
   chokepoints: [
     { id: 'panama', name: 'Panama', at: [9.1, -79.7], dir: 'bottom' },
