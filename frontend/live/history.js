@@ -357,6 +357,7 @@
       </div>` : ''}
       <p class="h-story">${ev.gap_opened ? `The model switched to <b class="eu">Europe</b> in <b>${label(ev.gap_opened)}</b>${EVENTS[ev.gap_opened] ? ', the month Russia invaded Ukraine' : ''}.` : ''}
         ${lot ? ` For the next months Europe paid far more, yet about ${Math.round(lot.avg_share_elsewhere * 100)}% of US cargoes kept going elsewhere, mostly on long-term contracts and earlier deals.` : ''}</p>
+      <div class="h-note2"><b>What about other places?</b> About 8% of US cargoes in 2022 went somewhere else, mostly Latin America (Brazil, Chile, Argentina, Mexico) and a few Middle East and African buyers. They buy through private tenders, so there is no public price to compare. We show them in grey on the map and leave them out of the total, so the $9.3bn is a cautious figure.</div>
       <p class="fine">How it's worked out: each month, for cargoes that went to Asia while the model said Europe, the profit gap per MMBtu × a standard cargo × the number of those cargoes. Unpriced destinations are left out. Prices are monthly averages in $/MMBtu. All figures are estimates.</p>
       ${(ev.sources || []).length ? `<p class="fine">Data: ${ev.sources.map(s => esc(s)).join(' · ')}</p>` : ''}`;
   }
