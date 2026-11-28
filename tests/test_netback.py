@@ -54,7 +54,7 @@ def test_big_asian_premium_wins_asia():
 
 def test_out_of_sync_flags_a_flip_between_spot_and_arrival_prices():
     # Today Asia pays more, but Asian futures for the arrival month (Dec) are much lower.
-    p = flat(ttf=28.0, jkm=29.5, curves={"ttf": {"2026-12": 28.0}, "jkm": {"2026-12": 27.0}})
+    p = flat(ttf=28.0, jkm=29.5, curves={"ttf": {"2026-12": 28.0}, "jkm": {"2026-12": 26.0, "2027-01": 26.0}})
     oos = out_of_sync(evaluate("us_gulf", DAY, {}, p))
     assert oos and oos["spot_pick"] == "Asia" and oos["arrival_pick"] == "Europe"
 
@@ -88,3 +88,11 @@ def test_states_on_date_uses_latest_matching_row():
 def test_snapshot_loads_from_repo_data():
     p = SnapshotPrices.from_market_json("data/market_data_2026-11-28.json")
     assert p.spot_usd["ttf"] == pytest.approx(28.07, abs=0.01)
+
+
+def test_regas_fee_only_comes_off_ttf_not_jkm():
+    # JKM is a delivered ex-ship price, so a higher regas fee must not touch the Asia netback.
+    base = {o.dest: o.netback for o in evaluate("us_gulf", DAY, {}, flat())}
+    dear = {o.dest: o.netback for o in evaluate("us_gulf", DAY, {}, flat(), Params(regas_fee=1.0))}
+    assert dear["Europe"] < base["Europe"]
+    assert dear["Asia"] == base["Asia"]

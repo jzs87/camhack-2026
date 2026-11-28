@@ -67,7 +67,7 @@ delivered    = cargo_mmbtu * (1 - boiloff_per_day * laden_days)
 voyage_cost  = (charter_per_day + fuel_per_day) * (laden_days + ballast_days)
              + sum(fees and insurance per transit) * transits    # transits = 2 with return leg
              + port_fees
-netback(price) = (delivered * (price - regas_fee) - voyage_cost) / cargo_mmbtu
+netback(price) = (delivered * (price - regas_fee) - voyage_cost) / cargo_mmbtu   (regas_fee only for TTF; JKM is a delivered ex-ship price)
 margin         = netback - fob_cost(origin)        # US Gulf: 1.15 * Henry Hub
 ```
 

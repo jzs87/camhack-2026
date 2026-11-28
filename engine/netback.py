@@ -1,6 +1,7 @@
 """Netback model: what a cargo is worth at each destination after shipping.
 
 netback = (delivered volume x (price - regas fee) - voyage cost) / loaded volume
+(regas fee only for TTF; JKM is already a delivered ex-ship price)
 
 It's computed twice: on today's spot prices and on prices for the arrival
 month. When the two pick different destinations, the cargo is "out of sync".
@@ -22,7 +23,9 @@ class Params:
     charter_per_day: float = 31_000     # Atlantic spot, Spark via Reuters, 13 Nov 2026
     fuel_per_day: float = 25_000
     port_fees_usd: float = 500_000
-    regas_fee: float = 0.50             # $/MMBtu at destination
+    regas_fee: float = 0.50             # $/MMBtu at destination ...
+    regas_hubs: tuple = ("ttf",)        # ... only where the hub price is for gas already regasified
+                                        # (TTF). JKM is a delivered ex-ship (DES) price: no regas.
     return_leg: bool = True             # charterer pays the ballast trip back
     hh_multiplier: float = 1.15         # US FOB cost = 1.15 x Henry Hub ...
     tolling_fee: float = 0.0            # ... + tolling fee (sunk for a spot decision)
@@ -77,9 +80,10 @@ def voyage(route: R.Route, states: dict[str, str], p: Params) -> tuple[float, fl
     return laden_days, p.boiloff_per_day * laden_days, cost
 
 
-def netback_at(price: float, boiloff: float, cost: float, p: Params) -> float:
+def netback_at(price: float, boiloff: float, cost: float, p: Params, hub: str = "ttf") -> float:
     delivered = p.cargo_mmbtu * (1 - boiloff)
-    return (delivered * (price - p.regas_fee) - cost) / p.cargo_mmbtu
+    regas = p.regas_fee if hub in p.regas_hubs else 0.0
+    return (delivered * (price - regas) - cost) / p.cargo_mmbtu
 
 
 def evaluate(origin: str, load_day: date, route_states: dict[str, str] | None,
@@ -107,8 +111,8 @@ def evaluate(origin: str, load_day: date, route_states: dict[str, str] | None,
             opt.price_arrival = round(arr_q.price, 3)
             opt.boiloff_pct = round(boiloff * 100, 2)
             opt.voyage_cost_usd = round(cost)
-            opt.netback_spot = round(netback_at(spot_q.price, boiloff, cost, p), 3)
-            opt.netback = round(netback_at(arr_q.price, boiloff, cost, p), 3)
+            opt.netback_spot = round(netback_at(spot_q.price, boiloff, cost, p, hub), 3)
+            opt.netback = round(netback_at(arr_q.price, boiloff, cost, p, hub), 3)
             opt.margin = round(opt.netback - fob, 3)
             opt.estimates = [n for n in (spot_q.note, arr_q.note) if n] + \
                             [f"{hub}_estimate"] * (spot_q.estimate or arr_q.estimate)
