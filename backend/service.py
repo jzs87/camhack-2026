@@ -28,6 +28,7 @@ from engine.netback import Params, best, best_by_dest, evaluate, out_of_sync, re
 from engine.prices import MonthlyPrices, SnapshotPrices, month_key, ttf_eur_mwh_to_usd_mmbtu
 
 from . import ais_lng_test as rec
+from .live_prices import LivePrices
 from .destinations import guess_dest, guess_from_course, is_undecided
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -68,6 +69,11 @@ def load_prices(data_dir: Path = DATA) -> SnapshotPrices:
     return prices
 
 
+def snapshot_eurusd(data_dir: Path = DATA) -> float:
+    snaps = sorted(data_dir.glob("market_data_*.json"))
+    return float(json.loads(snaps[-1].read_text(encoding="utf-8"))["fx"]["EURUSD"])
+
+
 def load_freight_median(path: Path, today: date, days: int = 90) -> float | None:
     """Median Atlantic charter rate over the last `days` days, if we have any points."""
     if not path.exists():
@@ -81,12 +87,18 @@ def load_freight_median(path: Path, today: date, days: int = 90) -> float | None
 
 class Service:
     def __init__(self, db_path: Path, data_dir: Path = DATA, today: date | None = None,
-                 params: Params | None = None):
+                 params: Params | None = None, live: LivePrices | bool = False):
         self.db_path = Path(db_path)
         self.data_dir = Path(data_dir)
         self._today = today
         self.params = params or Params()
-        self.prices = load_prices(self.data_dir)
+        self.base_prices = load_prices(self.data_dir)
+        # Near-live prices: a LivePrices object (tests pass one with a fake fetcher), True to
+        # start the background refresher, or False to stay on the snapshot.
+        if live is True:
+            live = LivePrices(self.base_prices, snapshot_eurusd(self.data_dir))
+            live.start()
+        self.live = live or None
         self.lng_names = rec.load_names(self.data_dir / "lng_carriers.txt") | rec.load_names()
         status = R.load_status_table(self.data_dir / "route_status.csv")
         self.route_states = R.states_on(self.today, status, base=LIVE_DEFAULT_STATES)
@@ -96,7 +108,18 @@ class Service:
     @classmethod
     def from_env(cls) -> "Service":
         db = os.environ.get("AIS_DB", str(ROOT / "backend" / "ais_lng.sqlite"))
-        return cls(Path(db))
+        return cls(Path(db), live=os.environ.get("LIVE_PRICES", "1") != "0")
+
+    @property
+    def prices(self):
+        return self.live.snapshot()[0] if self.live else self.base_prices
+
+    # ---------- /api/prices ----------
+
+    def price_status(self) -> dict:
+        if self.live:
+            return self.live.snapshot()[1]
+        return LivePrices(self.base_prices, snapshot_eurusd(self.data_dir)).status
 
     @property
     def today(self) -> date:

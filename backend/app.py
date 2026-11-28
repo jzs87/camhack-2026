@@ -40,6 +40,11 @@ def post_routes(states: dict[str, str] = Body(...)):
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@app.get("/api/prices")
+def prices():
+    return svc.price_status()
+
+
 @app.get("/api/route_lines")
 def route_lines():
     return svc.route_lines()
