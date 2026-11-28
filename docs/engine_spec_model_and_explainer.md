@@ -49,7 +49,7 @@ Three chokepoints: `panama`, `suez` (Suez plus Red Sea / Bab el-Mandeb) and `hor
 | restricted | extra waiting days + extra fee + war-risk insurance (editable parameters) |
 | closed | every route using it is unavailable |
 
-Defaults (editable): Panama fee $500k per transit, 2 days wait; Suez fee $600k per transit, 1 day wait; restricted adds 5 days wait and $300k insurance per transit. These are illustrative, so label them.
+Defaults (editable): Panama fee $500k per transit, 2 days wait; Suez fee $600k per transit, 1 day wait; restricted adds 5 days wait and $300k insurance per transit, except Panama: restricted = 11 days total wait, no extra fee (2026 slot shortage; waits up to 11 days, Hellenic Shipping News 27 Aug 2026). Live mode defaults Panama, Suez and Hormuz to restricted. The rest are illustrative, so label them.
 
 Closing **Hormuz** doesn't reroute anything: it removes Qatari supply. Its effect on prices and freight comes through the historical data, not the routing.
 
@@ -64,7 +64,7 @@ price_spot    = spot price at destination on load_date
 price_arrival = forward price for the month containing arrival_date
 
 delivered    = cargo_mmbtu * (1 - boiloff_per_day * laden_days)
-voyage_cost  = (charter_per_day + fuel_per_day) * (laden_days + ballast_days)
+voyage_cost  = charter_per_day * (laden_days + ballast_days) + fuel_per_day * ballast_days   (laden, the ship burns its boil-off)
              + sum(fees and insurance per transit) * transits    # transits = 2 with return leg
              + port_fees
 netback(price) = (delivered * (price - regas_fee) - voyage_cost) / cargo_mmbtu   (regas_fee only for TTF; JKM is a delivered ex-ship price)
@@ -73,7 +73,7 @@ margin         = netback - fob_cost(origin)        # US Gulf: 1.15 * Henry Hub
 
 Return both `netback_spot` and `netback_arrival`. **The flip between them is the core "out of sync" signal.**
 
-Defaults: cargo 3,600,000 MMBtu (174k m3 ship), speed 17.5 kn, boil-off 0.10%/day, fuel $25k/day, port fees $500k, regas $0.50/MMBtu, charter from the freight data (today about $31k/day Atlantic as of 13 Nov, falling since).
+Defaults: cargo 3,600,000 MMBtu (174k m3 ship), speed 17.5 kn, boil-off 0.10%/day, fuel $25k/day, port fees $500k, regas $0.58/MMBtu (NWE ex-ship vs TTF, Reuters 16 Oct 2026, TTF only), charter from the freight data (today about $31k/day Atlantic as of 13 Nov, falling since).
 
 ### Prices
 

@@ -21,9 +21,11 @@ class Params:
     speed_kn: float = 17.5
     boiloff_per_day: float = 0.0010     # 0.10 %/day while laden
     charter_per_day: float = 31_000     # Atlantic spot, Spark via Reuters, 13 Nov 2026
-    fuel_per_day: float = 25_000
+    fuel_per_day: float = 25_000        # ballast leg only: laden, the ship burns its own boil-off,
+                                        # which is already taken off the delivered volume
     port_fees_usd: float = 500_000
-    regas_fee: float = 0.50             # $/MMBtu at destination ...
+    regas_fee: float = 0.58             # $/MMBtu: NW Europe ex-ship LNG traded $0.58 under front-month
+                                        # TTF (Spark/S&P/Argus via Reuters, 16 Oct 2026) ...
     regas_hubs: tuple = ("ttf",)        # ... only where the hub price is for gas already regasified
                                         # (TTF). JKM is a delivered ex-ship (DES) price: no regas.
     return_leg: bool = True             # charterer pays the ballast trip back
@@ -74,7 +76,8 @@ def voyage(route: R.Route, states: dict[str, str], p: Params) -> tuple[float, fl
     laden_days = route.distance_nm / (p.speed_kn * 24) + R.wait_days_one_way(route, states)
     sailing_days = laden_days * (2 if p.return_leg else 1)
     transits = 2 if p.return_leg else 1
-    cost = ((p.charter_per_day + p.fuel_per_day) * sailing_days
+    ballast_days = sailing_days - laden_days
+    cost = (p.charter_per_day * sailing_days + p.fuel_per_day * ballast_days
             + R.transit_cost_one_way(route, states) * transits
             + p.port_fees_usd)
     return laden_days, p.boiloff_per_day * laden_days, cost

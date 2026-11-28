@@ -96,3 +96,17 @@ def test_regas_fee_only_comes_off_ttf_not_jkm():
     dear = {o.dest: o.netback for o in evaluate("us_gulf", DAY, {}, flat(), Params(regas_fee=1.0))}
     assert dear["Europe"] < base["Europe"]
     assert dear["Asia"] == base["Asia"]
+
+
+def test_restricted_panama_means_an_eleven_day_wait():
+    from engine import routes as R
+    pan = R.ROUTES_BY_ID["usg_asia_panama"]
+    assert R.wait_days_one_way(pan, {"panama": "restricted"}) == 11.0
+    assert R.transit_cost_one_way(pan, {"panama": "restricted"}) == R.CHOKEPOINTS["panama"].fee_usd
+
+
+def test_fuel_is_only_charged_on_the_ballast_leg():
+    one_way = {o.route: o.voyage_cost_usd for o in evaluate("us_gulf", DAY, {}, flat(), Params(return_leg=False))}
+    no_fuel = {o.route: o.voyage_cost_usd for o in evaluate("us_gulf", DAY, {}, flat(),
+                                                            Params(return_leg=False, fuel_per_day=0))}
+    assert one_way == no_fuel   # laden leg burns boil-off, not bought fuel
