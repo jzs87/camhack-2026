@@ -15,6 +15,7 @@ Run:
     python ais_lng_test.py --minutes 120  # record for 2 hours, then report
     python ais_lng_test.py --report       # summarise what has been recorded
     python -m backend.ais_lng_test --regions voyage --db ais_voyage.sqlite
+    python -m backend.ais_lng_test --regions ocean --db ais_ocean.sqlite
                                           # second recorder: ships mid-voyage
 
 Optional: put lng_carriers.txt next to this script, one ship name or MMSI
@@ -53,8 +54,13 @@ REGIONS = {
     "gibraltar": [[35.3, -7.0], [36.6, -5.0]],      # into the Med (Spain, Italy, Turkey)
     "channel": [[48.5, -6.0], [52.2, 4.3]],         # Western Approaches to Rotterdam / Gate
     "cape": [[-36.0, 16.5], [-33.5, 21.0]],         # Cape of Good Hope: Atlantic <-> Asia
+    # Atlantic approaches to Europe (third recorder: --regions ocean)
+    "biscay": [[43.3, -6.5], [48.5, -1.0]],         # Ushant, Montoir (France), Bilbao (Spain)
+    "iberia": [[36.0, -10.5], [43.3, -8.0]],        # Portugal coast, Sines: to the Med and Suez
+    "azores": [[36.5, -31.5], [40.0, -24.5]],       # mid-Atlantic islands, on the Med/Suez track
 }
 REGION_GROUPS = {"voyage": ["florida", "yucatan", "gibraltar", "channel", "cape"],
+                 "ocean": ["biscay", "iberia", "azores"],
                  "core": ["us_gulf", "hormuz", "panama"]}
 MIN_POS_INTERVAL_S = 30        # busy areas: keep at most one position per ship every 30 s
 SMALL_SHIP_M = 200             # don't store positions of ships known to be shorter than this
@@ -409,7 +415,7 @@ def main():
     ap.add_argument("--minutes", type=float, default=None, help="stop after N minutes")
     ap.add_argument("--regions", default="core",
                     help="comma-separated areas or groups to watch: " + ", ".join(REGIONS)
-                         + "; groups: core (us_gulf, hormuz, panama), voyage (mid-voyage spots)")
+                         + "; groups: core (us_gulf, hormuz, panama), voyage (mid-voyage spots), ocean (Atlantic approaches to Europe)")
     ap.add_argument("--db", default=str(DB_PATH),
                     help="SQLite file to write (run a second recorder into its own file)")
     args = ap.parse_args()

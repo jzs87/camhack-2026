@@ -53,8 +53,10 @@ LIVE_DEFAULT_SOURCES = [
 ]
 # Second recorder's areas (backend/ais_lng_test.py REGION_GROUPS["voyage"]). A laden LNG ship in
 # one of them with no useful AIS destination is heading this way:
-VOYAGE_REGIONS = ("florida", "yucatan", "gibraltar", "channel", "cape")
-REGION_HEADING = {"florida": "Europe", "yucatan": "Asia", "gibraltar": "Europe", "channel": "Europe"}
+VOYAGE_REGIONS = ("florida", "yucatan", "gibraltar", "channel", "cape", "biscay", "iberia", "azores")
+# iberia/azores sit on both the Med (Europe) and Suez (Asia) tracks: only the AIS destination decides.
+REGION_HEADING = {"florida": "Europe", "yucatan": "Asia", "gibraltar": "Europe", "channel": "Europe",
+                  "biscay": "Europe"}
 LADEN_DRAUGHT_M = 10.5
 DECISION_LAG_DAYS = 45           # cargoes are usually sold 1-3 months before loading
 DECISION_LAG_CHECKS = (30, 60)   # also reported in the signal, so the card shows the range
@@ -126,8 +128,9 @@ class Service:
     def from_env(cls) -> "Service":
         db = os.environ.get("AIS_DB", str(ROOT / "backend" / "ais_lng.sqlite"))
         svc = cls(Path(db), live=os.environ.get("LIVE_PRICES", "1") != "0")
-        extra = os.environ.get("AIS_DB_EXTRA")
-        svc.extra_dbs = [Path(extra)] if extra else []
+        # One or more extra recorders, separated by ":" (e.g. voyage and ocean databases)
+        extra = os.environ.get("AIS_DB_EXTRA", "")
+        svc.extra_dbs = [Path(x) for x in extra.split(os.pathsep) if x]
         return svc
 
     @property
@@ -316,7 +319,7 @@ class Service:
                 "position": r.get("position", "reported"),
                 "last_seen": r.get("last_seen"),
                 "est_track": r.get("est_track"),
-                "region": region,   # us_gulf | panama | hormuz | florida | yucatan | gibraltar | channel | cape
+                "region": region,   # us_gulf | panama | florida | yucatan | gibraltar | channel | cape | biscay | iberia | azores
             })
         out.sort(key=lambda s: (not s["likely_lng"], not s["disagrees"], s["name"] or ""))
         return out
