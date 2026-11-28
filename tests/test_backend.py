@@ -155,3 +155,23 @@ def test_region_of():
     assert rec.region_of(26.5, 56.5) == "hormuz"
     assert rec.region_of(9.35, -79.9) == "panama"
     assert rec.region_of(51.9, 4.0) is None
+
+
+def test_tugs_and_passing_tankers_are_not_likely(tmp_path):
+    db = rec.open_db(tmp_path / "ais.sqlite")
+    for i in range(3):
+        rec.handle_message(pos(10, 30.04, -93.33, 0.0, 0, "ANNETTE CENAC"), db)   # tug, no static yet
+        rec.handle_message(pos(11, 30.04, -93.33, 0.0, 0, "BOSCO"), db)           # tug with static
+        rec.handle_message(pos(12, 29.747, -93.882, 9.0, 330, "HAIGUI"), db)      # moving past Sabine Pass
+        rec.handle_message(pos(13, 29.744, -93.871, 0.1, 336, "CELSIUS CANBERRA"), db)
+    tug = {"MessageType": "ShipStaticData", "MetaData": {"MMSI": 11},
+           "Message": {"ShipStaticData": {"Name": "BOSCO", "Type": 52,
+                                          "Dimension": {"A": 20, "B": 10, "C": 5, "D": 5}}}}
+    rec.handle_message(tug, db)
+    rec.handle_message(static(12, "HAIGUI", "USBPT"), db)
+    rec.handle_message(static(13, "CELSIUS CANBERRA", "OPEN SEA FOR ORDERS"), db)
+    db.commit()
+    labels = {r["mmsi"]: r["label"] for r in rec.summarise(db, set())}
+    assert labels.get(10) is None and labels.get(11) is None
+    assert labels[12] == "POSSIBLE"          # right size, but under way, not moored
+    assert labels[13] == "LIKELY"            # moored at Sabine Pass, LNG-carrier length

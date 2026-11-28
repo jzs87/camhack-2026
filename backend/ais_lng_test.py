@@ -173,21 +173,31 @@ def load_names(path=NAMES_PATH):
 
 
 def classify(row, names):
-    """row: dict with static + last position fields. Returns (label, reasons)."""
+    """row: dict with static + last position fields. Returns (label, reasons).
+
+    LIKELY needs positive evidence: on the names list, or moored at an LNG terminal
+    AND known to be a ship of LNG-carrier length. Ships that haven't sent their size
+    yet (tugs, pilot boats, launches) never count. POSSIBLE = right size and shape
+    for an LNG carrier, wherever it is.
+    """
     reasons = []
     name = (row.get("name") or "").upper()
-    if name in names or str(row.get("mmsi")) in names:
+    on_list = name in names or str(row.get("mmsi")) in names
+    if on_list:
         reasons.append("on your LNG list")
     t, L, B, d = (row.get("ship_type"), row.get("length"),
                   row.get("beam"), row.get("draught"))
-    big_or_unknown = (L is None or L >= 200) and (t is None or 80 <= t <= 89)
-    if row.get("term_km") is not None and row["term_km"] <= TERMINAL_RADIUS_KM \
-            and big_or_unknown:  # skip tugs, pilot boats etc. near the terminal
-        reasons.append("at {} ({:.1f} km)".format(row["terminal"], row["term_km"]))
-    if t and 80 <= t <= 89 and L and 270 <= L <= 350 and B and 40 <= B <= 56 \
-            and (d is None or d <= 13):
+    tanker_or_unknown_type = t is None or 80 <= t <= 89
+    big = L is not None and L >= 250 and tanker_or_unknown_type
+    moored = row.get("sog") is not None and row["sog"] < 1.0
+    at_terminal = row.get("term_km") is not None and row["term_km"] <= TERMINAL_RADIUS_KM
+    if at_terminal and big and moored:
+        reasons.append("moored at {} ({:.1f} km)".format(row["terminal"], row["term_km"]))
+    lng_shape = (t and 80 <= t <= 89 and L and 270 <= L <= 350 and B and 40 <= B <= 56
+                 and (d is None or d <= 13))
+    if lng_shape:
         reasons.append("tanker with LNG-carrier size ({:.0f}x{:.0f} m)".format(L, B))
-    if reasons and (reasons[0] == "on your LNG list" or reasons[0].startswith("at ")):
+    if on_list or (at_terminal and big and moored):
         return "LIKELY", reasons
     if reasons:
         return "POSSIBLE", reasons
