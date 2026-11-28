@@ -246,3 +246,15 @@ def test_route_status_table_overrides_live_defaults(tmp_path, svc):
     s = Service(svc.db_path, data_dir=s.data_dir, today=DAY)
     # Suez row covers today; the old Panama row doesn't, so Panama and Hormuz keep the live defaults.
     assert s.get_route_states() == {"panama": "restricted", "suez": "open", "hormuz": "restricted"}
+
+
+def test_flip_risk_needs_history_and_is_a_probability(tmp_path, svc):
+    assert svc.recommendations(1)["flip_risk"] is None   # no monthly history in the fixture
+    import random
+    rnd = random.Random(1)
+    rows = [f"{y}-{m:02d},3.0,{60 + rnd.uniform(-10, 10):.2f},1.08,{20 + rnd.uniform(-3, 3):.2f},false,x\n"
+            for y in (2024, 2025, 2026) for m in range(1, 13) if f"{y}-{m:02d}" <= "2026-11"]
+    s = lag_service(tmp_path, svc, rows)
+    fr = s.recommendations(1)["flip_risk"]
+    assert fr and 0.0 <= fr["probability"] <= 0.5 and fr["spread_vol_month"] > 0
+    assert fr["best"] != fr["other"] and fr["gap"] >= 0

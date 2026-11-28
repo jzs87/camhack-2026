@@ -18,7 +18,10 @@ from . import routes as R
 @dataclass(frozen=True)
 class Params:
     cargo_mmbtu: float = 3_600_000      # ~174k m3 carrier
-    speed_kn: float = 17.5
+    speed_kn: float = 17.5              # reference speed: laden, natural boil-off just covers propulsion
+    optimise_speed: bool = True         # pick the most valuable speed per route (slow steaming vs racing)
+    speed_options: tuple = (14.0, 15.0, 16.0, 17.0, 17.5, 18.0, 19.0, 19.5)   # typical LNG carrier range
+    cost_of_capital: float = 0.045      # per year: cargo revenue arrives later on longer routes (illustrative)
     boiloff_per_day: float = 0.0010     # 0.10 %/day while laden
     charter_per_day: float = 31_000     # Atlantic spot, Spark via Reuters, 13 Nov 2026
     fuel_per_day: float = 25_000        # ballast leg only: laden, the ship burns its own boil-off,
@@ -56,6 +59,8 @@ class Option:
     netback_spot: float | None = None
     netback: float | None = None         # on arrival-date prices (the headline number)
     margin: float | None = None
+    speed_kn: float | None = None        # chosen speed (knots)
+    financing_usd: float | None = None   # cost of waiting for the sale proceeds
     estimates: list[str] = field(default_factory=list)
     rank: int | None = None
 
@@ -71,22 +76,52 @@ def fob_cost(origin: str, prices, load_day: date, p: Params) -> float:
     raise ValueError(f"unknown origin {origin!r}")
 
 
-def voyage(route: R.Route, states: dict[str, str], p: Params) -> tuple[float, float, float]:
-    """Returns (laden_days, boiloff_fraction, voyage_cost_usd)."""
-    laden_days = route.distance_nm / (p.speed_kn * 24) + R.wait_days_one_way(route, states)
-    sailing_days = laden_days * (2 if p.return_leg else 1)
+def ballast_speed(p: Params) -> float:
+    if not p.optimise_speed or p.fuel_per_day <= 0:
+        return p.speed_kn
+    v = p.speed_kn * (p.charter_per_day / (2 * p.fuel_per_day)) ** (1 / 3)
+    return round(min(max(v, min(p.speed_options)), max(p.speed_options)), 1)
+
+
+def voyage(route: R.Route, states: dict[str, str], p: Params,
+           speed: float | None = None) -> tuple[float, float, float]:
+    """Returns (laden_days, boiloff_fraction, voyage_cost_usd) at `speed` knots (default p.speed_kn).
+
+    Engine fuel per day rises with the cube of speed. Laden, the ship burns its boil-off: at the
+    reference speed natural boil-off is enough; faster, extra cargo is burned (forced boil-off).
+    Ballast, it buys fuel at fuel_per_day x (speed / reference)^3."""
+    v = speed or p.speed_kn
+    k = (v / p.speed_kn) ** 3
+    wait = R.wait_days_one_way(route, states)
+    sea_days = route.distance_nm / (v * 24)
+    laden_days = sea_days + wait
+    boiloff = p.boiloff_per_day * (sea_days * max(1.0, k) + wait)
+    # Empty on the way back, so only charter vs fuel matters: the cheapest speed solves
+    # d/dv [(charter + fuel (v/v0)^3) / v] = 0  ->  v = v0 (charter / (2 fuel))^(1/3)
+    vb = ballast_speed(p)
+    ballast_sea = route.distance_nm / (vb * 24)
+    ballast_days = (ballast_sea + wait) if p.return_leg else 0.0
+    ballast_fuel = p.fuel_per_day * (ballast_sea * (vb / p.speed_kn) ** 3 + wait) if p.return_leg else 0.0
     transits = 2 if p.return_leg else 1
-    ballast_days = sailing_days - laden_days
-    cost = (p.charter_per_day * sailing_days + p.fuel_per_day * ballast_days
+    cost = (p.charter_per_day * (laden_days + ballast_days) + ballast_fuel
             + R.transit_cost_one_way(route, states) * transits
             + p.port_fees_usd)
-    return laden_days, p.boiloff_per_day * laden_days, cost
+    return laden_days, boiloff, cost
 
 
-def netback_at(price: float, boiloff: float, cost: float, p: Params, hub: str = "ttf") -> float:
-    delivered = p.cargo_mmbtu * (1 - boiloff)
+def financing_cost(price: float, boiloff: float, days: float, p: Params, hub: str = "ttf") -> float:
+    """$ lost because the sale proceeds arrive `days` after loading (simple interest)."""
+    return _revenue(price, boiloff, p, hub) * p.cost_of_capital * days / 365
+
+
+def _revenue(price: float, boiloff: float, p: Params, hub: str) -> float:
     regas = p.regas_fee if hub in p.regas_hubs else 0.0
-    return (delivered * (price - regas) - cost) / p.cargo_mmbtu
+    return p.cargo_mmbtu * (1 - boiloff) * (price - regas)
+
+
+def netback_at(price: float, boiloff: float, cost: float, p: Params, hub: str = "ttf",
+               days: float = 0.0) -> float:
+    return (_revenue(price, boiloff, p, hub) - financing_cost(price, boiloff, days, p, hub) - cost) / p.cargo_mmbtu
 
 
 def evaluate(origin: str, load_day: date, route_states: dict[str, str] | None,
@@ -100,30 +135,42 @@ def evaluate(origin: str, load_day: date, route_states: dict[str, str] | None,
     fob = fob_cost(origin, prices, load_day, p)
     out: list[Option] = []
     for route in R.routes_from(origin):
-        laden_days, boiloff, cost = voyage(route, states, p)
-        arrival = load_day + timedelta(days=round(laden_days))
-        opt = Option(route_id=route.id, origin=origin, dest=route.dest_label, route=route.label,
-                     chokepoints=list(route.chokepoints), available=R.is_available(route, states),
-                     closed_by=R.closed_by(route, states), distance_nm=route.distance_nm,
-                     days=round(laden_days, 1), arrival=arrival.isoformat())
-        if opt.available:
-            hub = R.DESTINATIONS[route.destination]["hub"]
-            spot_q = prices.spot(hub, load_day)
-            arr_q = prices.arrival(hub, arrival, load_day)
-            opt.price_spot = round(spot_q.price, 3)
-            opt.price_arrival = round(arr_q.price, 3)
-            opt.boiloff_pct = round(boiloff * 100, 2)
-            opt.voyage_cost_usd = round(cost)
-            opt.netback_spot = round(netback_at(spot_q.price, boiloff, cost, p, hub), 3)
-            opt.netback = round(netback_at(arr_q.price, boiloff, cost, p, hub), 3)
-            opt.margin = round(opt.netback - fob, 3)
-            opt.estimates = [n for n in (spot_q.note, arr_q.note) if n] + \
-                            [f"{hub}_estimate"] * (spot_q.estimate or arr_q.estimate)
+        hub = R.DESTINATIONS[route.destination]["hub"]
+        speeds = p.speed_options if p.optimise_speed and R.is_available(route, states) else (p.speed_kn,)
+        best_opt = None
+        for v in speeds:
+            opt = _option(route, origin, hub, v, load_day, states, prices, p, fob)
+            if best_opt is None or (opt.netback or 0) > (best_opt.netback or 0):
+                best_opt = opt
+        opt = best_opt
         out.append(opt)
     ranked = sorted((o for o in out if o.available), key=lambda o: o.netback, reverse=True)
     for i, o in enumerate(ranked, 1):
         o.rank = i
     return ranked + [o for o in out if not o.available]
+
+
+def _option(route, origin, hub, speed, load_day, states, prices, p: Params, fob: float) -> Option:
+    laden_days, boiloff, cost = voyage(route, states, p, speed)
+    arrival = load_day + timedelta(days=round(laden_days))
+    opt = Option(route_id=route.id, origin=origin, dest=route.dest_label, route=route.label,
+                 chokepoints=list(route.chokepoints), available=R.is_available(route, states),
+                 closed_by=R.closed_by(route, states), distance_nm=route.distance_nm,
+                 days=round(laden_days, 1), arrival=arrival.isoformat(), speed_kn=speed)
+    if opt.available:
+        spot_q = prices.spot(hub, load_day)
+        arr_q = prices.arrival(hub, arrival, load_day)
+        opt.price_spot = round(spot_q.price, 3)
+        opt.price_arrival = round(arr_q.price, 3)
+        opt.boiloff_pct = round(boiloff * 100, 2)
+        opt.voyage_cost_usd = round(cost)
+        opt.financing_usd = round(financing_cost(arr_q.price, boiloff, laden_days, p, hub))
+        opt.netback_spot = round(netback_at(spot_q.price, boiloff, cost, p, hub, laden_days), 3)
+        opt.netback = round(netback_at(arr_q.price, boiloff, cost, p, hub, laden_days), 3)
+        opt.margin = round(opt.netback - fob, 3)
+        opt.estimates = [n for n in (spot_q.note, arr_q.note) if n] + \
+                        [f"{hub}_estimate"] * (spot_q.estimate or arr_q.estimate)
+    return opt
 
 
 def best(options: list[Option], on: str = "netback") -> Option | None:
@@ -159,5 +206,6 @@ def recommendations(origin: str, load_day: date, route_states, prices, params=No
     # profit_usd is for one standard cargo, the easiest number to read on screen.
     return [{"dest": o.dest, "route": o.route, "netback": o.netback, "days": o.days,
              "arrival": o.arrival, "profit": o.margin, "profit_usd": round(o.margin * p.cargo_mmbtu),
-             "us_gas_cost": round(fob, 3), "voyage_cost_usd": o.voyage_cost_usd}
+             "us_gas_cost": round(fob, 3), "voyage_cost_usd": o.voyage_cost_usd,
+             "financing_usd": o.financing_usd, "speed_kn": o.speed_kn}
             for o in evaluate(origin, load_day, route_states, prices, p) if o.available]
