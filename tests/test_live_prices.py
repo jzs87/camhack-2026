@@ -28,16 +28,16 @@ def test_nothing_reachable_keeps_the_snapshot():
 
 
 def test_live_quotes_override_and_are_labelled():
-    lp = live({"NG=F": 4.0, "TTF=F": 50.0, "EURUSD=X": 1.2, "JKMF27.NYM": 30.0})
+    lp = live({"NG=F": 4.0, "TTF=F": 50.0, "EURUSD=X": 1.2, "NGF27.NYM": 3.9})
     prices, status = lp.snapshot()
     assert prices.spot_usd["hh"] == 4.0
     assert abs(prices.spot_usd["ttf"] - 50.0 * 1.2 / 3.412) < 1e-9
     assert prices.spot_usd["jkm"] == load_prices().spot_usd["jkm"]          # JKM spot not quoted
-    assert prices.curves["jkm"]["2027-01"] == 30.0
+    assert prices.curves["hh"]["2027-01"] == 3.9
     assert status["live"] and status["hubs"]["hh"]["source"] == "live"
     assert status["hubs"]["jkm"]["source"] == "snapshot"
     assert status["hubs"]["ttf"]["eur_mwh"] == 50.0 and status["eurusd"]["source"] == "live"
-    assert status["curves"]["jkm"]["2027-01"]["source"] == "live"
+    assert status["curves"]["hh"]["2027-01"]["source"] == "live"
     assert status["hubs"]["hh"]["source_url"].endswith("NG=F")
 
 
@@ -47,3 +47,13 @@ def test_service_uses_live_prices(tmp_path):
     assert svc.best_dest() == "Asia"
     assert svc.price_status()["hubs"]["ttf"]["source"] == "live"
     assert Service(tmp_path / "none.sqlite", today=DAY).price_status()["live"] is False
+
+
+def test_jkm_curve_estimated_from_live_ttf_curve():
+    lp = live({"TTF=F": 80.0, "EURUSD=X": 1.1, "TTFF27.NYM": 80.0, "TTFG27.NYM": 70.0})
+    prices, status = lp.snapshot()
+    spread = prices.spot_usd["jkm"] - prices.spot_usd["ttf"]
+    assert abs(prices.curves["jkm"]["2027-02"] - (prices.curves["ttf"]["2027-02"] + spread)) < 1e-9
+    assert "jkm" in prices.estimated_hubs and status["hubs"]["jkm"]["estimate"]
+    assert status["curves"]["jkm"]["2027-01"]["source"] == "estimate"
+    assert status["curves_note"]["jkm"].startswith("estimate")

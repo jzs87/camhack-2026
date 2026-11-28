@@ -29,9 +29,13 @@ SOURCE_PAGE = "https://finance.yahoo.com/quote/{symbol}"
 REFRESH_SECONDS = 300
 CURVE_MONTHS = 4          # Jan-Apr from late Nov: covers every arrival date the model uses
 
+# Checked from the Mac on 28 Nov 2026: NG=F, TTF=F, EURUSD=X and the NG/TTF monthly contracts
+# return prices; JKM=F and JKM monthly contracts return nothing (JKM data is paid).
 SPOT_SYMBOLS = {"hh": "NG=F", "ttf": "TTF=F", "jkm": "JKM=F", "eurusd": "EURUSD=X"}
 # Monthly contracts, e.g. NGF27.NYM = Henry Hub Jan 2027. None = no curve for that hub.
-CURVE_SYMBOL = {"hh": "NG{code}{yy}.NYM", "ttf": "TTF{code}{yy}.NYM", "jkm": "JKM{code}{yy}.NYM"}
+CURVE_SYMBOL = {"hh": "NG{code}{yy}.NYM", "ttf": "TTF{code}{yy}.NYM", "jkm": None}
+# With no JKM quotes, the JKM curve is estimated as the live TTF curve plus today's JKM-TTF
+# spread (the build plan's method), and flagged as an estimate.
 MONTH_CODES = "FGHJKMNQUVXZ"
 
 Fetcher = Callable[[str], "Quote | None"]
@@ -119,9 +123,21 @@ class LivePrices:
                     live_curve.setdefault(hub, {})[month] = q
             if hub in live_curve and hub == "jkm":
                 p.estimated_hubs.discard("jkm")
+        jkm_from_ttf = False
+        if "jkm" not in live_curve and "ttf" in live_curve:
+            spread = p.spot_usd["jkm"] - p.spot_usd["ttf"]
+            for month in live_curve["ttf"]:
+                p.curves.setdefault("jkm", {})[month] = p.curves["ttf"][month] + spread
+            p.estimated_hubs.add("jkm")
+            jkm_from_ttf = True
         p.as_of = "live" if live_spot or live_curve else self.base.as_of
 
         status = self._report(p, fx, live_spot, live_curve, datetime.now(timezone.utc))
+        if jkm_from_ttf:
+            status["curves_note"] = {"jkm": "estimate: live TTF curve plus today's JKM-TTF spread "
+                                            f"(${spread:+.2f}/MMBtu); no free JKM futures quotes"}
+            for m in live_curve["ttf"]:
+                status["curves"]["jkm"][m]["source"] = "estimate"
         with self._lock:
             self.prices, self.status = p, status
 
@@ -154,6 +170,7 @@ class LivePrices:
             "eurusd": {"value": round(fx, 4), "source": "live" if "eurusd" in spot else "snapshot"},
             "hubs": hubs,
             "curves": curves,
+            "curves_note": None,
         }
 
     def snapshot(self) -> tuple[SnapshotPrices, dict]:
