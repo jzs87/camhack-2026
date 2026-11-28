@@ -34,7 +34,7 @@ def test_flows_that_follow_prices_score_well(tmp_path):
     res = run(make(tmp_path))
     assert res["n_months"] == 24 and res["best_lag_months"] == 1
     assert res["correlation_by_lag"]["1"] > 0.9
-    assert res["direction"]["hit_rate"] >= 0.9
+    assert res["direction"]["next_month_rate"] >= 0.9
     e = res["europe_share_when_model_picks"]
     assert e["Europe"] is None or e["Asia"] is None or e["Europe"] > e["Asia"]
     assert "Backtest 2021-01 to 2022-12" in summary(res)

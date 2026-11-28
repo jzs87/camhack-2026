@@ -10,7 +10,7 @@ cargo loading mid-month with that month's prices and route states, and compare:
 Headline numbers:
   - correlation between the model gap and Europe's share (same month, and with flows 1-3 months later)
   - direction hit rate: in months where the model gap moved by more than NOISE $/MMBtu, how often
-    Europe's share moved the same way (same month, or the month after, as flows trail prices)
+    Europe's share moved the same way that month, and separately the month after (chance = 50%)
   - in months the model picked Europe vs Asia, Europe's average share
 
 All of it is an estimate (monthly average prices, realised arrival-month prices instead of the
@@ -84,17 +84,19 @@ def run(data_dir: Path = DATA, params: Params | None = None) -> dict | None:
         c = _corr(gaps[:len(gaps) - lag] if lag else gaps, shares[lag:])
         corr[str(lag)] = round(c, 3) if c is not None else None
 
-    # Direction: when the gap moves clearly, does Europe's share move the same way this month or next?
-    hits = same_month = signals = 0
+    # Direction: when the gap moves clearly, does Europe's share move the same way? Same month and
+    # next month are scored separately, each against a 50% coin flip (counting "either month" as a
+    # hit would let chance alone score about 75%).
+    same_month = next_month = signals = signals_next = 0
     for i in range(1, len(rows)):
         dg = gaps[i] - gaps[i - 1]
         if abs(dg) < NOISE:
             continue
         signals += 1
-        now = shares[i] - shares[i - 1]
-        nxt = shares[i + 1] - shares[i] if i + 1 < len(rows) else 0.0
-        same_month += (now * dg > 0)
-        hits += (now * dg > 0) or (nxt * dg > 0)
+        same_month += (shares[i] - shares[i - 1]) * dg > 0
+        if i + 1 < len(rows):
+            signals_next += 1
+            next_month += (shares[i + 1] - shares[i]) * dg > 0
 
     def avg_share(dest):
         s = [r["europe_share"] for r in rows if r["model_best"] == dest]
@@ -105,9 +107,10 @@ def run(data_dir: Path = DATA, params: Params | None = None) -> dict | None:
         "months": [rows[0]["month"], rows[-1]["month"]], "n_months": len(rows),
         "correlation_by_lag": corr, "best_lag_months": int(best_lag) if best_lag is not None else None,
         "direction": {"signals": signals, "same_month": same_month,
-                      "same_or_next_month": hits,
-                      "hit_rate": round(hits / signals, 3) if signals else None,
-                      "noise_usd_mmbtu": NOISE},
+                      "same_month_rate": round(same_month / signals, 3) if signals else None,
+                      "signals_next": signals_next, "next_month": next_month,
+                      "next_month_rate": round(next_month / signals_next, 3) if signals_next else None,
+                      "chance": 0.5, "noise_usd_mmbtu": NOISE},
         "europe_share_when_model_picks": {"Europe": avg_share("Europe"), "Asia": avg_share("Asia")},
         "months_model_picked": {"Europe": sum(r["model_best"] == "Europe" for r in rows),
                                 "Asia": sum(r["model_best"] == "Asia" for r in rows)},
@@ -125,10 +128,10 @@ def summary(res: dict) -> str:
     lines = [f"Backtest {res['months'][0]} to {res['months'][1]} ({res['n_months']} months)",
              "Correlation, model gap (Europe - Asia netback) vs Europe's share of US LNG:"]
     lines += [f"  flows {k} month(s) later: {v}" for k, v in c.items()]
-    if d["hit_rate"] is not None:
-        lines.append(f"Direction: {d['same_or_next_month']} of {d['signals']} clear moves in the gap "
-                     f"(> ${d['noise_usd_mmbtu']}/MMBtu) were matched by Europe's share the same or next month "
-                     f"({d['hit_rate']:.0%}; same month only: {d['same_month']})")
+    if d["same_month_rate"] is not None:
+        lines.append(f"Direction, clear moves in the gap (> ${d['noise_usd_mmbtu']}/MMBtu), chance = 50%: "
+                     f"same month {d['same_month']}/{d['signals']} ({d['same_month_rate']:.0%}), "
+                     f"next month {d['next_month']}/{d['signals_next']} ({(d['next_month_rate'] or 0):.0%})")
     e = res["europe_share_when_model_picks"]
     lines.append(f"Europe's average share when the model picked Europe: {e['Europe']}, Asia: {e['Asia']} "
                  f"({res['months_model_picked']['Europe']} vs {res['months_model_picked']['Asia']} months)")
