@@ -1,0 +1,46 @@
+{
+  "_about": "Market snapshot for the LNG Arbitrage Navigator, gathered 28 Nov 2026 from public web sources. Spot/front-month values are real reported figures; anything marked 'estimate' is not. Refresh before the demo.",
+  "units": "USD per MMBtu unless stated",
+  "fx": {
+    "EURUSD": 1.097,
+    "note": "Around 1.097 on 19 Nov 2026 (FXStreet). Check before the demo.",
+    "ttf_conversion": "usd_per_mmbtu = eur_per_mwh * EURUSD / 3.412"
+  },
+  "henry_hub": {
+    "dec_2026_settle": 3.269,
+    "dec_2026_settle_date": "2026-11-25",
+    "source": "CME Group Henry Hub settlements page (free): cmegroup.com/markets/energy/natural-gas/natural-gas.settlements.html",
+    "forward_curve_approx": {
+      "2027-01": 3.51,
+      "2027-02": 3.16,
+      "2027-03": 2.50,
+      "2027-04": 2.45
+    },
+    "forward_curve_note": "Approximate snapshot from TradingView's contract list a few days before 25 Nov. Pull fresh settlements from the CME page; the full curve is free there."
+  },
+  "ttf": {
+    "front_month_eur_mwh": 87.3,
+    "front_month_usd_mmbtu": 28.1,
+    "date": "2026-11-26",
+    "note": "Front month closed about EUR 87.3/MWh on 26 Nov and was about EUR 85 on 27 Nov. Dec-26 expired 27 Nov, so Jan-27 is now the front month.",
+    "forward_curve": "NOT YET COLLECTED. Delayed ICE Endex quotes are on Investing.com / TradingView (free). Grab Jan-Jun 2027."
+  },
+  "jkm": {
+    "jan_2027_delivery": 28.40,
+    "date": "2026-11-27",
+    "source": "Reuters weekly Asia spot LNG estimate (via news aggregators); Trading Economics showed JKM 28.07 on 25 Nov",
+    "forward_curve": "estimate only: official JKM futures data is paid. Shape it from the TTF curve plus a spread and label it as an estimate."
+  },
+  "freight": {
+    "atlantic_usd_per_day": 31000,
+    "pacific_usd_per_day": 54500,
+    "date": "2026-11-13",
+    "note": "Spark Commodities via Reuters. Rates have fallen for three straight weeks since, so the current Atlantic rate is probably a bit lower. Use a slider ($20k-$80k/day)."
+  },
+  "context_2026": [
+    "The Strait of Hormuz was effectively closed after the US/Israel-Iran conflict earlier in 2026, and QatarEnergy halted LNG output; force majeure is still affecting some contracts.",
+    "Hormuz LNG transits have partly recovered (Qatari exports above Q2/Q3 levels but below pre-conflict).",
+    "EU gas storage was about 67% full on 25-26 Nov, versus a five-year norm in the high 80s.",
+    "Europe and Asia are priced almost level (both around $28/MMBtu) while Henry Hub is about $3.3, so the US export margin is huge and the Europe-vs-Asia choice is close. That makes shipping time, canals and arrival-date prices decisive, which suits the 'out of sync' pitch."
+  ]
+}
