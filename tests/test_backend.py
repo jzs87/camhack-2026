@@ -71,12 +71,12 @@ def svc(tmp_path):
 
 SHIP_KEYS = {"mmsi", "name", "lat", "lon", "heading", "declared_dest", "guessed_dest",
              "best_dest", "disagrees", "likely_lng", "updated", "trail", "region", "divert_gain_usd",
-             "position", "last_seen", "est_track"}
+             "position", "last_seen", "est_track", "origin"}
 
 
 def test_ships_match_contract(svc):
     ships = {s["mmsi"]: s for s in svc.ships()}
-    assert set(ships) == {1, 2, 3, 5}       # 4 (Qatari, at Hormuz) is outside the model: not shown
+    assert set(ships) == {1, 2, 3, 4, 5}    # 4 is a Qatari cargo at Ras Laffan, priced from Qatar
     assert all(set(s) == SHIP_KEYS for s in ships.values())
     assert ships[1]["guessed_dest"] == "Europe" and ships[2]["guessed_dest"] == "Asia"
     assert ships[3]["guessed_dest"] is None and ships[3]["disagrees"] is False
@@ -128,9 +128,10 @@ def test_devserver_end_to_end(svc):
     base = f"http://127.0.0.1:{server.server_address[1]}"
     try:
         get = lambda p: json.loads(urllib.request.urlopen(base + p).read())
-        assert len(get("/api/ships")) == 4      # the Qatari ship at Hormuz is outside the model
+        assert len(get("/api/ships")) == 5      # includes the Qatari ship at Ras Laffan
         assert get("/api/recommendations?mmsi=1")["mmsi"] == 1
         assert get("/api/routes")["suez"] == "restricted"
+        assert get("/api/route_notes")["suez"]["note"].startswith("Restricted")
         req = urllib.request.Request(base + "/api/routes", data=json.dumps({"suez": "open"}).encode(),
                                      headers={"Content-Type": "application/json"}, method="POST")
         assert json.loads(urllib.request.urlopen(req).read())["suez"] == "open"
@@ -145,11 +146,15 @@ def test_devserver_end_to_end(svc):
 def test_chokepoint_watch_regions(svc):
     ships = {s["mmsi"]: s for s in svc.ships()}
     assert ships[1]["region"] == "us_gulf"
-    assert 4 not in ships     # Qatari cargo at Hormuz: outside the model, so not shown
+    q = ships[4]              # Qatari cargo at Ras Laffan, declared for Japan: priced from Qatar
+    assert q["origin"] == "qatar" and ships[1]["origin"] == "us_gulf"
+    assert q["guessed_dest"] == "Asia" and q["best_dest"] in ("Europe", "Asia")
+    rec4 = svc.recommendations(4)
+    assert rec4["origin"] == "qatar" and {n["route"] for n in rec4["netbacks"]} <= {"Suez", "Cape", "Direct"}
+    assert all(n["gas_cost"] == svc.params.qatar_fob and n["us_gas_cost"] is None for n in rec4["netbacks"])
     p = ships[5]
     assert p["region"] == "panama" and p["guessed_dest"] == "Asia"
     assert p["disagrees"] == (p["best_dest"] != "Asia")
-    assert "outside the US model" in svc.explain(4)["summary"]
 
 
 def test_region_of():

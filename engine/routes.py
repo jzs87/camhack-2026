@@ -30,27 +30,63 @@ CHOKEPOINTS: dict[str, Chokepoint] = {
     "hormuz": Chokepoint("hormuz", "Strait of Hormuz", 0, 0.0),
 }
 
-# Extra cost of a restricted chokepoint, per transit (editable).
-RESTRICTED_EXTRA_WAIT_DAYS = 5.0
-RESTRICTED_EXTRA_COST_USD = 300_000   # extra fees + war-risk insurance (illustrative)
-# Per-chokepoint ways through when restricted: (extra wait days, extra cost, what the ship does).
-# The model takes whichever costs less for that leg, valuing a day at charter rate (+ boil-off of
-# the cargo when laden). Panama 2026: ships without a booked slot waited 17 days in September vs
-# 2 in February (Argus via Bloomberg/OilPrice, 19 Sep 2026); queue-jump auctions averaged above
-# $1m in August. So laden, a $27/MMBtu cargo buys a slot; empty on the way back, it queues.
-RESTRICTED_OPTIONS = {"panama": ((15.0, 0.0, "queue"), (0.0, 1_000_000.0, "auction slot"))}
-RESTRICTED_SOURCES = {"panama": "https://www.nakedcapitalism.com/2026/09/global-shipping-costs-explode-as-hormuz-disruptions-hit-key-trade-routes.html"}
+# What "restricted" means at each chokepoint in 2026 (editable). Each restricted chokepoint has
+# one or more ways through: (extra wait days, extra cost, what the ship does). The model takes
+# whichever costs less for that leg, valuing a day at charter rate (+ the cargo boiling off when
+# laden). "closed" means no ship can use the route at all.
+HULL_VALUE_USD = 225_000_000   # 175k m3 LNG carrier: ADNOC L&S ordered four for ~$900m (World Oil, 10 Jul 2026)
+HORMUZ_WAR_RISK = 0.075        # 6-9% of hull value per transit (Reuters via Insurance Journal, 25 Sep 2026)
+RED_SEA_WAR_RISK = 0.005       # Bab al-Mandeb 0.5% of hull value (S&P Global via Al Jazeera, 23 Jul 2026)
+
+RESTRICTED_OPTIONS = {
+    # Panama: slot shortage. Ships without a booked slot waited 17 days in September vs 2 in
+    # February (Argus via Bloomberg/OilPrice, 19 Sep 2026); queue-jump auctions averaged above $1m
+    # in August. So laden, a $27/MMBtu cargo buys a slot; empty on the way back, it queues.
+    "panama": ((15.0, 0.0, "queue"), (0.0, 1_000_000.0, "auction slot")),
+    # Suez / Red Sea: attacks. Open to traffic; the extra cost is war-risk cover per crossing.
+    "suez": ((0.0, RED_SEA_WAR_RISK * HULL_VALUE_USD, "war-risk cover"),),
+    # Hormuz: war. Open to a few ships a day with war-risk cover; one policy (about 7 days)
+    # covers the ship in and out of the Gulf, so it is charged once per round trip (laden leg).
+    "hormuz": ((0.0, HORMUZ_WAR_RISK * HULL_VALUE_USD, "war-risk cover"),),
+}
+ONE_POLICY_PER_ROUND_TRIP = {"hormuz"}
+RESTRICTED_SOURCES = {
+    "panama": "https://www.nakedcapitalism.com/2026/09/global-shipping-costs-explode-as-hormuz-disruptions-hit-key-trade-routes.html",
+    "suez": "https://www.aljazeera.com/economy/2026/7/23/how-shipping-insurance-rates-are-rising-as-hormuz-bab-al-mandeb-shut-down",
+    "hormuz": "https://www.insurancejournal.com/news/international/2026/09/25/886769.htm",
+    "hull_value": "https://worldoil.com/news/2026/7/10/adnoc-l-s-orders-four-lng-carriers-to-expand-global-shipping-fleet/",
+}
+# One line per chokepoint and state, for the UI and the judges.
+STATE_NOTES = {
+    "panama": {OPEN: "Open: about 2 days, $500k toll",
+               RESTRICTED: "Restricted: slot shortage. Queue about 17 days, or buy a slot (~$1m) and cross in 2",
+               CLOSED: "Closed: no transits, ships go round"},
+    "suez": {OPEN: "Open: about 1 day, $600k toll",
+             RESTRICTED: "Restricted: attack risk in the Red Sea. Open, but war-risk cover ~0.5% of ship value (~$1.1m) per crossing",
+             CLOSED: "Closed: no transits, ships go via the Cape"},
+    "hormuz": {OPEN: "Open: no toll, no wait",
+               RESTRICTED: "Restricted: war. A few ships a day, war-risk cover ~7.5% of ship value (~$17m) per trip into the Gulf",
+               CLOSED: "Closed: no LNG leaves the Gulf"},
+}
 
 
-def passage(chokepoints, states: dict[str, str], day_cost: float = 0.0) -> tuple[float, float, list[str]]:
+def state_notes(states: dict[str, str]) -> dict[str, str]:
+    return {c: STATE_NOTES[c][states.get(c, OPEN)] for c in CHOKEPOINTS}
+
+
+def passage(chokepoints, states: dict[str, str], day_cost: float = 0.0,
+            home: bool = False) -> tuple[float, float, list[str]]:
     """(wait days, fees, choices) through `chokepoints`, taking the cheaper way through each
-    restricted one when a day is worth `day_cost` dollars."""
+    restricted one when a day is worth `day_cost` dollars. `home` = the ballast trip back, where
+    a chokepoint whose cover was bought on the way out (Hormuz) costs nothing extra."""
     wait, fees, choices = 0.0, 0.0, []
     for c in chokepoints:
         wait += CHOKEPOINTS[c].wait_days
         fees += CHOKEPOINTS[c].fee_usd
         if states.get(c, OPEN) == RESTRICTED:
-            opts = RESTRICTED_OPTIONS.get(c, ((RESTRICTED_EXTRA_WAIT_DAYS, RESTRICTED_EXTRA_COST_USD, "restricted"),))
+            opts = RESTRICTED_OPTIONS[c]
+            if home and c in ONE_POLICY_PER_ROUND_TRIP:
+                opts = tuple((d, 0.0, what + " (already paid)") for d, _, what in opts)
             d, cost, what = min(opts, key=lambda o: o[0] * day_cost + o[1])
             wait += d
             fees += cost

@@ -34,7 +34,10 @@ class Params:
     return_leg: bool = True             # charterer pays the ballast trip back
     hh_multiplier: float = 1.15         # US FOB cost = 1.15 x Henry Hub ...
     tolling_fee: float = 0.0            # ... + tolling fee (sunk for a spot decision)
-    qatar_fob: float = 6.00             # illustrative
+    qatar_fob: float = 1.60             # Qatar's cost to make one more cargo: variable cost of LNG
+                                        # production $1.60/MMBtu (Rystad, Qatargas 1 Train 1, via
+                                        # Petroleum Economist 2021). Estimate; same for every route,
+                                        # so it moves profit but never the pick.
 
     def with_(self, **kw) -> "Params":
         return replace(self, **kw)
@@ -102,7 +105,7 @@ def voyage(route: R.Route, states: dict[str, str], p: Params,
     # Empty on the way back, so only charter vs fuel matters: the cheapest speed solves
     # d/dv [(charter + fuel (v/v0)^3) / v] = 0  ->  v = v0 (charter / (2 fuel))^(1/3)
     vb = ballast_speed(p)
-    home_wait, home_fees, _ = R.passage(route.chokepoints, states, p.charter_per_day)
+    home_wait, home_fees, _ = R.passage(route.chokepoints, states, p.charter_per_day, home=True)
     ballast_sea = route.distance_nm / (vb * 24)
     ballast_days = (ballast_sea + home_wait) if p.return_leg else 0.0
     ballast_fuel = p.fuel_per_day * (ballast_sea * (vb / p.speed_kn) ** 3 + home_wait) if p.return_leg else 0.0
@@ -209,6 +212,7 @@ def recommendations(origin: str, load_day: date, route_states, prices, params=No
     # profit_usd is for one standard cargo, the easiest number to read on screen.
     return [{"dest": o.dest, "route": o.route, "netback": o.netback, "days": o.days,
              "arrival": o.arrival, "profit": o.margin, "profit_usd": round(o.margin * p.cargo_mmbtu),
-             "us_gas_cost": round(fob, 3), "voyage_cost_usd": o.voyage_cost_usd,
+             "gas_cost": round(fob, 3), "origin": origin,
+             "us_gas_cost": round(fob, 3) if origin == "us_gulf" else None, "voyage_cost_usd": o.voyage_cost_usd,
              "financing_usd": o.financing_usd, "speed_kn": o.speed_kn}
             for o in evaluate(origin, load_day, route_states, prices, p) if o.available]

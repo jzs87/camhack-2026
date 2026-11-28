@@ -30,12 +30,26 @@ def test_closing_a_chokepoint_removes_its_routes():
     assert not panama.available and panama.closed_by == ["panama"] and panama.netback is None
 
 
-def test_restricted_costs_more_and_takes_longer():
+def test_restricted_suez_adds_war_risk_cover_each_way():
     o_open = next(o for o in evaluate("us_gulf", DAY, {}, flat()) if o.route == "Suez")
     o_res = next(o for o in evaluate("us_gulf", DAY, {"suez": "restricted"}, flat()) if o.route == "Suez")
-    assert o_res.days > o_open.days
-    assert o_res.voyage_cost_usd > o_open.voyage_cost_usd
+    assert o_res.days == o_open.days                    # still open to traffic: no queue
+    extra = o_res.voyage_cost_usd - o_open.voyage_cost_usd
+    assert abs(extra - 2 * R.RED_SEA_WAR_RISK * R.HULL_VALUE_USD) < 1   # laden and ballast crossings
     assert o_res.netback < o_open.netback
+
+
+def test_restricted_hormuz_cover_paid_once_per_round_trip():
+    o_open = next(o for o in evaluate("qatar", DAY, {}, flat()) if o.route == "Direct")
+    o_res = next(o for o in evaluate("qatar", DAY, {"hormuz": "restricted"}, flat()) if o.route == "Direct")
+    extra = o_res.voyage_cost_usd - o_open.voyage_cost_usd
+    assert abs(extra - R.HORMUZ_WAR_RISK * R.HULL_VALUE_USD) < 1
+
+
+def test_every_chokepoint_state_has_a_note():
+    for c in R.CHOKEPOINTS:
+        for st in R.STATES:
+            assert R.state_notes({c: st})[c].lower().startswith(st)
 
 
 def test_hormuz_closure_shuts_every_qatari_route():
@@ -67,7 +81,7 @@ def test_missing_forward_month_is_flagged_as_an_estimate():
 def test_recommendations_match_the_contract_shape():
     recs = recommendations("us_gulf", DAY, {"suez": "closed"}, flat())
     assert set(recs[0]) == {"dest", "route", "netback", "days", "arrival",
-                            "profit", "profit_usd", "us_gas_cost", "voyage_cost_usd",
+                            "profit", "profit_usd", "us_gas_cost", "gas_cost", "origin", "voyage_cost_usd",
                             "financing_usd", "speed_kn"}
     assert recs[0]["profit_usd"] == round(recs[0]["profit"] * 3_600_000)
     assert all(r["route"] != "Suez" for r in recs)
