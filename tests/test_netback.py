@@ -66,7 +66,9 @@ def test_missing_forward_month_is_flagged_as_an_estimate():
 
 def test_recommendations_match_the_contract_shape():
     recs = recommendations("us_gulf", DAY, {"suez": "closed"}, flat())
-    assert set(recs[0]) == {"dest", "route", "netback", "days", "arrival"}
+    assert set(recs[0]) == {"dest", "route", "netback", "days", "arrival",
+                            "profit", "profit_usd", "us_gas_cost", "voyage_cost_usd"}
+    assert recs[0]["profit_usd"] == round(recs[0]["profit"] * 3_600_000)
     assert all(r["route"] != "Suez" for r in recs)
 
 
