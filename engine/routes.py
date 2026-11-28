@@ -171,9 +171,10 @@ def load_status_table(path: str | Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
-def states_on(day: date, table: list[dict]) -> dict[str, str]:
-    """Chokepoint states on a given day; the latest-starting matching row wins."""
-    states = default_states()
+def states_on(day: date, table: list[dict], base: dict[str, str] | None = None) -> dict[str, str]:
+    """Chokepoint states on a given day; the latest-starting matching row wins.
+    Chokepoints with no matching row keep their state in `base` (default: all open)."""
+    states = normalise_states(base)
     best_start: dict[str, date] = {}
     for row in table:
         start = date.fromisoformat(row["start_date"])

@@ -9,6 +9,7 @@ Data it reads (all optional except the market snapshot):
   data/forward_curves.json    futures curves (see the build plan, "Data files")
   data/route_status.csv       route states by date (history mode)
   data/freight_points.csv     reported charter rates (freight factor)
+  data/prices_monthly.csv     monthly price history (decision-lag factor)
   data/events/<id>.json       history events, served as-is
 """
 from __future__ import annotations
@@ -24,15 +25,27 @@ from pathlib import Path
 from engine import routes as R
 from engine.events import build_event
 from engine.netback import Params, best, best_by_dest, evaluate, out_of_sync, recommendations
-from engine.prices import SnapshotPrices, ttf_eur_mwh_to_usd_mmbtu
+from engine.prices import MonthlyPrices, SnapshotPrices, month_key, ttf_eur_mwh_to_usd_mmbtu
 
 from . import ais_lng_test as rec
+from .live_prices import LivePrices
 from .destinations import guess_dest, guess_from_course, is_undecided
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 TRAIL_POINTS = 20
 ORIGIN = "us_gulf"   # every ship we track is loading at a US Gulf terminal
+# Live toggle defaults when data/route_status.csv has nothing for today (checked 28 Nov 2026).
+# Suez: LNG carriers still mostly avoid the Red Sea; a Qatari cargo via Suez in Oct was "a rare
+#   shipment" (oilprice.com, 19 Oct 2026), war-risk cover 1-2% (forwardernews.com, 19 Oct 2026).
+# Hormuz: LNG flows still over 75% below pre-war levels (oilprice.com, 19 Oct 2026).
+LIVE_DEFAULT_STATES = {"panama": "open", "suez": "restricted", "hormuz": "restricted"}
+LIVE_DEFAULT_SOURCES = [
+    "https://oilprice.com/Latest-Energy-News/World-News/Qatari-LNG-Cargo-Heads-Through-Red-Sea-to-Europe-in-Rare-Suez-Run.html",
+    "https://www.forwardernews.com/news/2026-10-18-red-sea-houthis-and-egypt-s-saudi-vote",
+]
+DECISION_LAG_DAYS = 45           # cargoes are usually sold 1-3 months before loading
+DECISION_LAG_CHECKS = (30, 60)   # also reported in the signal, so the card shows the range
 
 
 def load_prices(data_dir: Path = DATA) -> SnapshotPrices:
@@ -56,6 +69,11 @@ def load_prices(data_dir: Path = DATA) -> SnapshotPrices:
     return prices
 
 
+def snapshot_eurusd(data_dir: Path = DATA) -> float:
+    snaps = sorted(data_dir.glob("market_data_*.json"))
+    return float(json.loads(snaps[-1].read_text(encoding="utf-8"))["fx"]["EURUSD"])
+
+
 def load_freight_median(path: Path, today: date, days: int = 90) -> float | None:
     """Median Atlantic charter rate over the last `days` days, if we have any points."""
     if not path.exists():
@@ -69,20 +87,39 @@ def load_freight_median(path: Path, today: date, days: int = 90) -> float | None
 
 class Service:
     def __init__(self, db_path: Path, data_dir: Path = DATA, today: date | None = None,
-                 params: Params | None = None):
+                 params: Params | None = None, live: LivePrices | bool = False):
         self.db_path = Path(db_path)
         self.data_dir = Path(data_dir)
         self._today = today
         self.params = params or Params()
-        self.prices = load_prices(self.data_dir)
+        self.base_prices = load_prices(self.data_dir)
+        # Near-live prices: a LivePrices object (tests pass one with a fake fetcher), True to
+        # start the background refresher, or False to stay on the snapshot.
+        if live is True:
+            live = LivePrices(self.base_prices, snapshot_eurusd(self.data_dir))
+            live.start()
+        self.live = live or None
         self.lng_names = rec.load_names(self.data_dir / "lng_carriers.txt") | rec.load_names()
         status = R.load_status_table(self.data_dir / "route_status.csv")
-        self.route_states = R.states_on(self.today, status) if status else R.default_states()
+        self.route_states = R.states_on(self.today, status, base=LIVE_DEFAULT_STATES)
+        mp = self.data_dir / "prices_monthly.csv"
+        self.monthly_prices = MonthlyPrices.from_csv(mp) if mp.exists() else None
 
     @classmethod
     def from_env(cls) -> "Service":
         db = os.environ.get("AIS_DB", str(ROOT / "backend" / "ais_lng.sqlite"))
-        return cls(Path(db))
+        return cls(Path(db), live=os.environ.get("LIVE_PRICES", "1") != "0")
+
+    @property
+    def prices(self):
+        return self.live.snapshot()[0] if self.live else self.base_prices
+
+    # ---------- /api/prices ----------
+
+    def price_status(self) -> dict:
+        if self.live:
+            return self.live.snapshot()[1]
+        return LivePrices(self.base_prices, snapshot_eurusd(self.data_dir)).status
 
     @property
     def today(self) -> date:
@@ -245,10 +282,9 @@ class Service:
                 reasons.append({"factor": "Shipping cost and time", "effect": round(gap - g, 3),
                                 "signal": f"Charter ${self.params.charter_per_day:,.0f}/day vs 90-day median ${median:,.0f}"})
 
-        # 4. Decision lag needs price history for ~45 days ago: added once data/forward_curves.json
-        #    and monthly prices exist. Until then it's listed without a number.
-        reasons.append({"factor": "Decision lag", "effect": None,
-                        "signal": "Cargoes are usually sold 1 to 3 months before loading"})
+        # 4. Decision lag: re-run the model as if the cargo were sold ~45 days ago, on the
+        #    prices of that month. Effect = how much of today's gap disappears on those prices.
+        reasons.append(self._decision_lag(gap, actual))
         reasons.append({"factor": "Contracts", "effect": None,
                         "signal": "Most US LNG is sold under long-term contracts; the buyer picks the port"})
 
@@ -259,6 +295,41 @@ class Service:
         summary = (f"Possible reasons: heading to {actual} while the model prefers {model_pick} "
                    f"by ${gap:.2f}/MMBtu. Biggest measurable factor: {top}.")
         return {"mmsi": mmsi, "gap": round(gap, 3), "reasons": numbered + unnumbered, "summary": summary}
+
+    def _lagged(self, days: int):
+        """Options as the model saw them `days` before today, on monthly price history; None if no data."""
+        if self.monthly_prices is None:
+            return None
+        day = self.today - timedelta(days=days)
+        try:
+            opts = evaluate(ORIGIN, day, self.route_states, self.monthly_prices, self.params)
+        except KeyError:
+            return None
+        return opts if best(opts) else None
+
+    def _decision_lag(self, gap: float, actual: str) -> dict:
+        reason = {"factor": "Decision lag", "effect": None,
+                  "signal": "Cargoes are usually sold 1 to 3 months before loading"}
+        opts = self._lagged(DECISION_LAG_DAYS)
+        month = month_key(self.today - timedelta(days=DECISION_LAG_DAYS))
+        if opts is None:
+            reason["signal"] += f" (no prices for {month} in data/prices_monthly.csv yet)"
+            return reason
+        old_gap = self._gap(opts, actual)
+        if old_gap is None:
+            return reason
+        reason["effect"] = round(gap - old_gap, 3)
+        then = best(opts).dest
+        checks = []
+        for d in DECISION_LAG_CHECKS:
+            o = self._lagged(d)
+            if o is not None:
+                checks.append(f"{d} days: {best(o).dest}")
+        extra = f" ({', '.join(checks)})" if checks else ""
+        verdict = "matches the ship" if then == actual else "still disagrees"
+        reason["signal"] = (f"On prices {DECISION_LAG_DAYS} days before loading ({month}) the model picks "
+                            f"{then}, which {verdict}{extra}")
+        return reason
 
     # ---------- /api/events/{id} ----------
 

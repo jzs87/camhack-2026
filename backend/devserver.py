@@ -43,6 +43,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, svc.ships())
         if path == "/api/routes":
             return self._send(200, svc.get_route_states())
+        if path == "/api/prices":
+            return self._send(200, svc.price_status())
         if path == "/api/route_lines":
             return self._send(200, svc.route_lines())
         if path in ("/api/recommendations", "/api/explain"):
@@ -77,6 +79,7 @@ def main():
     args = ap.parse_args()
     svc = Service.from_env()
     print(f"API on http://localhost:{args.port}/api/ships  (AIS_DB={svc.db_path})")
+    print("Live prices: " + ("on, refreshing every 5 min (LIVE_PRICES=0 to switch off)" if svc.live else "off"))
     ThreadingHTTPServer(("0.0.0.0", args.port), Handler).serve_forever()
 
 
