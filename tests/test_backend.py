@@ -76,7 +76,7 @@ SHIP_KEYS = {"mmsi", "name", "lat", "lon", "heading", "declared_dest", "guessed_
 
 def test_ships_match_contract(svc):
     ships = {s["mmsi"]: s for s in svc.ships()}
-    assert set(ships) == {1, 2, 3, 4, 5}
+    assert set(ships) == {1, 2, 3, 5}       # 4 (Qatari, at Hormuz) is outside the model: not shown
     assert all(set(s) == SHIP_KEYS for s in ships.values())
     assert ships[1]["guessed_dest"] == "Europe" and ships[2]["guessed_dest"] == "Asia"
     assert ships[3]["guessed_dest"] is None and ships[3]["disagrees"] is False
@@ -128,7 +128,7 @@ def test_devserver_end_to_end(svc):
     base = f"http://127.0.0.1:{server.server_address[1]}"
     try:
         get = lambda p: json.loads(urllib.request.urlopen(base + p).read())
-        assert len(get("/api/ships")) == 5
+        assert len(get("/api/ships")) == 4      # the Qatari ship at Hormuz is outside the model
         assert get("/api/recommendations?mmsi=1")["mmsi"] == 1
         assert get("/api/routes")["suez"] == "restricted"
         req = urllib.request.Request(base + "/api/routes", data=json.dumps({"suez": "open"}).encode(),
@@ -145,8 +145,7 @@ def test_devserver_end_to_end(svc):
 def test_chokepoint_watch_regions(svc):
     ships = {s["mmsi"]: s for s in svc.ships()}
     assert ships[1]["region"] == "us_gulf"
-    q = ships[4]
-    assert q["region"] == "hormuz" and q["likely_lng"] and q["best_dest"] is None and q["disagrees"] is False
+    assert 4 not in ships     # Qatari cargo at Hormuz: outside the model, so not shown
     p = ships[5]
     assert p["region"] == "panama" and p["guessed_dest"] == "Asia"
     assert p["disagrees"] == (p["best_dest"] != "Asia")
@@ -310,8 +309,7 @@ def test_second_recorder_ships_are_merged_and_ballast_ships_left_out(tmp_path, s
     assert {1, 30} <= set(ships)
     assert ships[30]["region"] == "gibraltar" and ships[30]["guessed_dest"] == "Europe"
     assert ships[30]["best_dest"] in ("Europe", "Asia")       # priced from where it is
-    if 31 in ships:                                            # ballast: shown, not priced
-        assert ships[31]["best_dest"] is None and not ships[31]["disagrees"]
+    assert 31 not in ships                                     # ballast: not shown
 
 
 def test_throttle_keeps_one_position_per_ship_per_interval(tmp_path):
@@ -338,3 +336,17 @@ def test_ship_out_of_range_gets_an_estimated_position(tmp_path):
     assert later["lat"] > 26 and later["est_track"][0] == [24.3, -81.5]
     from engine.diversion import haversine_nm
     assert 300 < haversine_nm((24.3, -81.5), (later["lat"], later["lon"])) <= 420
+
+
+def test_ship_sailing_back_to_load_is_not_counted_as_heading_to_europe(tmp_path, svc):
+    extra = rec.open_db(tmp_path / "voyage2.sqlite")
+    for i in range(3):
+        extra.execute("INSERT INTO positions VALUES (?,?,?,?,?,?,?,?)",
+                      (60, f"2026-11-28T12:0{i}:00", 50.0, -2.0, 15.0, 250.0, 0, "ORION TEST"))
+    back = static(60, "ORION TEST", "SABINE PASS")
+    back["Message"]["ShipStaticData"]["MaximumStaticDraught"] = 9.5
+    rec.handle_message(back, extra)
+    extra.commit()
+    svc.extra_dbs = [tmp_path / "voyage2.sqlite"]
+    assert 60 not in {s["mmsi"] for s in svc.ships()}      # empty, going back to load: not shown
+    assert svc._guess(svc._ship(60)) is None

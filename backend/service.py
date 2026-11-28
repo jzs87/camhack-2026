@@ -264,6 +264,8 @@ class Service:
             con.close()
 
     def _guess(self, r: dict) -> str | None:
+        if rec.heading_to_lng_port(r.get("destination")):
+            return None      # going (back) to a US or Qatari export terminal to load: no cargo yet
         return guess_dest(r.get("destination")) or guess_from_course(
             r.get("lat"), r.get("lon"), r.get("cog"), r.get("sog")) or REGION_HEADING.get(r.get("region"))
 
@@ -276,6 +278,8 @@ class Service:
             return False
         if region in VOYAGE_REGIONS and r.get("draught") is not None and r["draught"] < LADEN_DRAUGHT_M:
             return False
+        if region in VOYAGE_REGIONS and rec.heading_to_lng_port(r.get("destination")):
+            return False     # sailing back to a terminal to load: no cargo on board
         return True
 
     def ships(self) -> list[dict]:
@@ -287,6 +291,8 @@ class Service:
             # Hormuz ships are Qatari cargoes and ballast ships are empty: shown on the map,
             # but outside the model.
             in_model = self._in_model(r)
+            if not in_model:
+                continue     # only ships the model prices are shown (James, 28 Nov)
             # At sea: judge the ship on what's still ahead of it (sunk costs ignored), not on
             # the decision at loading.
             div = self._diversion(r, guessed) if in_model else None
