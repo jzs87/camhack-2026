@@ -153,6 +153,12 @@ const Flat = (() => {
   init();
 
   return {
+    // For the 2022 view (history.js): the Leaflet map itself, and hiding the live layers.
+    leaflet() { return map; },
+    live(on) {
+      [routeLayer, focusLayer, labelLayer, placeLayer, shipLayer].forEach(l => (on ? l.addTo(map) : l.remove()));
+      if (on) requestAnimationFrame(declutter);
+    },
     // the map is laid out while hidden behind the globe, so place the labels again once it shows
     shown() { map.invalidateSize(); requestAnimationFrame(declutter); },
     setRoutes(list) {
