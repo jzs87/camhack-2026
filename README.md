@@ -26,6 +26,7 @@ The work splits by language. The contract between the two halves is the JSON in 
 - API (all six endpoints from the build plan's contract), from the repo root:
   - zero-install: `AIS_DB="/path/to/ais_lng.sqlite" python3 -m backend.devserver` -> http://localhost:8000/api/ships
   - or FastAPI: `pip install fastapi uvicorn`, then `AIS_DB=... uvicorn backend.app:app --reload --port 8000`
+- History events: computed live by the API from `data/prices_monthly.csv` and `data/doe_flows_monthly.csv`; `python -m engine.events build` also writes `data/events/<id>.json`. Blank templates for every data file are in `data/templates/`.
 - Tests: `python -m pytest tests`
 
 Deadline: submissions close **14:30 Sunday 29 November**; feature freeze 11:30 Sunday.

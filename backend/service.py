@@ -22,6 +22,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from engine import routes as R
+from engine.events import build_event
 from engine.netback import Params, best, best_by_dest, evaluate, out_of_sync, recommendations
 from engine.prices import SnapshotPrices, ttf_eur_mwh_to_usd_mmbtu
 
@@ -262,7 +263,11 @@ class Service:
     # ---------- /api/events/{id} ----------
 
     def event(self, event_id: str) -> dict | None:
+        """Computed live from the history CSVs when they exist, else a prebuilt data/events/<id>.json."""
         if not event_id.replace("_", "").isalnum():
             return None
+        built = build_event(event_id, self.data_dir, self.params)
+        if built is not None:
+            return built
         p = self.data_dir / "events" / f"{event_id}.json"
         return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None

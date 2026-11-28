@@ -76,9 +76,16 @@ class MonthlyPrices:
         return self._get(hub, month_key(day))
 
     def arrival(self, hub: str, arrival_day: date, load_day: date) -> Quote:
-        q = self._get(hub, month_key(arrival_day))
-        return Quote(q.price, estimate=True,
-                     note="realised arrival-month average (stand-in for the forward curve)")
+        try:
+            q = self._get(hub, month_key(arrival_day))
+            note = "realised arrival-month average (stand-in for the forward curve)"
+        except KeyError:
+            q = self._get(hub, month_key(load_day))
+            note = f"no {hub.upper()} price for {month_key(arrival_day)}; using the loading month"
+        return Quote(q.price, estimate=True, note=note)
+
+    def months(self) -> list[str]:
+        return sorted(self.rows)
 
     @classmethod
     def from_csv(cls, path: str | Path) -> "MonthlyPrices":
