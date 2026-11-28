@@ -84,27 +84,30 @@ def ballast_speed(p: Params) -> float:
 
 
 def voyage(route: R.Route, states: dict[str, str], p: Params,
-           speed: float | None = None) -> tuple[float, float, float]:
+           speed: float | None = None, price: float | None = None) -> tuple[float, float, float]:
     """Returns (laden_days, boiloff_fraction, voyage_cost_usd) at `speed` knots (default p.speed_kn).
 
     Engine fuel per day rises with the cube of speed. Laden, the ship burns its boil-off: at the
     reference speed natural boil-off is enough; faster, extra cargo is burned (forced boil-off).
-    Ballast, it buys fuel at fuel_per_day x (speed / reference)^3."""
+    Ballast, it buys fuel at fuel_per_day x (speed / reference)^3.
+    At a restricted chokepoint each leg takes the cheaper way through (queue or pay): laden, a day
+    costs charter + the cargo boiling off (at `price`); empty, just charter."""
     v = speed or p.speed_kn
     k = (v / p.speed_kn) ** 3
-    wait = R.wait_days_one_way(route, states)
+    laden_day = p.charter_per_day + p.boiloff_per_day * p.cargo_mmbtu * (price or 0.0)
+    wait, laden_fees, _ = R.passage(route.chokepoints, states, laden_day)
     sea_days = route.distance_nm / (v * 24)
     laden_days = sea_days + wait
     boiloff = p.boiloff_per_day * (sea_days * max(1.0, k) + wait)
     # Empty on the way back, so only charter vs fuel matters: the cheapest speed solves
     # d/dv [(charter + fuel (v/v0)^3) / v] = 0  ->  v = v0 (charter / (2 fuel))^(1/3)
     vb = ballast_speed(p)
+    home_wait, home_fees, _ = R.passage(route.chokepoints, states, p.charter_per_day)
     ballast_sea = route.distance_nm / (vb * 24)
-    ballast_days = (ballast_sea + wait) if p.return_leg else 0.0
-    ballast_fuel = p.fuel_per_day * (ballast_sea * (vb / p.speed_kn) ** 3 + wait) if p.return_leg else 0.0
-    transits = 2 if p.return_leg else 1
+    ballast_days = (ballast_sea + home_wait) if p.return_leg else 0.0
+    ballast_fuel = p.fuel_per_day * (ballast_sea * (vb / p.speed_kn) ** 3 + home_wait) if p.return_leg else 0.0
     cost = (p.charter_per_day * (laden_days + ballast_days) + ballast_fuel
-            + R.transit_cost_one_way(route, states) * transits
+            + laden_fees + (home_fees if p.return_leg else 0.0)
             + p.port_fees_usd)
     return laden_days, boiloff, cost
 
@@ -151,7 +154,7 @@ def evaluate(origin: str, load_day: date, route_states: dict[str, str] | None,
 
 
 def _option(route, origin, hub, speed, load_day, states, prices, p: Params, fob: float) -> Option:
-    laden_days, boiloff, cost = voyage(route, states, p, speed)
+    laden_days, boiloff, cost = voyage(route, states, p, speed, prices.spot(hub, load_day).price)
     arrival = load_day + timedelta(days=round(laden_days))
     opt = Option(route_id=route.id, origin=origin, dest=route.dest_label, route=route.label,
                  chokepoints=list(route.chokepoints), available=R.is_available(route, states),
