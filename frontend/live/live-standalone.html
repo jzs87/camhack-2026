@@ -2484,7 +2484,7 @@ const API = (() => {
   const side = document.getElementById('historySide');
   let speed = 1;                 // playback speed multiplier (0.5x to 4x), kept across years
   let ev = null, t = 0, playing = false, last = null, raf = 0, shownMonth = -1;
-  let routes = null, dots = [], layers = null, canvas = null, globeOn = false;
+  let routes = null, dots = [], layers = null, canvas = null, globeOn = false, prevView = 'globe';
   const stage = document.querySelector('.stage');
   const onGlobe = () => stage.dataset.view === 'globe' && typeof Globe !== 'undefined';
 
@@ -2504,13 +2504,17 @@ const API = (() => {
     document.body.classList.toggle('mode-2022', on);
     root.hidden = !on; side.hidden = !on;
     if (on) {
-      Flat.live(false); if (typeof Globe !== 'undefined') Globe.live(false);   // the story plays on whichever view is showing
+      Flat.live(false); if (typeof Globe !== 'undefined') Globe.live(false);
+      // opens on the flat map (James, 29 Nov); the Globe button still works during playback
+      prevView = stage.dataset.view || 'globe';
+      document.querySelector('.viewtoggle button[data-view="map"]').click();
       useYear(mode);
       if (!ev) load(); else { renderSide(); mount(); restart(); }
     } else {
       pause(); unmount();
       Flat.live(true);
       if (typeof Globe !== 'undefined') { Globe.live(true); Globe.flyTo(18, -76, 1.05); }   // back to the live view's start
+      document.querySelector(`.viewtoggle button[data-view="${prevView}"]`).click();
       Flat.leaflet().fitBounds([[-40, -225], [58, 145]]);
     }
   }
