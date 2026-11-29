@@ -7,8 +7,9 @@ runs backend.service.Service on it, and writes what each endpoint returns.
 So the field names always match the backend, and the netbacks / explainer
 numbers are real model output on today's market snapshot.
 
-The ships are made up. event_2022.json is hand-written with placeholder
-numbers (the backend has no event logic yet). Never present either as data.
+The ships are made up: never present them as data. This script does NOT
+touch event_2022.json or event_2026.json: those hold the real history
+replays (sourced), and the offline page live-standalone.html uses them.
 """
 from __future__ import annotations
 
@@ -71,46 +72,6 @@ def build_db(path: Path) -> None:
     db.close()
 
 
-def event_2022() -> dict:
-    """Shape from the build plan's contract. EVERY NUMBER IS A PLACEHOLDER."""
-    months = []
-    for i in range(24):
-        y, m = 2021 + i // 12, i % 12 + 1
-        t = i / 23
-        months.append({
-            "month": f"{y}-{m:02d}",
-            "hh": round(3 + 4 * t, 1),
-            "ttf": round(6 + 40 * t, 1),
-            "jkm": round(8 + 30 * t, 1),
-            "jkm_estimated": True,
-            "flows": {"Europe": round(0.3 + 0.35 * min(1, max(0, (i - 13) / 4)), 2),
-                      "Asia": round(0.5 - 0.3 * min(1, max(0, (i - 13) / 4)), 2),
-                      "Other": 0.2},
-        })
-    for mo in months:   # keep shares summing to 1
-        mo["flows"]["Other"] = round(1 - mo["flows"]["Europe"] - mo["flows"]["Asia"], 2)
-    return {
-        "id": "2022",
-        "title": "2022 European energy crisis",
-        "months": months,
-        "routes_by_date": [{"date": "2021-01-01", "panama": "open", "suez": "open", "hormuz": "open"}],
-        "gap_opened": "2022-01",
-        "flows_shifted": "2022-04",
-        "lag_months": 3,
-        "tracks": None,
-        "why": {
-            "lag_months": 3, "gap": 2.4, "gap_total_usd": 1200000000, "estimated": True,
-            "reasons": [
-                {"factor": "Contracts", "effect_months": 2, "effect": 1.6,
-                 "signal": "Spot share of US cargoes was 30% that month"},
-                {"factor": "Decision lag", "effect_months": 1, "effect": 0.8,
-                 "signal": "Cargoes sold 1 to 3 months before loading"},
-            ],
-            "summary": "Possible reasons: ...",
-        },
-    }
-
-
 STATES = ("open", "partial", "restricted", "closed")
 
 
@@ -170,7 +131,6 @@ def main() -> None:
                         write(f"{key}/recommendations_{s['mmsi']}.json", svc.recommendations(s["mmsi"]), compact=True)
                         write(f"{key}/explain_{s['mmsi']}.json", svc.explain(s["mmsi"]), compact=True)
         svc.set_route_states(default)
-    write("event_2022.json", event_2022())
 
 
 if __name__ == "__main__":
