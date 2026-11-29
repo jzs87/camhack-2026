@@ -706,3 +706,8 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
 .pred-note { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink); }
 .pred-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0;
   background: transparent; border: 2px dashed var(--outside); }
+
+/* "How we price a cargo and pick the route" (side panel, opens on click) */
+.howprice ol { margin: 8px 0 6px; padding-left: 20px; font-size: 13px; line-height: 1.45; }
+.howprice li { margin: 0 0 6px; }
+.howprice p { margin: 4px 0 0; font-size: 12px; }

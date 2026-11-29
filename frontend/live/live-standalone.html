@@ -717,6 +717,11 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
 .pred-note { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink); }
 .pred-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0;
   background: transparent; border: 2px dashed var(--outside); }
+
+/* "How we price a cargo and pick the route" (side panel, opens on click) */
+.howprice ol { margin: 8px 0 6px; padding-left: 20px; font-size: 13px; line-height: 1.45; }
+.howprice li { margin: 0 0 6px; }
+.howprice p { margin: 4px 0 0; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -774,6 +779,18 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
         <h2>LNG ships in the model <small id="shipsCount"></small></h2>
         <ul class="ships" id="shipsUs"></ul>
       </section>
+      <details class="sec moresec howprice">
+        <summary>How we price a cargo and pick the route</summary>
+        <ol>
+          <li><b>Buy.</b> US gas costs 1.15 &times; Henry Hub, the usual US export contract price.</li>
+          <li><b>Sell.</b> Europe at TTF minus $0.58 (the ex-ship discount); Asia at JKM, already a delivered price. Egypt (TTF + $1.50) and South Asia (JKM &minus; $0.38) are estimates, and count only for ships already heading there, because they buy by tender.</li>
+          <li><b>When it lands.</b> We use futures for the month the cargo arrives, not today's price, because that is when it is sold.</li>
+          <li><b>Ship it.</b> For every route (direct, Panama, Suez, Cape) and every speed from 14 to 19.5 knots we add up: ship hire ($31k a day, there and back), fuel for the empty trip home, gas that boils off on the way (0.1% a day), port fees, canal tolls, queues or auction slots at restricted chokepoints, war-risk insurance, and interest on the money tied up.</li>
+          <li><b>Pick.</b> Profit = sale &minus; gas cost &minus; shipping, for this ship's cargo (sized from its length and width). The best route is the one with the most profit; closed routes are left out. Change a chokepoint above and every ship is re-priced.</li>
+          <li><b>Ships already at sea</b> are re-priced from where they are now, for the rest of the voyage only.</li>
+        </ol>
+        <p class="muted">All figures are estimates from public prices and sources.</p>
+      </details>
       <details class="sec moresec">
         <summary>Routes from the US Gulf</summary>
         <table class="routes"><thead><tr><th>To</th><th>Route</th><th class="r">nm</th><th>Status</th></tr></thead><tbody id="routesUs"></tbody></table>
