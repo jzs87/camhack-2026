@@ -852,6 +852,7 @@
   // for add-ons (crisis.js): re-read everything after the backend's prices or routes changed
   window.LiveApp = {
     drawShips: () => drawShips(),
+    closeShip: () => select(null),
     async refresh() {
       busy = true;
       try {
