@@ -75,8 +75,9 @@
       if (!original) original = await API.routes();
       // one crisis at a time: clear the last one's shocks and chokepoints first
       await post('/api/prices', { reset: true, ...sc.shocks });
-      const routes = { ...Object.fromEntries(['panama', 'suez', 'hormuz'].map(k => [k, original[k]])), ...sc.routes };
-      await post('/api/routes', routes);
+      // start from today's chokepoints (the server's reset), not whatever a reloaded page found
+      await post('/api/routes', { reset: true, ...sc.routes }).catch(() =>
+        post('/api/routes', { ...Object.fromEntries(['panama', 'suez', 'hormuz'].map(k => [k, original[k]])), ...sc.routes }));
       await window.LiveApp.refresh();
       const after = await snapshot();
       active = sc;
@@ -122,7 +123,8 @@
     running = true; bar.classList.add('busy');
     try {
       await post('/api/prices', { reset: true });
-      if (original) await post('/api/routes', { panama: original.panama, suez: original.suez, hormuz: original.hormuz });
+      await post('/api/routes', { reset: true }).catch(() =>
+        original && post('/api/routes', { panama: original.panama, suez: original.suez, hormuz: original.hormuz }));
       await window.LiveApp.refresh();
       active = null; baseline = null; card.hidden = true;
     } finally {
@@ -143,6 +145,11 @@
     if (!window.LiveApp || !API.base) return;
     clearInterval(wait);
     bar.hidden = false;
+    // A what-if left running (page reloaded or closed mid-scenario) stays on the server for everyone:
+    // offer Reset straight away so the live screen can't quietly show a crisis as today.
+    API.prices().then(st => {
+      if (st && (st.what_if || st.routes_what_if)) bar.querySelector('.cr-reset').hidden = false;
+    }).catch(() => {});
   }, 500);
   setTimeout(() => clearInterval(wait), 30000);
 })();

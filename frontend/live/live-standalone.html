@@ -2644,6 +2644,8 @@ const API = (() => {
       },
       target: 'Europe', other: 'Asia', wrong: 'as',
       hook: ', the month Russia invaded Ukraine',
+      switchMonth: '2022-02', switchText: 'The model switches to Europe.',
+      earlyHook: ', before Russia invaded Ukraine (Feb 2022), on the futures prices known at the time',
       after: p => `For the next months Europe paid far more, yet about ${p}% of US cargoes kept going elsewhere, mostly on long-term contracts and earlier deals.`,
       read: 'from Feb 2022, whenever Europe paid more (blue in the top row), every US cargo should have gone to Europe. The <b class="red">red</b> slices went to Asia anyway, and the bottom row is the extra profit they missed.',
       never: 'Many cargoes are sold months ahead to buyers in Asia who need the gas at home, and ships are booked before prices move. So only part of the fleet can switch when prices change, and that lag is what our tool shows.',
@@ -2658,6 +2660,7 @@ const API = (() => {
       },
       target: 'Asia', other: 'Europe', wrong: 'eu',
       hook: ', after Iran closed the Strait of Hormuz',
+      switchMonth: '2026-04', switchText: 'The model switches to Asia.',
       after: p => `For months Asia paid far more, yet about ${p}% of US cargoes kept going to Europe: contracts and earlier deals, and a longer, dearer trip to Asia with the Panama Canal at capacity.`,
       read: 'from Apr 2026, whenever Asia paid more (orange in the top row), every US cargo should have gone to Asia. The <b class="red">red</b> slices went to Europe anyway, and the bottom row is the extra profit they missed.',
       never: 'Many cargoes are sold months ahead under contracts, and ships are booked before prices move. With Panama at capacity the trip to Asia also got longer and dearer, which the model counts. So only part of the fleet can switch, and that lag is what our tool shows.',
@@ -2665,7 +2668,20 @@ const API = (() => {
       othTag: 'Other places<br><small>Egypt, Latin America · no price in the model</small>',
     },
   };
-  let year = '2022', C = CFG[year], EVENTS = C.events;
+  let year = '2022', C = CFG[year], EVENTS = C.events, HOOK = C.hook, READ = C.read;
+  // The notes and story assume the standard model's switch month. Advanced pricing (no hindsight,
+  // PRICING=advanced) can switch in a different month: keep the history notes, but put "the model
+  // switches" in the month it really did, and don't tie it to an event it didn't coincide with.
+  function fitStory() {
+    EVENTS = C.events; HOOK = C.hook; READ = C.read;
+    if (!ev || !ev.gap_opened || !C.switchMonth || ev.gap_opened === C.switchMonth) return;
+    EVENTS = {};
+    for (const [m, e] of Object.entries(C.events)) EVENTS[m] = { ...e, text: e.text.replace(C.switchText, '').trim() };
+    const basis = ev.basis === 'futures' ? ' (on the futures prices known at the time)' : '';
+    EVENTS[ev.gap_opened] = { at: C.events[C.switchMonth].at, text: `The model switches to ${C.target}${basis}.` };
+    HOOK = ev.gap_opened < C.switchMonth && C.earlyHook ? C.earlyHook : '';
+    READ = C.read.replace(label(C.switchMonth), label(ev.gap_opened));
+  }
   const cache = {};
   const PER = 2;                 // cargoes per dot
   const SEC_PER_MONTH = 2.24;    // playback speed at 1x (5/8 of the original 1.4 s per month)
@@ -2725,6 +2741,7 @@ const API = (() => {
     year = y; C = CFG[y]; EVENTS = C.events;
     const c = cache[y] || {};
     ev = c.ev || null; dots = c.dots || []; mxCache = 0;
+    fitStory();
   }
 
   async function load() {
@@ -2746,6 +2763,7 @@ const API = (() => {
     if (y !== year) return;   // switched year while loading
     if (!e || !e.months || !e.months.length || !routes.eu || !routes.as) { root.innerHTML = `<div class="h-top"><p class="h-loading">No ${y} data yet.</p></div>`; return; }
     ev = e; mxCache = 0;
+    fitStory();
     buildDots();
     cache[y] = { ev, dots };
     renderSide();
@@ -3045,7 +3063,7 @@ const API = (() => {
         </div>
         <div id="hChart"></div>
         <details class="h-how"><summary>How to read this chart</summary>
-        <p class="h-read"><b>How to read it:</b> ${C.read}</p>
+        <p class="h-read"><b>How to read it:</b> ${READ}</p>
         <p class="h-read"><b>Why is it never 100%?</b> ${C.never}</p>
         </details>
       </div>`;
@@ -3133,8 +3151,10 @@ const API = (() => {
         ${stat(`$${(lot.avg_gap || 0).toFixed(2)}`, `more per MMBtu in ${C.target}, on average`)}
         ${stat(`${Math.round((lot.avg_share_elsewhere || 0) * 100)}%`, `of US cargoes still went elsewhere, ${label(lot.from)} to ${label(lot.to)}`)}
       </div>` : ''}
-      ${lot && lot.no_hindsight ? `<p class="h-nhside"><b>Without hindsight: about ${nhv(lot.no_hindsight)}.</b> The total above prices each cargo at its arrival month, which nobody knew when it loaded. Using only ${nhBasis(lot.no_hindsight)}, and counting the months that rule got wrong as losses, it's about ${nhv(lot.no_hindsight)} over the same months.${lot.no_hindsight.strict_usd != null ? ` If the Asian price is taken from the month before loading instead, it's ${nhv({ usd: lot.no_hindsight.strict_usd })}: being even a few weeks out of date changes the answer.` : ''} Estimate.</p>` : ''}
-      <p class="h-story">${ev.gap_opened ? `The model switched to <b class="${C.target === 'Europe' ? 'eu' : 'as'}">${C.target}</b> in <b>${label(ev.gap_opened)}</b>${C.hook}.` : ''}
+      ${ev.basis_note ? `<p class="h-nhside">${esc(ev.basis_note)}</p>` : ''}
+      ${ev.basis === 'futures' ? `<p class="h-nhside"><b>No hindsight.</b> These figures use only the futures prices a trader could see when each cargo loaded, not the prices that turned out at arrival. Estimate.</p>` : ''}
+      ${lot && lot.no_hindsight && ev.basis !== 'futures' ? `<p class="h-nhside"><b>Without hindsight: about ${nhv(lot.no_hindsight)}.</b> The total above prices each cargo at its arrival month, which nobody knew when it loaded. Using only ${nhBasis(lot.no_hindsight)}, and counting the months that rule got wrong as losses, it's about ${nhv(lot.no_hindsight)} over the same months.${lot.no_hindsight.strict_usd != null ? ` If the Asian price is taken from the month before loading instead, it's ${nhv({ usd: lot.no_hindsight.strict_usd })}: being even a few weeks out of date changes the answer.` : ''} Estimate.</p>` : ''}
+      <p class="h-story">${ev.gap_opened ? `The model switched to <b class="${C.target === 'Europe' ? 'eu' : 'as'}">${C.target}</b> in <b>${label(ev.gap_opened)}</b>${HOOK}.` : ''}
         ${lot ? ` ${C.after(Math.round(lot.avg_share_elsewhere * 100))}` : ''}</p>
       <details class="h-more"><summary>What about other places, and how is it worked out?</summary>
       <div class="h-note2"><b>What about other places?</b> ${C.others}</div>
@@ -3297,8 +3317,9 @@ const API = (() => {
       if (!original) original = await API.routes();
       // one crisis at a time: clear the last one's shocks and chokepoints first
       await post('/api/prices', { reset: true, ...sc.shocks });
-      const routes = { ...Object.fromEntries(['panama', 'suez', 'hormuz'].map(k => [k, original[k]])), ...sc.routes };
-      await post('/api/routes', routes);
+      // start from today's chokepoints (the server's reset), not whatever a reloaded page found
+      await post('/api/routes', { reset: true, ...sc.routes }).catch(() =>
+        post('/api/routes', { ...Object.fromEntries(['panama', 'suez', 'hormuz'].map(k => [k, original[k]])), ...sc.routes }));
       await window.LiveApp.refresh();
       const after = await snapshot();
       active = sc;
@@ -3344,7 +3365,8 @@ const API = (() => {
     running = true; bar.classList.add('busy');
     try {
       await post('/api/prices', { reset: true });
-      if (original) await post('/api/routes', { panama: original.panama, suez: original.suez, hormuz: original.hormuz });
+      await post('/api/routes', { reset: true }).catch(() =>
+        original && post('/api/routes', { panama: original.panama, suez: original.suez, hormuz: original.hormuz }));
       await window.LiveApp.refresh();
       active = null; baseline = null; card.hidden = true;
     } finally {
@@ -3365,6 +3387,11 @@ const API = (() => {
     if (!window.LiveApp || !API.base) return;
     clearInterval(wait);
     bar.hidden = false;
+    // A what-if left running (page reloaded or closed mid-scenario) stays on the server for everyone:
+    // offer Reset straight away so the live screen can't quietly show a crisis as today.
+    API.prices().then(st => {
+      if (st && (st.what_if || st.routes_what_if)) bar.querySelector('.cr-reset').hidden = false;
+    }).catch(() => {});
   }, 500);
   setTimeout(() => clearInterval(wait), 30000);
 })();

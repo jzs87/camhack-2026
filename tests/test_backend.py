@@ -593,3 +593,13 @@ def test_offline_2022_replay_is_real_not_placeholder():
     assert 8.5 < total < 10.0, f"2022 profit missed is {total:.2f}bn, expected about 9.3bn"
     src = (Path(__file__).resolve().parent.parent / "mock" / "make_mocks.py").read_text()
     assert "event_2022.json" not in src.split('"""', 2)[-1], "make_mocks must not write the 2022 replay"
+
+
+def test_route_reset_goes_back_to_todays_states(svc):
+    today = svc.get_route_states()
+    assert svc.price_status()["routes_what_if"] is False
+    svc.set_route_states({"hormuz": "closed", "panama": "closed"})
+    assert svc.price_status()["routes_what_if"] is True
+    assert svc.set_route_states({"reset": True, "suez": "closed"}) == {**today, "suez": "closed"}
+    assert svc.set_route_states({"reset": True}) == today
+    assert svc.price_status()["routes_what_if"] is False
