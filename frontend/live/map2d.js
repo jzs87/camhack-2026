@@ -197,13 +197,13 @@ const Flat = (() => {
         }
         const icon = L.divIcon({
           className: '', iconSize: [0, 0],
-          html: `<button type="button" class="g-ship${sh.selected ? ' sel' : ''}${sh.estimated ? ' est' : ''}" style="--c:${sh.color};--hd:${sh.heading || 0}deg" aria-label="${esc(sh.title || sh.name)}" title="${esc(sh.title || sh.name)}">${HULL}</button><span class="ship-name${sh.selected ? ' sel' : ''}">${esc(sh.name)}${sh.sub ? '<small>' + esc(sh.sub) + '</small>' : ''}</span>`,
+          html: `<button type="button" class="g-ship${sh.selected ? ' sel' : ''}${sh.estimated ? ' est' : ''}" style="--c:${sh.color};--hd:${sh.heading || 0}deg" aria-label="${esc(sh.title || sh.name)}" title="${esc(sh.title || sh.name)}">${HULL}</button><span class="ship-name${sh.selected ? ' sel' : ''}${sh.quiet ? ' quiet' : ''}">${esc(sh.name)}${sh.sub ? '<small>' + esc(sh.sub) + '</small>' : ''}</span>`,
         });
         const m = L.marker([sh.lat, sh.lon + off], { icon, keyboard: false, zIndexOffset: sh.selected ? 1000 : 0,
                                                      ...(sh.selected ? { pane: 'selship' } : {}) }).addTo(shipLayer);
         m.on('click', () => onClick && onClick(sh.mmsi));
-        shipMarkers.push({ m, selected: sh.selected, nameW: Math.max(sh.name.length * (sh.selected ? 8.5 : 7.2), (sh.sub || '').length * 5.6) + 6,
-                           nameH: sh.sub ? 28 : 16 });
+        shipMarkers.push({ m, selected: sh.selected, nameW: sh.quiet ? 0 : Math.max(sh.name.length * (sh.selected ? 8.5 : 7.2), (sh.sub || '').length * 5.6) + 6,
+                           nameH: sh.quiet ? 0 : sh.sub ? 28 : 16 });
       }));
       declutter();
     },

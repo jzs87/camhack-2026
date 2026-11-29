@@ -160,9 +160,13 @@ ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .tag-est { color: var(--ink); border: 1px dashed var(--muted); }
 .tag-div { color: var(--bg); background: var(--agree); }
 /* estimated position: hollow, faded hull and a second label line */
-.g-ship.est .hull .h { fill: rgba(10,24,33,.6); stroke: var(--c); stroke-width: 1.6; stroke-dasharray: 2 1.5; }
+.g-ship.est .hull .h { fill: var(--c); fill-opacity: .35; stroke: var(--c); stroke-width: 1.2; }
 .g-ship.est .hull .t, .g-ship.est .hull .b { opacity: .35; }
-.g-ship.est { opacity: .8; }
+.g-ship.est { opacity: .75; transform-origin: center; }
+.g-ship.est:hover, .g-ship.est.sel { opacity: 1; }
+/* estimated and predicted ships stay unlabelled until hovered or opened (app.js drawShips: quiet) */
+.ship-name.quiet { display: none; }
+.g-lbl:hover .ship-name.quiet, .leaflet-marker-icon:hover .ship-name.quiet { display: block; }
 .ship-name small { display: block; font: 500 10px var(--f-body); letter-spacing: 0; text-transform: none; color: var(--muted); text-align: center; }
 .facts .wide { grid-column: 1 / -1; }
 .facts .wide dd { font-weight: 400; font-size: 13px; color: var(--muted); }
