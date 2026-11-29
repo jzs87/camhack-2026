@@ -36,7 +36,7 @@ The badge in the top right says which source is in use. Chrome may ask to allow 
 - `config.js`: the backend address
 - `api.js`: one function per endpoint; mock files or real API, same JSON either way
 - `places.js`: terminals (copied from `backend/ais_lng_test.py`), destinations, chokepoint label positions
-- `app.js`: map and side panel
+- `app.js`: map, side panel, and the box that opens beside a ship you click
 - `style.css`: projector-first styling
 
 ## Next

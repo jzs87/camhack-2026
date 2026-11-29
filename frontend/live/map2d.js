@@ -275,6 +275,12 @@ const Flat = (() => {
       emphasized = id || null;
       Object.keys(lines).forEach(styleRoute);
     },
+    // screen position of a point, on the copy of the world nearest the centre (app.js pins the open
+    // ship's box beside it); on = inside the map
+    project(lat, lon) {
+      const c = map.getCenter().lng, p = map.latLngToContainerPoint([lat, lon + 360 * Math.round((c - lon) / 360)]), sz = map.getSize();
+      return { x: p.x, y: p.y, on: p.x >= 0 && p.y >= 0 && p.x <= sz.x && p.y <= sz.y };
+    },
     flyTo(lat, lon, close) {
       const z = Math.max(map.getZoom(), close ? 6.5 : 4);
       const cur = map.getCenter().lng;
