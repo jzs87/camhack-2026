@@ -103,9 +103,11 @@
       if (!priced && !d.always) return;
       const cls = destCls(d.dest) || 'as';
       places.push({ lat: d.at[0], lon: d.at[1], dot: 'dest ' + cls,
-                    html: priced ? `${esc(d.dest)} · ${esc(d.hub)}${d.tender ? ' · est.' : ''}` : esc(d.dest), cls, dir: d.tender ? 'bottom' : 'top',
+                    // tender labels kept short so they clear the Suez and Hormuz labels; details on hover
+                    html: !d.tender ? `${esc(d.dest)} · ${esc(d.hub)}` : priced ? `${esc(d.short || d.dest)} · est.` : esc(d.short || d.dest),
+                    cls, dir: d.tender ? 'bottom' : 'top',
                     title: !priced ? `${d.dest} (${d.port}): not priced by this backend (update and restart it, or EXTRA_DESTINATIONS is 0).`
-                      : d.tender ? `${d.dest} (${d.port}): tender market. Buys a limited number of cargoes; priced as an estimate.` : undefined });
+                      : d.tender ? `${d.dest} (${d.port}): tender market, priced at ${d.price} (estimate). Buys a limited number of cargoes, so it only counts for ships already heading there.` : undefined });
     });
     PLACES.chokepoints.forEach(c => {
       const st = states[c.id] || 'open';
