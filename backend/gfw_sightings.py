@@ -126,14 +126,134 @@ def probe(g: GFW, out: Path) -> None:
     print(f"Done. Files are in {out}. Tell Claude the probe finished.")
 
 
+# ---------- fetch: which LNG carriers were where, along the US routes ----------
+
+TILE_DEG = 10
+ROUTE_IDS = ("usg_eu_atlantic", "usg_asia_panama", "usg_asia_cape", "usg_asia_suez")
+# An LNG carrier, from GFW's identity data: a tanker 255-305 m long that can do 18+ knots
+# (oil tankers that size, Suezmaxes, top out around 15-16 knots), or "LNG" in the name.
+LNG_LEN_M = (255, 305)
+LNG_MIN_MAX_SPEED_KN = 18.0
+MIN_MEAN_SPEED_KN = 11.0     # in the tile data: slower ships are waiting or are not laden LNG carriers
+
+
+def wrap(lon: float) -> float:
+    return (lon + 180) % 360 - 180
+
+
+def route_tiles() -> list[tuple[int, int]]:
+    """South-west corners (lat, lon) of the TILE_DEG squares the US routes pass through."""
+    from engine import routes as R
+    tiles = set()
+    for r in R.ROUTES:
+        if r.id not in ROUTE_IDS:
+            continue
+        wp = r.waypoints
+        for (a, b), (c, d) in zip(wp, wp[1:]):
+            n = max(2, int(max(abs(c - a), abs(d - b)) / 2) + 1)
+            for k in range(n + 1):
+                la, lo = a + (c - a) * k / n, wrap(b + (d - b) * k / n)
+                tiles.add((int((la // TILE_DEG) * TILE_DEG), int((lo // TILE_DEG) * TILE_DEG)))
+    return sorted(tiles)
+
+
+def tile_geojson(la: int, lo: int) -> dict:
+    a, b, c, d = lo, la, lo + TILE_DEG, la + TILE_DEG
+    return {"type": "Polygon", "coordinates": [[[a, b], [c, b], [c, d], [a, d], [a, b]]]}
+
+
+def rows_of(body) -> list[dict]:
+    out = []
+    for e in (body or {}).get("entries", []) if isinstance(body, dict) else []:
+        for v in e.values():
+            if isinstance(v, list):
+                out.extend(x for x in v if isinstance(x, dict))
+    return out
+
+
+def is_lng(ident: dict, name: str, known: set[str]) -> tuple[bool, str]:
+    if name and (name.upper() in known or "LNG" in name.upper().split()):
+        return True, "name"
+    c = (ident.get("combinedSourcesInfo") or [{}])[0]
+    first = lambda k: (c.get(k) or [{}])[0].get("value")
+    length, vmax = first("bestLengthM"), first("maxSpeedKn")
+    if length and vmax and LNG_LEN_M[0] <= length <= LNG_LEN_M[1] and vmax >= LNG_MIN_MAX_SPEED_KN:
+        return True, f"tanker {length:.0f} m, up to {vmax:.1f} kn"
+    return False, ""
+
+
+def fetch(g: GFW, out: Path, days: int) -> None:
+    from backend.service import DATA
+    known = set()
+    names_file = DATA / "lng_carriers.txt"
+    if names_file.exists():
+        known = {l.split("#")[0].strip().upper() for l in names_file.read_text().splitlines()
+                 if l.split("#")[0].strip()}
+    end = datetime.now(timezone.utc).date() - timedelta(days=2)       # GFW stops ~96 h back; asking further is harmless
+    start = end - timedelta(days=days)
+    dr = f"{start.isoformat()},{end.isoformat()}"
+    tiles = route_tiles()
+    print(f"Fetching {len(tiles)} squares of {TILE_DEG} degrees along the US routes, {dr}. One at a time, so a few minutes.")
+    seen: dict[str, dict] = {}
+    raw = []
+    for i, (la, lo) in enumerate(tiles, 1):
+        st, body = g.call("/4wings/report", [
+            ("datasets[0]", PRESENCE), ("format", "JSON"), ("temporal-resolution", "ENTIRE"),
+            ("spatial-aggregation", "true"), ("group-by", "VESSEL_ID"), ("date-range", dr)],
+            body={"geojson": tile_geojson(la, lo)})
+        if st != 200:   # ENTIRE not allowed? fall back to daily rows
+            st, body = g.call("/4wings/report", [
+                ("datasets[0]", PRESENCE), ("format", "JSON"), ("temporal-resolution", "DAILY"),
+                ("spatial-aggregation", "true"), ("group-by", "VESSEL_ID"), ("date-range", dr)],
+                body={"geojson": tile_geojson(la, lo)})
+        rows = rows_of(body) if st == 200 else []
+        tankers = [r for r in rows if (r.get("geartype") or "").upper() == "TANKER"
+                   and (r.get("speed") or 0) >= MIN_MEAN_SPEED_KN]
+        for r in tankers:
+            raw.append({"tile": [la, lo], **{k: r.get(k) for k in (
+                "vesselId", "mmsi", "imo", "shipName", "flag", "date", "entryTimestamp", "exitTimestamp",
+                "hours", "speed")}})
+            seen.setdefault(r.get("vesselId"), {"mmsi": r.get("mmsi"), "name": r.get("shipName")})
+        print(f"  [{i}/{len(tiles)}] {la:+d},{lo:+d}: HTTP {st}, {len(rows)} ships, {len(tankers)} moving tankers")
+    print(f"{len(seen)} moving tankers in all. Checking which are LNG carriers...")
+    ident_out = {}
+    for j, (vid, v) in enumerate(seen.items(), 1):
+        st, body = g.call("/vessels/search", [("query", str(v["mmsi"] or v["name"])), ("datasets[0]", IDENTITY),
+                                               ("limit", "3")])
+        ents = body.get("entries", []) if st == 200 and isinstance(body, dict) else []
+        ident = next((e for e in ents if any(x.get("id") == vid for x in e.get("selfReportedInfo", []))),
+                     ents[0] if ents else {})
+        ok, why = is_lng(ident, v["name"] or "", known)
+        c = (ident.get("combinedSourcesInfo") or [{}])[0]
+        ident_out[vid] = {"lng": ok, "why": why, "name": v["name"], "mmsi": v["mmsi"],
+                          "length_m": (c.get("bestLengthM") or [{}])[0].get("value"),
+                          "max_speed_kn": (c.get("maxSpeedKn") or [{}])[0].get("value"),
+                          "gt": (c.get("bestTonnageGt") or [{}])[0].get("value")}
+        if j % 25 == 0:
+            print(f"  checked {j}/{len(seen)}, LNG so far: {sum(x['lng'] for x in ident_out.values())}")
+    lng = {k for k, v in ident_out.items() if v["lng"]}
+    result = {"fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "date_range": dr,
+              "tile_deg": TILE_DEG, "source": "Global Fishing Watch, public-global-presence (AIS from satellites and shore)",
+              "vessels": {k: v for k, v in ident_out.items()},
+              "rows": [r for r in raw if r["vesselId"] in lng]}
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "sightings.json").write_text(json.dumps(result, indent=1))
+    (out / "all_tankers.json").write_text(json.dumps({"rows": raw, "vessels": ident_out}, indent=1))
+    print(f"Done: {len(lng)} LNG carriers found, saved to {out / 'sightings.json'}. Tell Claude it finished.")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("stage", choices=["probe"])
+    ap.add_argument("stage", choices=["probe", "fetch"])
     ap.add_argument("--out", default=str(DEFAULT_OUT))
+    ap.add_argument("--days", type=int, default=5, help="days of GFW data to read (fetch)")
     args = ap.parse_args()
     g = GFW(token())
+    out = Path(args.out).expanduser()
     if args.stage == "probe":
-        probe(g, Path(args.out).expanduser())
+        probe(g, out)
+    else:
+        fetch(g, out, args.days)
 
 
 if __name__ == "__main__":
