@@ -305,7 +305,7 @@ table.routes { width: 100%; border-collapse: collapse; font-size: 14px; }
 .nb tr.tender td { opacity: .6; }
 .nb tr.tender.mine td { opacity: 1; }
 .nb .ttag { font: 600 9.5px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--faint); border-radius: 3px; padding: 0 3px; margin-left: 4px; vertical-align: 1px; }  /* neutral: amber means Restricted */
-.lbl.term { font-size: 12px; color: var(--us); border-color: transparent; background: transparent; text-shadow: 0 0 3px #000, 0 0 3px #000; padding: 0 4px; }
+.lbl.term { border-color: #fff; color: #fff; }   /* boxed like the destination labels, in white */
 /* chokepoint labels: a box in the state's colour */
 .lbl.choke { border-width: 2px; background: rgba(10,24,33,.92); padding: 3px 9px; }
 button.lbl.choke { cursor: pointer; pointer-events: auto; line-height: 1.4; }
