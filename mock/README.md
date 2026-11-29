@@ -2,7 +2,7 @@
 
 Example responses for every endpoint in the build plan's JSON contract, so the UI can be built before the backend is live.
 
-**The ships are made up** (names start with `EXAMPLE`, MMSIs start with `999`). The netbacks and "why" cards are real model output for those ships on the 28 Nov market snapshot. `event_2022.json` is hand-written with **placeholder numbers**: never show it as data.
+**The ships are made up** (names start with `EXAMPLE`, MMSIs start with `999`). The netbacks and "why" cards are real model output for those ships on the 28 Nov market snapshot. `event_2022.json` and `event_2026.json` are the real history replays (sourced). `make_mocks` doesn't touch them.
 
 | File | Endpoint |
 |---|---|

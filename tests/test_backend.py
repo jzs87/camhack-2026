@@ -581,3 +581,14 @@ def test_predict_ships_bound_for_gibraltar_go_to_mediterranean_europe():
     out = predict({"tile_deg": 10, "rows": rows, "vessels": {}}, datetime(2026, 11, 28, 2, tzinfo=timezone.utc))
     assert len(out) == 1 and out[0]["dest"] == "Europe" and out[0]["route"].startswith("Mediterranean")
     assert out[0]["lon"] < 28
+
+
+def test_offline_2022_replay_is_real_not_placeholder():
+    import json
+    from pathlib import Path
+    ev = json.loads((Path(__file__).resolve().parent.parent / "mock" / "event_2022.json").read_text())
+    assert ev.get("sources"), "mock/event_2022.json lost its sources: was it overwritten with placeholders?"
+    total = sum(m.get("left_usd") or 0 for m in ev["months"]) / 1e9
+    assert 8.5 < total < 10.0, f"2022 profit missed is {total:.2f}bn, expected about 9.3bn"
+    src = (Path(__file__).resolve().parent.parent / "mock" / "make_mocks.py").read_text()
+    assert "event_2022.json" not in src.split('"""', 2)[-1], "make_mocks must not write the 2022 replay"
