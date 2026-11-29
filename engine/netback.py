@@ -98,14 +98,15 @@ def voyage(route: R.Route, states: dict[str, str], p: Params,
     v = speed or p.speed_kn
     k = (v / p.speed_kn) ** 3
     laden_day = p.charter_per_day + p.boiloff_per_day * p.cargo_mmbtu * (price or 0.0)
-    wait, laden_fees, _ = R.passage(route.chokepoints, states, laden_day)
+    wait, laden_fees, _ = R.passage(route.chokepoints, states, laden_day, route_id=route.id)
     sea_days = route.distance_nm / (v * 24)
     laden_days = sea_days + wait
     boiloff = p.boiloff_per_day * (sea_days * max(1.0, k) + wait)
     # Empty on the way back, so only charter vs fuel matters: the cheapest speed solves
     # d/dv [(charter + fuel (v/v0)^3) / v] = 0  ->  v = v0 (charter / (2 fuel))^(1/3)
     vb = ballast_speed(p)
-    home_wait, home_fees, _ = R.passage(route.chokepoints, states, p.charter_per_day, home=True)
+    home_wait, home_fees, _ = R.passage(route.chokepoints, states, p.charter_per_day, home=True,
+                                        route_id=route.id)
     ballast_sea = route.distance_nm / (vb * 24)
     ballast_days = (ballast_sea + home_wait) if p.return_leg else 0.0
     ballast_fuel = p.fuel_per_day * (ballast_sea * (vb / p.speed_kn) ** 3 + home_wait) if p.return_leg else 0.0

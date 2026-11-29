@@ -20,13 +20,18 @@ STATES = (OPEN, PARTIAL, RESTRICTED, CLOSED)   # partial = partly restricted (mi
 class Chokepoint:
     id: str
     name: str
-    fee_usd: float          # per transit (illustrative)
-    wait_days: float        # normal waiting time per transit (illustrative)
+    fee_usd: float          # toll per transit, laden
+    wait_days: float        # normal waiting time per transit
+    home_fee_usd: float | None = None   # toll per transit in ballast (default: same as laden)
 
 
 CHOKEPOINTS: dict[str, Chokepoint] = {
-    "panama": Chokepoint("panama", "Panama Canal", 500_000, 2.0),
-    "suez": Chokepoint("suez", "Suez Canal and Red Sea", 600_000, 1.0),
+    # Panama, 174k m3 LNG carrier, ACP tariff from 1 Jan 2025: $300k + $2.05/m3 laden = $656.7k;
+    # ballast pays 85% = $558.2k. Normal wait about 2 days (Argus Feb 2026, Lloyd's List Mar 2026).
+    "panama": Chokepoint("panama", "Panama Canal", 656_700, 2.0, 558_200),
+    # Suez, LNG carrier: about $0.80m laden / $0.68m ballast after the SCA raised the LNG surcharge
+    # to 19% from 15 Jul 2026 (Splash247). Estimate: assumes ~100k Suez net tonnage. ~1 day in convoy.
+    "suez": Chokepoint("suez", "Suez Canal and Red Sea", 800_000, 1.0, 680_000),
     "hormuz": Chokepoint("hormuz", "Strait of Hormuz", 0, 0.0),
 }
 
@@ -36,6 +41,13 @@ CHOKEPOINTS: dict[str, Chokepoint] = {
 # The model takes whichever costs less for that leg, valuing a day at charter rate (+ the cargo
 # boiling off when laden). "closed" means no ship can use the route at all.
 HULL_VALUE_USD = 225_000_000   # 175k m3 LNG carrier: ADNOC L&S ordered four for ~$900m (World Oil, 10 Jul 2026)
+# Model assumption, not a quoted price: what it takes for the model to avoid restricted Suez the way
+# real LNG carriers do, even at crisis charter rates ($5m per round trip; without it the model would
+# send Qatari cargoes through the Red Sea once charter tops ~$120k/day). Per crossing.
+SUEZ_AVOIDANCE_USD = 2_500_000
+# Toll rebates by route: the SCA's 75% rebate for LNG carriers bound for Port Klang and east, laden and
+# ballast (GAC; extended to 30 Jun 2026, renewal to Jun 2027 reported but unconfirmed).
+TOLL_REBATES = {"usg_asia_suez": {"suez": 0.75}}
 
 LEVELS = {
     OPEN: {
@@ -45,20 +57,26 @@ LEVELS = {
         "hormuz": ((0.0, 0.002 * HULL_VALUE_USD, "peacetime war-risk cover"),),
     },
     PARTIAL: {
-        # Panama, Apr 2026: average waits 5.5-6.3 days by direction; slot auctions averaged up to
-        # $1.7m (Lloyd's List). At ~4 extra days, queueing is cheaper than a slot.
-        "panama": ((4.0, 0.0, "queue"), (0.0, 1_700_000.0, "auction slot")),
+        # Panama, Mar-May 2026 (canal full at 36-38 transits/day): unbooked waits 5.5-6.1 days
+        # (Lloyd's List, Apr 2026). Neopanamax auctions averaged $385k over Mar-Apr, peak weekly
+        # average $1.7m (Argus, week to 17 Apr): $0.8m central. Queueing is cheaper either way.
+        "panama": ((4.0, 0.0, "queue"), (0.0, 800_000.0, "auction slot")),
         # Red Sea, Sep 2026: tankers with no Saudi link pay 0.2-0.3% of value (Reuters).
         "suez": ((0.0, 0.0025 * HULL_VALUE_USD, "war-risk cover"),),
         # Hormuz, late Mar-Apr 2026: premiums eased to about 1% (0.8% for some transits).
         "hormuz": ((0.0, 0.01 * HULL_VALUE_USD, "war-risk cover"),),
     },
     RESTRICTED: {
-        # Panama, Sep 2026: ships without a booked slot waited 17 days vs 2 in February (Argus via
-        # Bloomberg/OilPrice); auctions averaged above $1m in August. Laden buys a slot, empty queues.
-        "panama": ((15.0, 0.0, "queue"), (0.0, 1_000_000.0, "auction slot")),
-        # Red Sea: Bab al-Mandeb war-risk cover 0.5% of value (S&P Global via Al Jazeera, 23 Jul 2026).
-        "suez": ((0.0, 0.005 * HULL_VALUE_USD, "war-risk cover"),),
+        # Panama, Aug-Oct 2026 (drought + Hormuz demand, Neopanamax cut to 9/day): waits 8.5-17 days,
+        # but by direction: <4 days southbound (laden US -> Asia) vs >10 northbound in Aug 2026. So
+        # +8 days laden, +11 empty heading back (HOME_WAIT_DAYS). Neopanamax slots averaged ~$2.5m in
+        # Aug (Argus; the ~$1m figure was the smaller Panamax locks). Record $5.3m (LPG, 1 Sep).
+        "panama": ((8.0, 0.0, "queue"), (0.0, 2_500_000.0, "auction slot")),
+        # Red Sea: Bab al-Mandeb war-risk cover 0.5% of value per crossing (Marsh via S&P Global /
+        # Al Jazeera, Jul 2026; range 0.5-1%), plus an avoidance cost: almost no LNG carrier has
+        # passed Bab el-Mandeb since Jan 2024 (one in Feb 2025, one in Jul 2026), because owners,
+        # charterers and crews refuse it. See SUEZ_AVOIDANCE_USD.
+        "suez": ((0.0, 0.005 * HULL_VALUE_USD + SUEZ_AVOIDANCE_USD, "war-risk cover and avoidance cost"),),
         # Hormuz war-risk cover: 7.5% central, range 5-10%: Marsh 7.5-10% (Jul 2026), brokers to the FT
         # 6-10% (Oct), Wood Mackenzie "as much as 5%, sometimes higher" (25 Nov 2026). Plus a queue:
         # 1 day laden on the way out of the Gulf; 4 days empty waiting east of the strait to come in
@@ -70,11 +88,13 @@ LEVELS = {
 RESTRICTED_OPTIONS = LEVELS[RESTRICTED]
 # Waits that differ on the ballast trip back (`home`). On Qatari routes the laden leg leaves the Gulf
 # and the ballast leg enters it, and the Hormuz queue is ships waiting outside to come in.
-HOME_WAIT_DAYS = {RESTRICTED: {"hormuz": 4.0}}
+HOME_WAIT_DAYS = {RESTRICTED: {"hormuz": 4.0, "panama": 11.0}}   # replaces only the queueing option
 # One Hormuz policy (about 7 days) covers the ship in and out of the Gulf: charged once per round trip.
 ONE_POLICY_PER_ROUND_TRIP = {"hormuz"}
 SOURCES = {
     OPEN: {
+        "panama": "https://pancanal.com/en/maritime-services/maritime-tariff/",
+        "suez": "https://splash247.com/suez-canal-to-impose-steeper-transit-charges-from-mid-july/",
         "hormuz": "https://www.insurancejournal.com/news/international/2026/03/06/860842.htm",
     },
     PARTIAL: {
@@ -83,8 +103,8 @@ SOURCES = {
         "hormuz": "https://ibtimes.com.au/strait-hormuz-war-risk-insurance-costs-soar-millions-per-transit-amid-ongoing-middle-east-tensions-1866519",
     },
     RESTRICTED: {
-        "panama": "https://www.nakedcapitalism.com/2026/09/global-shipping-costs-explode-as-hormuz-disruptions-hit-key-trade-routes.html",
-        "suez": "https://www.aljazeera.com/economy/2026/7/23/how-shipping-insurance-rates-are-rising-as-hormuz-bab-al-mandeb-shut-down",
+        "panama": "https://www.argusmedia.com/en/news-and-insights/latest-market-news/2868137-panama-canal-tightens-transit-capacity-with-slot-cuts",
+        "suez": "https://www.lloydslistintelligence.com/resources/blog/red-sea-brief---12-november-2026",
         "hormuz": "https://boereport.com/2026/11/25/qatar-lng-exports-hit-post-war-high-despite-rising-insurance-costs/",
     },
 }
@@ -92,13 +112,13 @@ RESTRICTED_SOURCES = {**SOURCES[RESTRICTED],
                       "hull_value": "https://worldoil.com/news/2026/7/10/adnoc-l-s-orders-four-lng-carriers-to-expand-global-shipping-fleet/"}
 # One line per chokepoint and state, for the UI and the judges.
 STATE_NOTES = {
-    "panama": {OPEN: "Open: about 2 days, $500k toll",
-               PARTIAL: "Partly restricted: busy canal. Queue about 6 days (April 2026 level)",
-               RESTRICTED: "Restricted: slot shortage. Queue about 17 days, or buy a slot (~$1m) and cross in 2",
+    "panama": {OPEN: "Open: about 2 days, toll ~$0.66m laden / $0.56m empty",
+               PARTIAL: "Partly restricted: busy canal. Queue about 6 days, or buy a slot (~$0.8m) (spring 2026 level)",
+               RESTRICTED: "Restricted: drought and slot cuts. Queue about 10 days laden heading south, 13 empty heading north, or buy a slot (~$2.5m)",
                CLOSED: "Closed: no transits, ships go round"},
-    "suez": {OPEN: "Open: about 1 day, $600k toll",
+    "suez": {OPEN: "Open: about 1 day, toll ~$0.8m laden / $0.68m empty (75% rebate for cargoes to Asia)",
              PARTIAL: "Partly restricted: some attack risk. War-risk cover ~0.25% of ship value (~$0.6m) per crossing",
-             RESTRICTED: "Restricted: attack risk in the Red Sea. Open, but war-risk cover ~0.5% of ship value (~$1.1m) per crossing",
+             RESTRICTED: "Restricted: attacks in the Red Sea. War-risk cover ~0.5% of ship value (~$1.1m) per crossing, plus an avoidance cost: almost no LNG carrier has used it since Jan 2024",
              CLOSED: "Closed: no transits, ships go via the Cape"},
     "hormuz": {OPEN: "Open: no toll, no wait. Peacetime war-risk cover ~0.2% of ship value (~$0.45m) per trip into the Gulf",
                PARTIAL: "Partly restricted: tension. War-risk cover ~1% of ship value (~$2.3m) per trip into the Gulf",
@@ -116,7 +136,7 @@ def state_source(chokepoint: str, state: str) -> str | None:
 
 
 def passage(chokepoints, states: dict[str, str], day_cost: float = 0.0,
-            home: bool = False) -> tuple[float, float, list[str]]:
+            home: bool = False, route_id: str | None = None) -> tuple[float, float, list[str]]:
     """(wait days, fees, choices) through `chokepoints`, taking the cheaper way through each
     partly restricted or restricted one when a day is worth `day_cost` dollars. `home` = the
     ballast trip back, where a chokepoint whose cover was bought on the way out (Hormuz) costs
@@ -124,12 +144,14 @@ def passage(chokepoints, states: dict[str, str], day_cost: float = 0.0,
     wait, fees, choices = 0.0, 0.0, []
     for c in chokepoints:
         wait += CHOKEPOINTS[c].wait_days
-        fees += CHOKEPOINTS[c].fee_usd
+        cp = CHOKEPOINTS[c]
+        toll = cp.home_fee_usd if home and cp.home_fee_usd is not None else cp.fee_usd
+        fees += toll * (1 - TOLL_REBATES.get(route_id, {}).get(c, 0.0))
         state = states.get(c, OPEN)
         opts = LEVELS.get(state, {}).get(c)
         if opts:
-            if home and c in HOME_WAIT_DAYS.get(state, {}):
-                opts = tuple((HOME_WAIT_DAYS[state][c], cost, what) for _, cost, what in opts)
+            if home and c in HOME_WAIT_DAYS.get(state, {}):   # only the options that queue
+                opts = tuple((HOME_WAIT_DAYS[state][c] if d > 0 else d, cost, what) for d, cost, what in opts)
             if home and c in ONE_POLICY_PER_ROUND_TRIP:
                 opts = tuple((d, 0.0, what + " (already paid)") for d, _, what in opts)
             d, cost, what = min(opts, key=lambda o: o[0] * day_cost + o[1])
