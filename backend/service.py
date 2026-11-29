@@ -27,7 +27,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from engine.predict import predict
-from engine.shipinfo import ship_info
+from engine.shipinfo import load_tonnage, ship_info
 from engine import cargo as CG
 from engine import routes as R
 from engine.deadreckon import estimate
@@ -149,6 +149,7 @@ class Service:
         self.replay_source = replay_source or ReplaySource()
         self.lng_names = rec.load_names(self.data_dir / "lng_carriers.txt") | rec.load_names()
         self.contracts = load_contracts(self.data_dir / "ship_contracts.csv")
+        self.tonnage = load_tonnage(self.data_dir / "ship_tonnage.csv")
         status = R.load_status_table(self.data_dir / "route_status.csv")
         self.route_states = R.states_on(self.today, status, base=LIVE_DEFAULT_STATES)
         mp = self.data_dir / "prices_monthly.csv"
@@ -420,7 +421,7 @@ class Service:
                 # "estimated" = out of AIS range, moved along its route at its last speed
                 "position": r.get("position", "reported"),   # or "predicted": seen by satellite
                 "satellite": r.get("sat"),
-                "info": ship_info(r, self._gfw_identity().get(str(r["mmsi"]))),
+                "info": ship_info(r, self._gfw_identity().get(str(r["mmsi"])), self.tonnage),
                 "last_seen": r.get("last_seen"),
                 "est_track": r.get("est_track"),
                 "region": region,   # us_gulf | panama | florida | yucatan | gibraltar | channel | cape | biscay | iberia | azores | bermuda | antilles | madeira | canaries | cape_verde
