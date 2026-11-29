@@ -2029,6 +2029,8 @@ const API = (() => {
   /* ---------- ships ---------- */
   // What the model thinks of where a ship is heading.
   function verdict(s) {
+    if (s.origin_unknown)
+      return { key: 'outside', label: 'Origin unknown', note: `Near an Asian LNG import hub${s.declared_dest ? ` (AIS: "${s.declared_dest}")` : ''}. We can't tell where this cargo loaded, so the model doesn't judge it` };
     if (s.region === 'hormuz' || s.best_dest == null)
       return { key: 'outside', label: 'Outside the US model', note: s.region === 'hormuz' ? 'Qatari cargo near Hormuz: the model prices US cargoes only' : 'The model has no pick for this ship' };
     if (!s.guessed_dest)
@@ -2042,7 +2044,9 @@ const API = (() => {
   // Where a ship is: the backend's region (the AIS watch areas in backend/ais_lng_test.py REGIONS).
   const REGION_NAMES = { us_gulf: 'US Gulf', panama: 'Panama Canal', hormuz: 'Strait of Hormuz',
     florida: 'Florida Strait', yucatan: 'Yucatán Channel', gibraltar: 'Strait of Gibraltar',
-    channel: 'English Channel', cape: 'Cape of Good Hope' };
+    channel: 'English Channel', cape: 'Cape of Good Hope',
+    singapore: 'Singapore Strait', tokyo_bay: 'Tokyo Bay', osaka_bay: 'Osaka Bay', korea_south: 'South Korea',
+    korea_west: 'Pyeongtaek / Incheon', taiwan: 'Taiwan', shanghai: 'Shanghai / Zhoushan' };
   const where = s => s.position === 'predicted' ? 'Seen by satellite' : s.position === 'estimated' ? 'Out of AIS range'
     : REGION_NAMES[s.region] || (s.region ? String(s.region).replace(/_/g, ' ') : 'At sea');
   // "predicted": out at sea, seen by satellite ~4 days ago (Global Fishing Watch) and moved on along its route
@@ -2279,7 +2283,7 @@ const API = (() => {
     const v = verdict(s);
     // Qatari cargoes near Hormuz are outside the US model: the backend's netbacks for them are
     // US Gulf numbers, so they aren't shown.
-    const nb = s.region === 'hormuz' ? [] : recs && recs.mmsi === s.mmsi ? (recs.netbacks || []) : null;
+    const nb = s.region === 'hormuz' || s.origin_unknown ? [] : recs && recs.mmsi === s.mmsi ? (recs.netbacks || []) : null;
     const best = nb && nb[0];
     // Profit per cargo in $ (profit_usd from the backend) is the headline number: simpler for an
     // audience than $/MMBtu. Older backends without it fall back to netback in $/MMBtu.
@@ -2292,7 +2296,7 @@ const API = (() => {
                             return (d > 0 ? '+' : '') + (hasProfit ? money(d) : d.toFixed(2)); };
     let table;
     if (nb === null) table = '<p class="muted">Loading…</p>';
-    else if (!nb.length) table = `<p class="muted">${s.region === 'hormuz' ? 'No profit figures: this is a Qatari cargo, and the model covers US cargoes only.' : 'No open route to a market the model prices.'}</p>`;
+    else if (!nb.length) table = `<p class="muted">${s.region === 'hormuz' ? 'No profit figures: this is a Qatari cargo, and the model covers US cargoes only.' : s.origin_unknown ? 'No profit figures: we can\'t tell where this cargo loaded, and the model covers US cargoes only.' : 'No open route to a market the model prices.'}</p>`;
     else {
       // one plain sentence first: what the ship is doing costs (or not) against the model's pick
       const mine = s.guessed_dest && nb.find(n => n.dest === s.guessed_dest);
