@@ -65,10 +65,20 @@ REGIONS = {
     "madeira": [[32.0, -18.0], [33.5, -15.5]],      # on the way to Gibraltar
     "canaries": [[27.0, -19.0], [29.8, -13.0]],     # down the African coast to the Cape
     "cape_verde": [[14.5, -26.0], [17.5, -22.0]],   # Atlantic -> Cape of Good Hope
+    # Asian LNG import hubs (fourth recorder: --regions asia). Context only: the API shows these
+    # ships in grey as "origin unknown", because we can't tell whether a cargo loaded in the US.
+    "singapore": [[0.9, 103.4], [1.6, 104.6]],      # Singapore Strait: Cape/Suez routes into Asia
+    "tokyo_bay": [[34.9, 139.6], [35.7, 140.2]],    # Futtsu, Sodegaura, Negishi
+    "osaka_bay": [[34.2, 134.6], [34.8, 135.5]],    # Senboku, Himeji
+    "korea_south": [[34.6, 128.2], [35.3, 129.2]],  # Tongyeong, Busan
+    "korea_west": [[36.7, 126.4], [37.6, 126.9]],   # Pyeongtaek, Incheon
+    "taiwan": [[22.4, 119.8], [24.5, 120.8]],       # Yung-An (Kaohsiung), Taichung
+    "shanghai": [[29.5, 121.5], [31.5, 122.6]],     # Yangshan, Zhoushan
 }
 REGION_GROUPS = {"voyage": ["florida", "yucatan", "gibraltar", "channel", "cape"],
                  "ocean": ["biscay", "iberia", "azores"],
                  "islands": ["bermuda", "antilles", "madeira", "canaries", "cape_verde"],
+                 "asia": ["singapore", "tokyo_bay", "osaka_bay", "korea_south", "korea_west", "taiwan", "shanghai"],
                  "core": ["us_gulf", "hormuz", "panama"]}
 MIN_POS_INTERVAL_S = 30        # busy areas: keep at most one position per ship every 30 s
 SMALL_SHIP_M = 200             # don't store positions of ships known to be shorter than this

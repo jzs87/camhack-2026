@@ -65,6 +65,9 @@ VOYAGE_REGIONS = ("florida", "yucatan", "gibraltar", "channel", "cape", "biscay"
 REGION_HEADING = {"florida": "Europe", "yucatan": "Asia", "gibraltar": "Europe", "channel": "Europe",
                   "biscay": "Europe", "bermuda": "Europe", "madeira": "Europe"}
 LADEN_DRAUGHT_M = 10.5
+# Asian import hubs (recorder --regions asia): shown for context only, never judged, because we
+# can't tell whether a ship there loaded in the US (it could be Qatari, Australian, ...).
+ASIA_REGIONS = tuple(rec.REGION_GROUPS.get("asia", ()))
 DECISION_LAG_DAYS = 45           # cargoes are usually sold 1-3 months before loading
 DECISION_LAG_CHECKS = (30, 60)   # also reported in the signal, so the card shows the range
 
@@ -340,7 +343,8 @@ class Service:
             seen = datetime.fromisoformat((r.get("last_ts") or "")[:19].replace(" ", "T")).replace(tzinfo=timezone.utc)
         except ValueError:
             return
-        if r.get("region") == "hormuz" or not at_sea(ORIGIN, (r.get("lat"), r.get("lon"))):
+        if r.get("region") == "hormuz" or r.get("region") in ASIA_REGIONS \
+                or not at_sea(ORIGIN, (r.get("lat"), r.get("lon"))):
             return
         hours = (self.now() - seen).total_seconds() / 3600
         est = estimate(ORIGIN, (r["lat"], r["lon"]), r.get("sog"), hours, self._guess(r), self.route_states)
@@ -388,7 +392,7 @@ class Service:
         """Priced by the model: not a Qatari cargo at Hormuz, and not a ship sailing home empty
         (mid-voyage areas only: a laden LNG carrier sits about 11-12 m deep, empty about 9-10 m)."""
         region = r.get("region")
-        if region == "hormuz":
+        if region == "hormuz" or region in ASIA_REGIONS:
             return False
         if region in VOYAGE_REGIONS and r.get("draught") is not None and r["draught"] < LADEN_DRAUGHT_M:
             return False
@@ -405,8 +409,9 @@ class Service:
             # Hormuz ships are Qatari cargoes and ballast ships are empty: shown on the map,
             # but outside the model.
             in_model = self._in_model(r)
-            if not in_model:
-                continue     # only ships the model prices are shown (James, 28 Nov)
+            context = not in_model and self._asia_context(r)
+            if not in_model and not context:
+                continue     # only ships the model prices are shown (James, 28 Nov), plus Asian context ships
             # At sea: judge the ship on what's still ahead of it (sunk costs ignored), not on
             # the decision at loading.
             with self._for_ship(r):
@@ -440,8 +445,19 @@ class Service:
                 "est_track": r.get("est_track"),
                 "region": region,   # us_gulf | panama | florida | yucatan | gibraltar | channel | cape | biscay | iberia | azores | bermuda | antilles | madeira | canaries | cape_verde
             })
-        out.sort(key=lambda s: (not s["likely_lng"], not s["disagrees"], s["name"] or ""))
+            if context:
+                out[-1]["origin_unknown"] = True   # Asian context ship: shown grey, never judged
+        out.sort(key=lambda s: (not s["likely_lng"], not s["disagrees"], s.get("origin_unknown", False), s["name"] or ""))
         return out
+
+    @staticmethod
+    def _asia_context(r: dict) -> bool:
+        """An LNG carrier at an Asian import hub, apparently laden (not sailing back to load)."""
+        if r.get("region") not in ASIA_REGIONS:
+            return False
+        if r.get("draught") is not None and r["draught"] < LADEN_DRAUGHT_M:
+            return False
+        return not rec.heading_to_lng_port(r.get("destination"))
 
     # ---------- /api/predicted: satellite sightings moved on to now (Global Fishing Watch) ----------
 
@@ -791,6 +807,8 @@ class Service:
         heading = {"Europe": 0, "Asia": 0, "other": 0, "undecided": 0}
         wrong_way, gain = [], 0
         for s in self.ships():
+            if s.get("origin_unknown"):
+                continue     # Asian context ships: not known to be US cargoes
             d = s.get("guessed_dest")
             heading[d if d in ("Europe", "Asia") else ("undecided" if not d else "other")] += 1
             if s.get("disagrees"):
