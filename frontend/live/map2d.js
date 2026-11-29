@@ -6,7 +6,7 @@ const Flat = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let map, routeLayer, placeLayer, shipLayer, labelLayer, focusLayer;
   let routeLabels = [];
-  const HULL = '<svg class="hull" viewBox="0 0 14 48" aria-hidden="true"><defs><linearGradient id="lngShade" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset=".3" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient><radialGradient id="lngDome" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#eef3f5"/><stop offset=".8" stop-color="#b4c3c9"/><stop offset="1" stop-color="#7d8f97"/></radialGradient><linearGradient id="lngWake" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e6f6fb" stop-opacity=".4"/><stop offset="1" stop-color="#e6f6fb" stop-opacity="0"/></linearGradient></defs><path class="w" d="M3.4 46.5 L7 58 L10.6 46.5Z" fill="url(#lngWake)"/><path class="h" d="M7 .4C10.7 4.6 12.7 10.2 12.8 16.2V43.6Q12.8 47.2 9.6 47.2H4.4Q1.2 47.2 1.2 43.6V16.2C1.3 10.2 3.3 4.6 7 .4Z"/><path class="sh" d="M7 .4C10.7 4.6 12.7 10.2 12.8 16.2V43.6Q12.8 47.2 9.6 47.2H4.4Q1.2 47.2 1.2 43.6V16.2C1.3 10.2 3.3 4.6 7 .4Z" fill="url(#lngShade)"/><path class="d" d="M7 3.1C9.6 6.5 11 11 11.1 15.9V39.6H2.9V15.9C3 11 4.4 6.5 7 3.1Z"/><rect class="p" x="6.35" y="6.5" width="1.3" height="33" rx=".5"/><circle class="t" cx="7" cy="12.6" r="3"/><circle class="t" cx="7" cy="19.6" r="3"/><circle class="t" cx="7" cy="26.6" r="3"/><circle class="t" cx="7" cy="33.6" r="3"/><rect class="s" x="2.5" y="40.3" width="9" height="4.9" rx="1"/><rect class="g" x="1.6" y="40.6" width="10.8" height="1.2" rx=".5"/><rect class="f" x="5.9" y="43" width="2.2" height="1.5" rx=".5"/></svg>';
+  const HULL = '<svg class="hull" viewBox="0 0 14 48" aria-hidden="true"><defs><linearGradient id="lngShade" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".5"/><stop offset=".28" stop-color="#fff" stop-opacity=".16"/><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient><linearGradient id="lngWake" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#cfe9f2" stop-opacity=".22"/><stop offset="1" stop-color="#cfe9f2" stop-opacity="0"/></linearGradient></defs><path class="w" d="M3.6 46.5 L7 56 L10.4 46.5Z" fill="url(#lngWake)"/><path class="h" d="M7 .4C10.7 4.6 12.7 10.2 12.8 16.2V43.6Q12.8 47.2 9.6 47.2H4.4Q1.2 47.2 1.2 43.6V16.2C1.3 10.2 3.3 4.6 7 .4Z"/><path class="sh" d="M7 .4C10.7 4.6 12.7 10.2 12.8 16.2V43.6Q12.8 47.2 9.6 47.2H4.4Q1.2 47.2 1.2 43.6V16.2C1.3 10.2 3.3 4.6 7 .4Z" fill="url(#lngShade)"/><path class="d" d="M7 3.1C9.6 6.5 11 11 11.1 15.9V39.6H2.9V15.9C3 11 4.4 6.5 7 3.1Z"/><rect class="p" x="6.4" y="6.5" width="1.2" height="33" rx=".5"/><circle class="t" cx="7" cy="12.6" r="2.9"/><circle class="hl" cx="6" cy="11.5" r="1.5"/><circle class="t" cx="7" cy="19.6" r="2.9"/><circle class="hl" cx="6" cy="18.5" r="1.5"/><circle class="t" cx="7" cy="26.6" r="2.9"/><circle class="hl" cx="6" cy="25.5" r="1.5"/><circle class="t" cx="7" cy="33.6" r="2.9"/><circle class="hl" cx="6" cy="32.5" r="1.5"/><rect class="s" x="2.7" y="40.4" width="8.6" height="4.6" rx="1.1"/><rect class="g" x="1.8" y="40.7" width="10.4" height="1" rx=".5"/><rect class="f" x="6" y="43" width="2" height="1.4" rx=".5"/></svg>';
   const lines = {};            // id -> {pls: [polyline], style}
   let hovered = null, emphasized = null;
 
@@ -19,10 +19,35 @@ const Flat = (() => {
       const el = s.m.getElement(); if (!el) return;
       const nm = el.querySelector('.ship-name'); if (!nm) return;
       const p = map.latLngToContainerPoint(s.m.getLatLng());
-      items.push({ x: p.x, y: p.y, name: nm, nameW: s.nameW, nameH: s.nameH, selected: s.selected });
+      items.push({ x: p.x, y: p.y, el, name: nm, nameW: s.nameW, nameH: s.nameH, selected: s.selected });
     });
+    const k = parseFloat(getComputedStyle(map.getContainer()).getPropertyValue('--shipscale')) || 1;
+    spreadShips(items, k);
+    items.forEach(s => { s.el.style.marginLeft = s.dx.toFixed(1) + 'px'; s.el.style.marginTop = s.dy.toFixed(1) + 'px'; s.x += s.dx; s.y += s.dy; });
     const taken = placeNames(items, labelBoxes(map.getContainer(), PLACE_LABELS));
     turnLabels(taken);
+  }
+
+  // Ships that would sit on top of each other are nudged apart on screen (up to ~1.6 icon
+  // widths), so a busy route reads as a line of ships, not a blob. The open ship stays put.
+  function spreadShips(items, k) {
+    const minD = 25 * k, maxShift = 36 * k;
+    items.forEach(s => { s.dx = 0; s.dy = 0; });
+    for (let it = 0; it < 10; it++) {
+      let moved = false;
+      for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+        const a = items[i], b = items[j];
+        let ex = (b.x + b.dx) - (a.x + a.dx), ey = (b.y + b.dy) - (a.y + a.dy), d = Math.hypot(ex, ey);
+        if (d >= minD) continue;
+        if (d < 0.01) { const t = (i * 7 + j * 3) % 6.283; ex = Math.cos(t); ey = Math.sin(t); d = 1; } else { ex /= d; ey /= d; }
+        const push = (minD - Math.max(d, 0.01)) / 2 + 0.5;
+        const wa = a.selected ? 0 : b.selected ? 2 : 1, wb = b.selected ? 0 : a.selected ? 2 : 1;
+        a.dx -= ex * push * wa; a.dy -= ey * push * wa; b.dx += ex * push * wb; b.dy += ey * push * wb;
+        moved = true;
+      }
+      items.forEach(s => { const m = Math.hypot(s.dx, s.dy); if (m > maxShift) { s.dx *= maxShift / m; s.dy *= maxShift / m; } });
+      if (!moved) break;
+    }
   }
 
   const overlaps = (b, list) => list.some(p => b[0] < p[2] && b[2] > p[0] && b[1] < p[3] && b[3] > p[1]);
