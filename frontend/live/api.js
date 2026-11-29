@@ -79,6 +79,9 @@ const API = (() => {
     routeNotes: () => base ? getJson(`${base}/api/route_notes`)
       : mockStateful('route_notes.json', () => getJson(`${MOCK}route_notes.json`)),
 
+    // satellite sightings moved on to now (backend/gfw_sightings.py); none in the example files
+    predicted: () => base ? getJson(`${base}/api/predicted`).catch(() => []) : Promise.resolve([]),
+
     routeLines: () => base ? getJson(`${base}/api/route_lines`) : getJson(`${MOCK}route_lines.json`),
 
     async routes() {

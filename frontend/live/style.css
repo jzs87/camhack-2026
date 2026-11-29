@@ -685,3 +685,8 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
 .h-nh b { color: var(--ink); }
 .h-nhside { font-size: 14px; line-height: 1.45; color: var(--muted); margin: 0 0 10px; }
 .h-nhside b { color: var(--ink); }
+
+/* predicted.js: LNG carriers predicted from satellite sightings */
+.pred-note { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink); }
+.pred-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0;
+  background: transparent; border: 2px dashed var(--outside); }
