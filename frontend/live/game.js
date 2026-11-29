@@ -297,7 +297,7 @@
 
   function draw(now) {
     if (!g) return;
-    const eu = css('--eu', '#4fc3f7'), as = css('--as', '#f0b247'), good = css('--agree', '#34c759'), bad = css('--disagree', '#ff3b30');
+    const eu = css('--eu', '#4fc3f7'), as = css('--as', '#5b74ff'), good = css('--agree', '#34c759'), bad = css('--disagree', '#ff3b30');
     ctx.save(); ctx.clearRect(0, 0, W, H);
     if (g.shake && now - g.shake < 250) ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 6);
 
@@ -335,7 +335,7 @@
     // ports and routes
     ctx.setLineDash([6, 8]); ctx.lineWidth = 2;
     for (const d of ['Europe', 'Asia']) {
-      ctx.strokeStyle = d === 'Europe' ? 'rgba(79,195,247,.35)' : 'rgba(240,178,71,.35)'; ctx.beginPath();
+      ctx.strokeStyle = d === 'Europe' ? 'rgba(79,195,247,.35)' : 'rgba(91,116,255,.35)'; ctx.beginPath();
       for (let i = 0; i <= 30; i++) { const p = arcPt(PT.us, PT[d], i / 30); i ? ctx.lineTo(...p) : ctx.moveTo(...p); }
       ctx.stroke();
     }
