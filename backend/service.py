@@ -27,6 +27,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from engine.predict import predict
+from engine.shipinfo import ship_info
 from engine import cargo as CG
 from engine import routes as R
 from engine.deadreckon import estimate
@@ -285,6 +286,7 @@ class Service:
             out.append({"mmsi": p["mmsi"], "name": p.get("name"), "lat": p["lat"], "lon": p["lon"],
                         "cog": p["heading"], "sog": p["speed_kn"], "destination": None, "label": "LIKELY",
                         "length": p.get("length_m"), "beam": None, "draught": None,
+                        "imo": p.get("imo"), "flag": p.get("flag"),
                         "last_ts": ls["at"], "trail": [], "region": "satellite",
                         "position": "predicted", "last_seen": ls, "est_track": p["track"],
                         "est_hours": p["hours_since"], "sat_dest": p["dest"],
@@ -416,6 +418,7 @@ class Service:
                 # "estimated" = out of AIS range, moved along its route at its last speed
                 "position": r.get("position", "reported"),   # or "predicted": seen by satellite
                 "satellite": r.get("sat"),
+                "info": ship_info(r, self._gfw_identity().get(str(r["mmsi"]))),
                 "last_seen": r.get("last_seen"),
                 "est_track": r.get("est_track"),
                 "region": region,   # us_gulf | panama | florida | yucatan | gibraltar | channel | cape | biscay | iberia | azores | bermuda | antilles | madeira | canaries | cape_verde
@@ -425,35 +428,52 @@ class Service:
 
     # ---------- /api/predicted: satellite sightings moved on to now (Global Fishing Watch) ----------
 
+    def _gfw_identity(self) -> dict:
+        """GFW identity records (length, tonnage, flag, IMO) by MMSI, for every tanker the last fetch
+        checked: fills gaps on AIS ships' cards too."""
+        data = self._gfw_data()
+        if not data:
+            return {}
+        if getattr(self, "_gfw_ident", (None,))[0] is not data:
+            ident = {}
+            for v in data.get("vessels", {}).values():
+                if v.get("mmsi"):
+                    ident[str(v["mmsi"])] = dict(v)
+            for r in data.get("rows", []):
+                d = ident.get(str(r.get("mmsi")))
+                if d is not None:
+                    d.setdefault("imo", r.get("imo")); d.setdefault("flag", r.get("flag"))
+            self._gfw_ident = (data, ident)
+        return self._gfw_ident[1]
+
     def predicted(self) -> list[dict]:
         """LNG carriers last sighted at sea ~4 days ago (GFW), with a predicted position now. They are
         also priced in /api/ships (position "predicted"). Empty until backend/gfw_sightings.py fetch has run."""
         return self._predicted({r["mmsi"] for r in self._ais_rows()})
 
-    def _predicted(self, known: set) -> list[dict]:
+    def _gfw_data(self) -> dict | None:
+        """The last satellite fetch (sightings.json), re-read when the file changes."""
         if self.gfw_dir is None:
-            return []
+            return None
         path = Path(self.gfw_dir) / "sightings.json"
-        if not path.exists():
-            return []
         try:
             mtime = path.stat().st_mtime
             if getattr(self, "_gfw_cache", (None, None))[0] != mtime:
                 self._gfw_cache = (mtime, json.loads(path.read_text(encoding="utf-8")))
                 self._gfw_pred = None
-            data = self._gfw_cache[1]
+            return self._gfw_cache[1]
         except (OSError, ValueError):
+            return None
+
+    def _predicted(self, known: set) -> list[dict]:
+        data = self._gfw_data()
+        if not data:
             return []
         # predictions move with the clock: recompute at most once a minute, or when our AIS picks a ship up
         key = (self.now().replace(second=0, microsecond=0), frozenset(known))
         cached = getattr(self, "_gfw_pred", None)
         if not cached or cached[0] != key:
-            vessels = data.get("vessels", {})
-            preds = predict(data, self.now(), exclude_mmsi=known)
-            by_mmsi = {str(v.get("mmsi")): v for v in vessels.values()}
-            for p in preds:
-                p["length_m"] = (by_mmsi.get(str(p.get("mmsi"))) or {}).get("length_m")
-            self._gfw_pred = (key, preds)
+            self._gfw_pred = (key, predict(data, self.now(), exclude_mmsi=known))
         return self._gfw_pred[1]
 
     def _ship(self, mmsi: int) -> dict | None:

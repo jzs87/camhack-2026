@@ -1932,6 +1932,20 @@ const API = (() => {
   // "about 3.6 million MMBtu, ~174,000 m³ ship": the cargo the profit figures are for
   const cargoText = c => c ? `about ${(c.mmbtu / 1e6).toFixed(1)} million MMBtu, a ~${Math.round(c.m3 / 1000)},000 m³ ship${c.estimated ? ', size estimated from AIS' : ''}`
                            : 'one standard cargo, 3.6 million MMBtu';
+  // "IMO 9xxxxxx · Marshall Islands flag · 295 m × 46 m · ~113,000 GT · 17.2 kn · 11.5 m deep (laden)"
+  function shipFacts(s) {
+    const i = s.info || {};
+    const bits = [];
+    if (i.imo) bits.push(`IMO ${i.imo}`);
+    bits.push(`MMSI ${s.mmsi}`);
+    if (i.flag) bits.push(`${i.flag} flag`);
+    if (i.length_m) bits.push(i.beam_m ? `${i.length_m} m × ${i.beam_m} m` : `${i.length_m} m long`);
+    if (i.gt) bits.push(`~${Math.round(i.gt).toLocaleString('en-GB')} GT`);
+    if (i.speed_kn != null) bits.push(`${i.speed_kn} kn${isPredicted(s) ? ' (estimated)' : ''}`);
+    if (i.draught_m) bits.push(`${i.draught_m} m deep${i.draught_m >= 10.5 ? ' (laden)' : ' (likely empty)'}`);
+    if (i.eta) bits.push(`ETA ${String(i.eta).slice(0, 16).replace('T', ' ')}`);
+    return `${esc(bits.join(' · '))}${i.sources ? ` <span class="muted">(${esc(i.sources)})</span>` : ''}`;
+  }
   const money = v => { const a = Math.abs(v); if (a < 500) return '$0'; return `${v < 0 ? '−' : ''}$${a >= 1e6 ? (a / 1e6).toFixed(1) + 'm' : Math.round(a / 1e3) + 'k'}`; };
 
   function drawShips() {
@@ -2171,6 +2185,7 @@ const API = (() => {
       ${table}
       <dl class="facts">
         <div><dt>Where</dt><dd>${esc(where(s))}</dd></div>
+        <div class="wide"><dt>Ship</dt><dd>${shipFacts(s)}</dd></div>
         <div class="wide"><dt>Cargo</dt><dd>${recs && recs.mmsi === s.mmsi && recs.cargo
           ? `about ${Math.round(recs.cargo.m3 / 1000)},000 m³ <span class="muted">(${esc(recs.cargo.estimated ? 'estimated from ship size: ' + recs.cargo.class : 'standard size: ship size not known')})</span>`
           : s.cargo_m3 ? `about ${Math.round(s.cargo_m3 / 1000)},000 m³` : '—'}</dd></div>
@@ -2178,8 +2193,8 @@ const API = (() => {
         <div class="wide"><dt>Position</dt><dd>${isPredicted(s) ? `<span class="tag-est">predicted</span> ${esc(lastSeen(s).replace('last seen', 'Seen by satellite'))} (Global Fishing Watch, satellite and shore AIS). It was on the US route to ${esc(s.guessed_dest)}${s.satellite && s.satellite.route ? ` (${esc(s.satellite.route === 'Direct' ? 'direct' : 'via ' + s.satellite.route)})` : ''}, so we moved it on at ${s.satellite ? esc(s.satellite.speed_kn) : '?'} kn to where it should be now, give or take ${s.satellite ? esc(s.satellite.uncertainty_nm) : '?'} nm. Its destination comes from that route, and its cargo from its length` : isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}. Since then we think it has moved ${esc(movedText(s))} along its route: the dotted line runs from its last real position (hollow circle) to the ship` : 'Reported by AIS'}</dd></div>
       </dl>
       ${flipLine(s)}
-      <p class="aisdest"><span>Destination typed by the crew (AIS)</span> ${esc(s.declared_dest || 'blank')}
-        <small>We read where it's heading from this, plus its course.</small></p>
+      <p class="aisdest"><span>Destination typed by the crew (AIS)</span> ${isPredicted(s) ? 'not in the satellite data' : esc(s.declared_dest || 'blank')}
+        <small>${isPredicted(s) ? 'We read where it\'s heading from the US route it was seen on.' : 'We read where it\'s heading from this, plus its course.'}</small></p>
       </details>`;
     document.getElementById('shipClose').addEventListener('click', () => select(null));
     const tb = sec.querySelector('table.nb tbody');

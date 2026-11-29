@@ -76,7 +76,7 @@ def svc(tmp_path):
 SHIP_KEYS = {"mmsi", "name", "lat", "lon", "heading", "declared_dest", "guessed_dest",
              "best_dest", "disagrees", "likely_lng", "updated", "trail", "region", "divert_gain_usd",
              "position", "last_seen", "est_track", "cargo_mmbtu", "cargo_m3", "cargo_estimated",
-             "contract", "satellite"}
+             "contract", "satellite", "info"}
 
 
 def test_ships_match_contract(svc):
@@ -541,6 +541,10 @@ def test_satellite_ships_are_priced_like_ais_ships(tmp_path, svc):
     assert sat["position"] == "predicted" and sat["guessed_dest"] == "Europe"
     assert sat["best_dest"] in ("Europe", "Asia") and sat["cargo_estimated"]
     assert sat["satellite"]["uncertainty_nm"] > 0
+    assert sat["info"]["flag"] == "Marshall Islands" and sat["info"]["length_m"] == 295
+    assert sat["info"]["gt"] == 113000 and sat["info"]["speed_kn"]
+    ais = next(s for s in ships if s["mmsi"] == 1)
+    assert ais["info"]["length_m"] and ais["info"]["sources"].startswith("AIS")
     rec = svc.recommendations(538000001)
     assert rec["diversion"] and rec["diversion"]["heading_to"] == "Europe"
     assert svc.explain(538000001)["mmsi"] == 538000001

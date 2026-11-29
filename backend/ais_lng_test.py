@@ -289,7 +289,7 @@ def is_vague_destination(dest):
 def summarise(db, names):
     rows = {}
     for mmsi, name, imo, t, L, B, d, dest, eta, upd in db.execute("SELECT * FROM static"):
-        rows[mmsi] = dict(mmsi=mmsi, name=name, ship_type=t, length=L, beam=B,
+        rows[mmsi] = dict(mmsi=mmsi, name=name, imo=imo, ship_type=t, length=L, beam=B,
                           draught=d, destination=dest, eta=eta, n_pos=0)
     for mmsi, n, ts, lat, lon, sog, pname in db.execute(
         """SELECT p.mmsi, c.n, p.ts, p.lat, p.lon, p.sog, p.name FROM positions p
