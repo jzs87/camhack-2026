@@ -104,7 +104,7 @@
       const cls = destCls(d.dest) || 'as';
       places.push({ lat: d.at[0], lon: d.at[1], dot: 'dest ' + cls,
                     // tender labels kept short so they clear the Suez and Hormuz labels; details on hover
-                    html: !d.tender ? `${esc(d.dest)} · ${esc(d.hub)}` : priced ? `${esc(d.short || d.dest)} · est.` : esc(d.short || d.dest),
+                    html: !d.tender ? `${esc(d.dest)} · ${esc(d.hub)}` : priced ? `${esc(d.short || d.dest)} · EST PRICE` : esc(d.short || d.dest),
                     cls, dir: d.tender ? 'bottom' : 'top',
                     title: !priced ? `${d.dest} (${d.port}): not priced by this backend (update and restart it, or EXTRA_DESTINATIONS is 0).`
                       : d.tender ? `${d.dest} (${d.port}): tender market, priced at ${d.price} (estimate). Buys a limited number of cargoes, so it only counts for ships already heading there.` : undefined });
@@ -401,7 +401,7 @@
           const line = lineFor(n);
           const tender = n.tender || TENDER.has(n.dest), mineT = tender && n.dest === s.guessed_dest;
           return `<tr class="${i === 0 ? 'best' : ''}${tender ? ' tender' : ''}${mineT ? ' mine' : ''}"${line ? ` data-id="${esc(line.id)}"` : ''}>
-            <td class="${destCls(n.dest)}">${esc(n.dest)}${i === 0 ? ' <span class="tag">best</span>' : ''}${tender ? ' <span class="ttag" title="Tender market: buys a limited number of cargoes, so it only counts for a ship already heading there. Price is an estimate.">tender · est.</span>' : ''}</td>
+            <td class="${destCls(n.dest)}">${esc(n.dest)}${i === 0 ? ' <span class="tag">best</span>' : ''}${tender ? ' <span class="ttag" title="Tender market: buys a limited number of cargoes, so it only counts for a ship already heading there. Price is an estimate.">tender · EST PRICE</span>' : ''}</td>
             <td>${esc(n.route)}</td>
             <td class="r">${val(n)}</td>
             <td class="r">${i === 0 ? '' : gap(n, best)}</td>
@@ -552,7 +552,7 @@
   });
 
   /* ---------- price strip: GET /api/prices ---------- */
-  const HUBS = [['hh', 'Henry Hub', 'us'], ['ttf', 'TTF', 'eu'], ['jkm', 'JKM', 'as']];
+  const HUBS = [['hh', 'Henry Hub', 'us'], ['ttf', 'TTF', 'eu'], ['jkm', 'JKM', 'as'], ['egypt', 'Egypt', 'eg'], ['wim', 'S. Asia', 'sa']];
   const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
 
   function renderPrices(p) {
@@ -565,8 +565,8 @@
       const where = h.source === 'live' ? `delayed quote${h.quoted_at ? ' at ' + h.quoted_at : ''}` : `from ${p.snapshot || 'the price snapshot'}`;
       const shock = h.shock_pct ? Math.round(h.shock_pct) : 0;
       const usd = shock && h.usd_used != null ? h.usd_used : h.usd;
-      const title = `${name}: $${usd.toFixed(2)}/MMBtu, ${shock ? `what-if: market $${h.usd.toFixed(2)} ${shock > 0 ? '+' : ''}${shock}%` : where}${h.estimate ? ' (estimate)' : ''}`;
-      const inner = `<span class="k">${name}</span><span class="v">$${usd.toFixed(2)}</span>${shock ? `<span class="shock">${shock > 0 ? '+' : ''}${shock}%</span>` : ''}${h.estimate ? '<span class="est">est.</span>' : ''}`;
+      const title = `${name}: $${usd.toFixed(2)}/MMBtu, ${h.note ? h.note + ', ' : ''}${shock ? `what-if: market $${h.usd.toFixed(2)} ${shock > 0 ? '+' : ''}${shock}%` : where}${h.estimate ? ' (estimate)' : ''}`;
+      const inner = `<span class="k">${name}</span><span class="v">$${usd.toFixed(2)}</span>${shock ? `<span class="shock">${shock > 0 ? '+' : ''}${shock}%</span>` : ''}${h.estimate ? '<span class="est">EST PRICE</span>' : ''}`;
       return h.source_url
         ? `<a class="px ${cls}" href="${esc(h.source_url)}" target="_blank" rel="noopener" title="${esc(title)}">${inner}</a>`
         : `<span class="px ${cls}" title="${esc(title)}">${inner}</span>`;

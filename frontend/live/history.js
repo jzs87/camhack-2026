@@ -420,7 +420,7 @@
     };
     tag(layers.gulf, `US Gulf<br><b>Henry Hub ${usd(m.hh)}</b>`);
     tag(layers.eu, `${pick === 'Europe' ? '<em>Model pick</em>' : ''}Europe<br><b>TTF ${usd(m.ttf)}</b>`, pick === 'Europe');
-    tag(layers.as, `${pick === 'Asia' ? '<em>Model pick</em>' : ''}Asia<br><b>JKM ${usd(m.jkm)}</b>${m.jkm_estimated ? ' <small>est.</small>' : ''}`, pick === 'Asia');
+    tag(layers.as, `${pick === 'Asia' ? '<em>Model pick</em>' : ''}Asia<br><b>JKM ${usd(m.jkm)}</b>${m.jkm_estimated ? ' <small>EST PRICE</small>' : ''}`, pick === 'Asia');
     Object.entries(layers.counts).forEach(([k, mk]) => {
       const el = mk.getElement(); if (!el) return;
       const c = Math.round(flow(k, i));

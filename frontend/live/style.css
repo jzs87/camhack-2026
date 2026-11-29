@@ -713,3 +713,15 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
 .howprice p { margin: 4px 0 0; font-size: 12px; }
 body:not([data-pricing="advanced"]) .adv-only { display: none; }
 body[data-pricing="advanced"] .std-only { display: none; }
+/* price strip with the tender markets: tighter, and the two derived prices smaller */
+.prices { gap: 10px; }
+.px { gap: 5px; }
+.px .v { font-size: 16px; }
+.px.eg .v, .px.sa .v { font-size: 14px; color: var(--muted); }
+.px.eg .k, .px.sa .k { font-size: 11px; }
+.px.eg .est, .px.sa .est { font-size: 9px; padding: 0 3px; }
+.prices .unit { display: none; }
+@media (max-width: 1560px) {
+  .prices .when { display: none; }   /* the time is still in each price's tooltip */
+  .viewtoggle button, .modetoggle button { padding: 5px 10px; }
+}
