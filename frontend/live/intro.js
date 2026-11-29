@@ -1,6 +1,22 @@
 /* A 10-second intro for judges, shown when the page opens (add ?intro=0 to skip it), and again
    from the "About" button in the top bar. Every number on it has a source. */
 (() => {
+  // "Why it matters" numbers come from the 2022 replay the API is running (standard or advanced
+  // pricing), so the intro always matches what the 2022 view will show.
+  async function fill2022() {
+    for (let i = 0; i < 20 && typeof API !== 'undefined' && !API.base && !API.fellBack; i++)
+      await new Promise(r => setTimeout(r, 250));
+    try {
+      const e = await API.event('2022');
+      const L = e.why && e.why.left_on_table;
+      if (!L || !L.usd) return;
+      const box = document.getElementById('introWhy');
+      const set = (k, v) => { const n = box.querySelector(`[data-k="${k}"]`); if (n) n.textContent = v; };
+      set('usd', `$${(L.usd / 1e9).toFixed(1)}bn`);
+      if (L.avg_share_elsewhere != null) set('share', `about ${Math.round(L.avg_share_elsewhere * 100)}%`);
+      set('basis', ` across ${L.cargoes_elsewhere} cargoes${e.basis === 'futures' ? ', using only the futures prices traders could see when each cargo loaded' : ''}`);
+    } catch (err) { /* keep the generic wording */ }
+  }
   const el = document.createElement('div');
   el.className = 'intro';
   el.setAttribute('role', 'dialog');
@@ -15,7 +31,7 @@
         <li><b>The stakes.</b> The US is the world's biggest exporter of liquefied natural gas (LNG): <b>26% of all LNG shipped worldwide in 2025</b>, about 15 billion cubic feet a day.<a class="src" href="https://www.eia.gov/todayinenergy/detail.php?id=67864" target="_blank" rel="noopener">EIA</a></li>
         <li><b>The problem.</b> Each cargo should go wherever pays most. Many don't: they're sold months ahead, or the ship's charterer sends them home. Prices and ships fall out of sync.</li>
         <li><b>What we built.</b> We track real LNG tankers live, price every route for each one (gas, shipping, canals, war-risk insurance), and show which ships are heading the wrong way and what it costs.</li>
-        <li><b>Why it matters.</b> In the 2022 energy crisis Europe paid far more, yet about a quarter of US cargoes still went elsewhere. Our estimate: <b class="std-only">$9.3bn of profit missed</b><b class="adv-only">about $8.4bn of profit missed</b><span class="adv-only">, using only the futures prices traders could see when each cargo loaded</span>.</li>
+        <li id="introWhy"><b>Why it matters.</b> In February 2022 Russia invaded Ukraine and cut pipeline gas to Europe, so European gas prices soared above Asia's. Yet <span data-k="share">about a quarter</span> of US cargoes still went elsewhere. Our estimate: <b><span data-k="usd">billions</span> of profit missed</b><span data-k="basis"></span>.</li>
       </ol>
       <div class="intro-go">
         <button type="button" class="intro-btn" data-go="live">See the live ships</button>
@@ -49,6 +65,7 @@
       </details>
     </div>`;
   document.body.appendChild(el);
+  fill2022();
 
   const open = () => { el.hidden = false; el.querySelector('.intro-btn').focus(); };
   const close = () => { el.hidden = true; };

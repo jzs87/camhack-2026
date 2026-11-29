@@ -775,3 +775,8 @@ body[data-pricing="advanced"] .std-only { display: none; }
 .contractsec .ct-fwd td { padding: 2px 4px; border-top: 1px solid var(--line); }
 .contractsec .ct-fwd .r { text-align: right; }
 .contractsec .ct-fwd .nw { white-space: nowrap; } .contractsec .ct-fwdrows { margin-bottom: 6px; }
+.xclause { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(10,24,33,.55); }
+.xclause h3 { margin: 0 0 6px; font: 600 13px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.xclause h3 small { font: 400 12px var(--f-body); letter-spacing: 0; text-transform: none; color: var(--faint); margin-left: 6px; }
+.xclause p { margin: 0 0 4px; font-size: 13px; }
+.xclause .fine { font-size: 12px; line-height: 1.4; color: var(--faint); }
