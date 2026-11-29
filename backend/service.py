@@ -285,7 +285,9 @@ class Service:
             ls = p["last_sighting"]
             out.append({"mmsi": p["mmsi"], "name": p.get("name"), "lat": p["lat"], "lon": p["lon"],
                         "cog": p["heading"], "sog": p["speed_kn"], "destination": None, "label": "LIKELY",
-                        "length": p.get("length_m"), "beam": None, "draught": None,
+                        # GFW's length is a model estimate (new 174k m3 ships come out at 270 m), so the
+                        # cargo is the standard one; the length still shows on the card
+                        "length": None, "gfw_length": p.get("length_m"), "beam": None, "draught": None,
                         "imo": p.get("imo"), "flag": p.get("flag"),
                         "last_ts": ls["at"], "trail": [], "region": "satellite",
                         "position": "predicted", "last_seen": ls, "est_track": p["track"],
