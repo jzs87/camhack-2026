@@ -20,6 +20,7 @@ DAY = date(2026, 11, 28)
     ("GB ISG", "Europe"), ("ALIAGA TURKEY", "Europe"), ("JP FTT", "Asia"), ("FUTTSU JAPAN", "Asia"),
     ("KR PTK", "Asia"), ("PANAMA CANAL", "Asia"), ("EG SOK", "Egypt"), ("AIN SOKHNA", "Egypt"),
     ("BRRIO", "Other"), ("FOR ORDERS", None), ("", None), (None, None), ("US SAB", None),
+    ("IN DAHEJ", "South Asia"), ("USSAB>INHZA", "South Asia"), ("PK BQM", "South Asia"),
 ])
 def test_guess_dest(raw, region):
     assert guess_dest(raw) == region

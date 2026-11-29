@@ -141,3 +141,35 @@ class FuturesKnownPrices(MonthlyPrices):
                                    "ttf": ttf_eur_mwh_to_usd_mmbtu(float(r["ttf_fut_eur_mwh"]), float(r["eurusd"]))}
         return out
 
+
+
+# ---------- destinations without a public price ----------
+# Priced as a spread to a hub we do have, always flagged as an estimate. Values: (base hub, $/MMBtu
+# spread, note). Sources are in the comments; see docs/egypt_south_asia.md.
+DERIVED_HUBS: dict[str, tuple[str, float, str]] = {
+    # Egypt (EGAS) buys delivered cargoes at a premium to TTF: +1.5 to +1.9 (Q4 2024 tender,
+    # Platts/Reuters), +0.80 to +1.00 (Q1 2025), +0.70 to +0.75 (2025-26 deal, 9-month deferred
+    # payment), ~+1.50 (Jul 2026 talks with Shell/TotalEnergies/BP, Reuters). Middle: +$1.25.
+    "egypt": ("ttf", 1.25, "Egypt estimate: TTF + $1.25 (reported 2024-26 deals: +0.70 to +1.90)"),
+    # West India Marker (Platts, DES India): JKM -0.23 to -0.44 in 2024-25, but above JKM in the
+    # 2026 crisis: +0.21 and +0.97 (Aug 2026), Indian tender at JKM +0.30-0.35 (Sep 2026). +$0.30.
+    "wim": ("jkm", 0.30, "South Asia estimate: JKM + $0.30 (West India Marker, 2026 range -0.45 to +1.00)"),
+}
+
+
+def hub_spot(prices, hub: str, day: date) -> Quote:
+    """prices.spot(), plus destinations priced as a spread to another hub (DERIVED_HUBS)."""
+    if hub in DERIVED_HUBS:
+        base, spread, note = DERIVED_HUBS[hub]
+        q = prices.spot(base, day)
+        return Quote(q.price + spread, estimate=True, note=note)
+    return prices.spot(hub, day)
+
+
+def hub_arrival(prices, hub: str, arrival_day: date, load_day: date) -> Quote:
+    """prices.arrival(), plus destinations priced as a spread to another hub (DERIVED_HUBS)."""
+    if hub in DERIVED_HUBS:
+        base, spread, note = DERIVED_HUBS[hub]
+        q = prices.arrival(base, arrival_day, load_day)
+        return Quote(q.price + spread, estimate=True, note=note + (f"; {q.note}" if q.note else ""))
+    return prices.arrival(hub, arrival_day, load_day)

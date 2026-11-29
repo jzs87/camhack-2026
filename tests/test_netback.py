@@ -184,3 +184,38 @@ def test_expensive_ships_sail_faster_and_ballast_slow_steams():
 def test_longer_voyages_pay_more_financing():
     by = {o.route: o for o in evaluate("us_gulf", DAY, {}, flat())}
     assert by["Cape"].financing_usd > by["Direct"].financing_usd > 0
+
+
+# ---------- extra destinations (Egypt, South Asia): opt-in ----------
+
+EXTRA = Params(extra_destinations=True)
+
+
+def test_extra_destinations_are_off_by_default():
+    assert {o.dest for o in evaluate("us_gulf", DAY, {}, flat())} == {"Europe", "Asia"}
+    assert R.dest_labels() == ("Europe", "Asia")
+    assert R.dest_labels(extra=True) == ("Europe", "Asia", "Egypt", "South Asia")
+
+
+def test_extra_destinations_priced_as_estimated_spreads():
+    opts = evaluate("us_gulf", DAY, {}, flat(), EXTRA)
+    egypt = next(o for o in opts if o.dest == "Egypt")
+    india = next(o for o in opts if o.dest == "South Asia" and o.route == "Cape")
+    assert egypt.price_arrival == pytest.approx(28.0 + 1.25) and "egypt_estimate" in egypt.estimates
+    assert india.price_arrival == pytest.approx(28.4 + 0.30) and "wim_estimate" in india.estimates
+
+
+def test_egypt_uses_the_canal_but_not_the_red_sea():
+    cost = lambda st: next(o for o in evaluate("us_gulf", DAY, {"suez": st}, flat(), EXTRA)
+                           if o.dest == "Egypt").voyage_cost_usd
+    assert cost(R.OPEN) == cost(R.PARTIAL) == cost(R.RESTRICTED)      # no war-risk or avoidance cost
+    egypt = next(o for o in evaluate("us_gulf", DAY, {"suez": "closed"}, flat(), EXTRA) if o.dest == "Egypt")
+    assert not egypt.available                                          # but a closed canal shuts it
+    assert next(r for r in R.ROUTES if r.id == "usg_egypt_suez").label == "Direct"
+
+
+def test_extra_destinations_never_in_history_mode():
+    from engine.prices import MonthlyPrices, Quote
+    q = lambda v: Quote(v)
+    monthly = MonthlyPrices({m: {"hh": q(3.3), "ttf": q(28.0), "jkm": q(28.4)} for m in ("2026-11", "2026-12", "2027-01")})
+    assert {o.dest for o in evaluate("us_gulf", DAY, {}, monthly, EXTRA)} == {"Europe", "Asia"}

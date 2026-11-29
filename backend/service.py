@@ -137,7 +137,8 @@ class Service:
         self._today = today
         self._now: datetime | None = None      # tests pin the clock
         self._tl = threading.local()           # per-request override: one ship's cargo size
-        self.params = params or Params()
+        # EXTRA_DESTINATIONS=1 also prices Egypt and South Asia (estimates; off by default).
+        self.params = params or Params(extra_destinations=os.environ.get("EXTRA_DESTINATIONS") == "1")
         self.base_prices = load_prices(self.data_dir)
         # Near-live prices: a LivePrices object (tests pass one with a fake fetcher), True to
         # start the background refresher, or False to stay on the snapshot.
@@ -154,6 +155,10 @@ class Service:
         self.route_states = R.states_on(self.today, status, base=LIVE_DEFAULT_STATES)
         mp = self.data_dir / "prices_monthly.csv"
         self.monthly_prices = MonthlyPrices.from_csv(mp) if mp.exists() else None
+
+    @property
+    def model_dests(self) -> tuple[str, ...]:
+        return R.dest_labels(self.params.extra_destinations)
 
     @classmethod
     def from_env(cls) -> "Service":
@@ -410,8 +415,8 @@ class Service:
                 "declared_dest": r.get("destination"),
                 "guessed_dest": guessed,
                 "best_dest": ship_best,
-                # Only Europe/Asia are priced, so only those can disagree with the model.
-                "disagrees": in_model and guessed in ("Europe", "Asia") and guessed != ship_best,
+                # Only priced destinations can disagree with the model.
+                "disagrees": in_model and guessed in self.model_dests and guessed != ship_best,
                 "divert_gain_usd": div["gain_usd"] if div and div["divert"] else None,
                 "cargo_mmbtu": cg["mmbtu"], "cargo_m3": cg["m3"], "cargo_estimated": cg["estimated"],
                 "contract": self.contract(r),
@@ -517,7 +522,8 @@ class Service:
         sigma = self.spread_volatility()
         opts = self._options()
         b, by = best(opts), best_by_dest(opts)
-        other = next((d for d in by if b and d != b.dest), None)
+        # the runner-up destination (with more than two priced markets, the closest one)
+        other = max((d for d in by if b and d != b.dest), key=lambda d: by[d].netback, default=None)
         if sigma is None or not b or other is None:
             return None
         gap = b.netback - by[other].netback
@@ -549,7 +555,7 @@ class Service:
 
     def route_lines(self) -> list[dict]:
         # US routes only: the model prices US cargoes, so Qatari routes stay off the map.
-        return [r.to_dict() for r in R.ROUTES if r.origin == ORIGIN]
+        return [r.to_dict() for r in R.routes_from(ORIGIN, self.params.extra_destinations)]
 
     # ---------- /api/explain ----------
 
@@ -583,7 +589,7 @@ class Service:
             return {**base, "gap": None, "reasons": [
                 {"factor": "Keeping options open", "effect": None,
                  "signal": f"AIS destination: {declared or 'blank'}"}], "summary": note}
-        if actual not in ("Europe", "Asia"):
+        if actual not in self.model_dests:
             return {**base, "gap": None, "summary": f"Heading to {actual}, which the live model doesn't price."}
         div = self._diversion(ship, actual)
         if div and div["best_dest"] == actual:

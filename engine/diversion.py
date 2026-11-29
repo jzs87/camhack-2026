@@ -15,6 +15,7 @@ from datetime import date, timedelta
 
 from . import routes as R
 from .netback import Params, ballast_speed, financing_cost, _revenue
+from .prices import hub_arrival, hub_spot
 
 CHOKEPOINT_POS = {"panama": (9.1, -79.7), "suez": (30.5, 32.3), "hormuz": (26.5, 56.3)}
 MIN_NM_FROM_TERMINAL = 30      # closer than this, the ship is treated as still loading / just left
@@ -69,21 +70,22 @@ def options_from(origin: str, pos: tuple[float, float], today: date, states, pri
     p = params or Params()
     states = R.normalise_states(states)
     out = []
-    for route in R.routes_from(origin):
+    for route in R.routes_from(origin, p.extra_destinations):
         if not R.is_available(route, states):
             continue
         hub = R.DESTINATIONS[route.destination]["hub"]
         nm, joined = remaining_on_route(route, pos)
         ahead = chokepoints_ahead(route, joined)
-        spot = prices.spot(hub, today).price
+        spot = hub_spot(prices, hub, today).price
         laden_day = p.charter_per_day + p.boiloff_per_day * p.cargo_mmbtu * spot
-        wait, ahead_fees, _ = R.passage(ahead, states, laden_day, route_id=route.id)
+        wait, ahead_fees, _ = R.passage(ahead, states, laden_day, route_id=route.id,
+                                        canal_only=route.canal_only)
         home_wait, home_fees, _ = R.passage(route.chokepoints, states, p.charter_per_day, home=True,
-                                            route_id=route.id)
+                                            route_id=route.id, canal_only=route.canal_only)
         sea = nm / (p.speed_kn * 24)
         days = sea + wait
         arrival = today + timedelta(days=round(days))
-        price = prices.arrival(hub, arrival, today).price
+        price = hub_arrival(prices, hub, arrival, today).price
         boiloff = p.boiloff_per_day * days
         vb = ballast_speed(p)
         home_sea = route.distance_nm / (vb * 24)

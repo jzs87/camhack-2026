@@ -22,6 +22,8 @@
   --faint: #62808b;
   --eu: #5cc6e3;
   --as: #f0b247;
+  --eg: #e98fb4;      /* Egypt (extra destination, estimated price) */
+  --sa: #9ad27a;      /* South Asia (extra destination, estimated price) */
   --us: #b39cf0;
   --closed: #ff4f6d;
   --restricted: #ffb020;
@@ -707,6 +709,13 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
 .pred-note { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink); }
 .pred-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0;
   background: transparent; border: 2px dashed var(--outside); }
+
+/* extra destinations (Egypt, South Asia): only shown when the backend prices them */
+.g-dot.dest.eg { border-color: var(--eg); } .g-dot.dest.sa { border-color: var(--sa); }
+.eg { color: var(--eg); } .sa { color: var(--sa); }
+.sw.eg { border-color: var(--eg); } .sw.sa { border-color: var(--sa); }
+.lbl.eg { border-color: var(--eg); color: var(--eg); }
+.lbl.sa { border-color: var(--sa); color: var(--sa); }
 </style>
 </head>
 <body>
@@ -1739,6 +1748,10 @@ const PLACES = {
     // app.js draws every place on three copies of the world, so Tokyo Bay also appears at -220.2°,
     // where the Panama route arrives across the Pacific.
     { dest: 'Asia', port: 'Tokyo Bay', hub: 'JKM', at: [35.30, 139.80] },
+    // Extra destinations: drawn only when the backend prices them (EXTRA_DESTINATIONS=1).
+    // Prices are estimates: Egypt = TTF + $1.25, South Asia = West India Marker = JKM + $0.30.
+    { dest: 'Egypt', port: 'Ain Sokhna', hub: 'TTF+ est.', at: [29.65, 32.36], dir: 'bottom', extra: true },
+    { dest: 'South Asia', port: 'Dahej', hub: 'WIM est.', at: [21.67, 72.54], dir: 'right', extra: true },
   ],
   chokepoints: [
     // far: the label sits away from the canal on a short leader line, so ships in the canal stay visible
@@ -1881,11 +1894,13 @@ const API = (() => {
    Next step (see build plan): the "why" card from API.explain(). */
 (() => {
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  const C = { eu: css('--eu'), as: css('--as'), us: css('--us'), closed: css('--closed'), restricted: css('--restricted'),
+  const C = { eu: css('--eu'), as: css('--as'), eg: css('--eg'), sa: css('--sa'), us: css('--us'), closed: css('--closed'), restricted: css('--restricted'),
               open: css('--open'), bg: css('--bg'), agree: css('--agree'), disagree: css('--disagree'),
               undecided: css('--undecided'), outside: css('--outside'), route: css('--route'), routeOpen: css('--route-open'), bestRoute: css('--best-route') };
-  const destColor = d => d === 'Europe' ? C.eu : C.as;
-  const destCls = d => d === 'Europe' ? 'eu' : d === 'Asia' ? 'as' : '';
+  // Egypt and South Asia only appear when the backend prices them (EXTRA_DESTINATIONS=1).
+  const DEST_CLS = { 'Europe': 'eu', 'Asia': 'as', 'Egypt': 'eg', 'South Asia': 'sa' };
+  const destCls = d => DEST_CLS[d] || '';
+  const destColor = d => C[DEST_CLS[d]] || C.as;
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const routeName = r => r === 'Direct' ? 'Direct' : 'via ' + r;
 
@@ -1925,7 +1940,8 @@ const API = (() => {
     return { ...base, color: C.routeOpen };         // open: a lighter shade
   }
   // "EUROPE/USA", "JKM/USA · PANAMA": where the route goes / where it starts, plus the way if there's a choice.
-  const routeLabel = r => `${r.dest === 'Europe' ? 'EUROPE' : r.dest === 'Asia' ? 'JKM' : String(r.dest).toUpperCase()}/${r.origin === 'us_gulf' ? 'USA' : 'QATAR'}`
+  const DEST_TAG = { 'Europe': 'EUROPE', 'Asia': 'JKM', 'Egypt': 'EGYPT', 'South Asia': 'INDIA' };
+  const routeLabel = r => `${DEST_TAG[r.dest] || String(r.dest).toUpperCase()}/${r.origin === 'us_gulf' ? 'USA' : 'QATAR'}`
     + (r.route !== 'Direct' && lines.filter(x => x.origin === r.origin && x.dest === r.dest).length > 1 ? ' · ' + String(r.route).toUpperCase() : '');
 
   function drawRoutes() {
@@ -1962,9 +1978,10 @@ const API = (() => {
     PLACES.terminals.filter(t => !t.qatar).forEach(t => places.push({ lat: t.at[0], lon: t.at[1], dot: 'term', title: t.name + (t.note ? ' · ' + t.note : '') }));
     // The US terminals sit within ~4° of each other: one group label, names on hover.
     places.push({ lat: 29.0, lon: -94.5, html: 'US Gulf terminals', cls: 'term', dir: 'left' });
-    PLACES.destinations.forEach(d => {
-      const cls = d.dest === 'Europe' ? 'eu' : 'as';
-      places.push({ lat: d.at[0], lon: d.at[1], dot: 'dest ' + cls, html: `${esc(d.dest)} · ${esc(d.hub)}`, cls, dir: 'top' });
+    // extra destinations only when the backend prices them (their routes come back in /api/route_lines)
+    PLACES.destinations.filter(d => !d.extra || lines.some(l => l.dest === d.dest)).forEach(d => {
+      const cls = destCls(d.dest) || 'as';
+      places.push({ lat: d.at[0], lon: d.at[1], dot: 'dest ' + cls, html: `${esc(d.dest)} · ${esc(d.hub)}`, cls, dir: d.dir || 'top' });
     });
     PLACES.chokepoints.forEach(c => {
       const st = states[c.id] || 'open';
@@ -1986,7 +2003,7 @@ const API = (() => {
       return { key: 'disagree', label: 'Model disagrees', note: `Heading for ${s.guessed_dest}; the model prefers ${s.best_dest}` };
     if (s.guessed_dest === s.best_dest)
       return { key: 'agree', label: 'Model agrees', note: `Heading for ${s.guessed_dest}, the model's pick too` };
-    return { key: 'outside', label: 'Outside the model', note: `Heading for ${s.guessed_dest}; the model only prices Europe and Asia` };
+    return { key: 'outside', label: 'Outside the model', note: `Heading for ${s.guessed_dest}, which the model doesn't price` };
   }
   // Where a ship is: the backend's region (the AIS watch areas in backend/ais_lng_test.py REGIONS).
   const REGION_NAMES = { us_gulf: 'US Gulf', panama: 'Panama Canal', hormuz: 'Strait of Hormuz',

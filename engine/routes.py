@@ -136,7 +136,8 @@ def state_source(chokepoint: str, state: str) -> str | None:
 
 
 def passage(chokepoints, states: dict[str, str], day_cost: float = 0.0,
-            home: bool = False, route_id: str | None = None) -> tuple[float, float, list[str]]:
+            home: bool = False, route_id: str | None = None,
+            canal_only: tuple[str, ...] = ()) -> tuple[float, float, list[str]]:
     """(wait days, fees, choices) through `chokepoints`, taking the cheaper way through each
     partly restricted or restricted one when a day is worth `day_cost` dollars. `home` = the
     ballast trip back, where a chokepoint whose cover was bought on the way out (Hormuz) costs
@@ -148,7 +149,9 @@ def passage(chokepoints, states: dict[str, str], day_cost: float = 0.0,
         toll = cp.home_fee_usd if home and cp.home_fee_usd is not None else cp.fee_usd
         fees += toll * (1 - TOLL_REBATES.get(route_id, {}).get(c, 0.0))
         state = states.get(c, OPEN)
-        opts = LEVELS.get(state, {}).get(c)
+        # canal_only: the route uses the canal but not the waters the state is about (Egypt-bound
+        # ships transit Suez without going near Bab el-Mandeb), so only the toll and wait apply.
+        opts = None if c in canal_only else LEVELS.get(state, {}).get(c)
         if opts:
             if home and c in HOME_WAIT_DAYS.get(state, {}):   # only the options that queue
                 opts = tuple((HOME_WAIT_DAYS[state][c] if d > 0 else d, cost, what) for d, cost, what in opts)
@@ -168,6 +171,12 @@ TERMINALS = {
 DESTINATIONS = {
     "nw_europe": {"name": "Rotterdam / Gate", "label": "Europe", "lat": 51.95, "lon": 4.05, "hub": "ttf"},
     "ne_asia": {"name": "Tokyo Bay", "label": "Asia", "lat": 35.30, "lon": 139.80, "hub": "jkm"},
+    # Extra destinations, opt-in (Params.extra_destinations): no public price, estimated hubs in
+    # engine/prices.py DERIVED_HUBS.
+    # Ain Sokhna, Gulf of Suez: ~80% of Egypt's LNG cargoes land at its FSRUs (Kpler, 2026).
+    "egypt": {"name": "Ain Sokhna", "label": "Egypt", "lat": 29.65, "lon": 32.36, "hub": "egypt"},
+    # Petronet LNG Dahej, Gujarat (17.5 mtpa); already takes Sabine Pass cargoes (GEM wiki).
+    "south_asia": {"name": "Dahej", "label": "South Asia", "lat": 21.67, "lon": 72.54, "hub": "wim"},
 }
 
 
@@ -179,13 +188,15 @@ class Route:
     chokepoints: tuple[str, ...]
     distance_nm: float
     waypoints: tuple[tuple[float, float], ...] = field(default=())
+    canal_only: tuple[str, ...] = ()   # chokepoints this route only uses for the canal (see passage)
+    extra: bool = False                # to an extra destination (Egypt, South Asia): opt-in, live only
 
     @property
     def label(self) -> str:
         """Route name used in the API contract: Direct, Panama, Suez or Cape."""
         if "panama" in self.chokepoints:
             return "Panama"
-        if "suez" in self.chokepoints:
+        if "suez" in self.chokepoints and "suez" not in self.canal_only:
             return "Suez"
         if self.id.endswith("_cape"):
             return "Cape"
@@ -238,6 +249,29 @@ ROUTES: tuple[Route, ...] = (
     Route("qat_asia_malacca", "qatar", "ne_asia", ("hormuz",), 6_500,
           (*_QATAR_OUT, (15.0, 65.0), (7.0, 73.0), *_INDIAN_OCEAN_TO_TOKYO)),
 )
+# Routes to the two extra destinations without a public price (extra=True: opt-in, live only).
+_INDIA_APPROACH = ((15.0, 66.0), (20.3, 71.0), (21.67, 72.54))
+ROUTES = ROUTES + (
+    # US Gulf -> Ain Sokhna via Gibraltar and a full southbound Suez transit; never near Bab
+    # el-Mandeb, so only the canal toll and wait apply (canal_only). ~6,850 nm: Searoutes gives
+    # Houston-Port Said 6,732 nm, plus ~100 nm of canal and ~23 nm down the Gulf of Suez (estimate).
+    Route("usg_egypt_suez", "us_gulf", "egypt", ("suez",), 6_850,
+          (_USG, *_FLORIDA, (32.0, -60.0), (36.0, -20.0), (35.95, -5.6), (37.0, 10.0),
+           (34.0, 20.0), (31.5, 32.3), (29.9, 32.55), (29.65, 32.36)),
+          canal_only=("suez",), extra=True),
+    # US Gulf -> Dahej. GECF (Jul 2026): 30 days via the Cape, 23 via Suez; at 17.5 kn that is
+    # ~12,600 and ~9,700 nm. US cargoes to India have gone via the Cape since Jan 2024.
+    Route("usg_sasia_cape", "us_gulf", "south_asia", (), 12_600,
+          (_USG, *_FLORIDA, (30.0, -75.0), (10.0, -35.0), (-10.0, -25.0), (-30.0, 0.0),
+           (-35.0, 18.5), (-36.0, 25.0), (-28.0, 45.0), (-20.0, 58.0), (0.0, 62.0),
+           *_INDIA_APPROACH),
+          extra=True),
+    Route("usg_sasia_suez", "us_gulf", "south_asia", ("suez",), 9_700,
+          (_USG, *_FLORIDA, (32.0, -60.0), (36.0, -20.0), (35.95, -5.6), (37.0, 10.0),
+           (34.0, 20.0), (31.5, 32.3), (29.9, 32.55), (27.5, 34.0), (20.0, 38.5), (12.6, 43.3),
+           (12.0, 51.0), (13.5, 56.0), *_INDIA_APPROACH),
+          extra=True),
+)
 ROUTES_BY_ID = {r.id: r for r in ROUTES}
 
 
@@ -273,8 +307,16 @@ def transit_cost_one_way(route: Route, states: dict[str, str], day_cost: float =
     return passage(route.chokepoints, states, day_cost)[1]
 
 
-def routes_from(origin: str) -> list[Route]:
-    return [r for r in ROUTES if r.origin == origin]
+def routes_from(origin: str, extra: bool = False) -> list[Route]:
+    """Routes from `origin`. Routes to the extra destinations (Egypt, South Asia) only with extra=True:
+    their prices are estimates, and Egypt buys a limited volume, so they're opt-in (Params)."""
+    return [r for r in ROUTES if r.origin == origin and (extra or not r.extra)]
+
+
+def dest_labels(extra: bool = False) -> tuple[str, ...]:
+    """Destinations the model prices, e.g. ("Europe", "Asia") or with the extra ones."""
+    used = {r.destination for r in ROUTES if extra or not r.extra}
+    return tuple(d["label"] for k, d in DESTINATIONS.items() if k in used)
 
 
 # ---------- route status by date (history mode) ----------

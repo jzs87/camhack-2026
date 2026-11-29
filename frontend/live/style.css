@@ -11,6 +11,8 @@
   --faint: #62808b;
   --eu: #5cc6e3;
   --as: #f0b247;
+  --eg: #e98fb4;      /* Egypt (extra destination, estimated price) */
+  --sa: #9ad27a;      /* South Asia (extra destination, estimated price) */
   --us: #b39cf0;
   --closed: #ff4f6d;
   --restricted: #ffb020;
@@ -696,3 +698,10 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
 .pred-note { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink); }
 .pred-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0;
   background: transparent; border: 2px dashed var(--outside); }
+
+/* extra destinations (Egypt, South Asia): only shown when the backend prices them */
+.g-dot.dest.eg { border-color: var(--eg); } .g-dot.dest.sa { border-color: var(--sa); }
+.eg { color: var(--eg); } .sa { color: var(--sa); }
+.sw.eg { border-color: var(--eg); } .sw.sa { border-color: var(--sa); }
+.lbl.eg { border-color: var(--eg); color: var(--eg); }
+.lbl.sa { border-color: var(--sa); color: var(--sa); }

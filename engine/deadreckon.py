@@ -22,7 +22,7 @@ CANAL_SPEED_KN = 5.0
 
 def route_for(origin: str, dest: str, pos: tuple[float, float], states) -> R.Route | None:
     """The open route to `dest` that passes closest to where the ship was last seen."""
-    options = [r for r in R.routes_from(origin) if r.dest_label == dest and R.is_available(r, states)]
+    options = [r for r in R.routes_from(origin, extra=True) if r.dest_label == dest and R.is_available(r, states)]
     if not options:
         return None
     return min(options, key=lambda r: min(haversine_nm(pos, tuple(p)) for p in r.waypoints))
@@ -55,7 +55,7 @@ def advance(route: R.Route, pos: tuple[float, float], nm: float) -> dict:
 def estimate(origin: str, pos: tuple[float, float], sog: float | None, hours: float, dest: str | None,
              states) -> dict | None:
     """Estimated position now, or None when we shouldn't guess (fresh report, slow, no destination)."""
-    if dest not in ("Europe", "Asia") or sog is None or sog < MIN_SPEED_KN or hours * 60 < STALE_MINUTES:
+    if dest not in R.dest_labels(extra=True) or sog is None or sog < MIN_SPEED_KN or hours * 60 < STALE_MINUTES:
         return None
     route = route_for(origin, dest, pos, R.normalise_states(states))
     if route is None:

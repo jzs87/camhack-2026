@@ -12,11 +12,13 @@
    Next step (see build plan): the "why" card from API.explain(). */
 (() => {
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  const C = { eu: css('--eu'), as: css('--as'), us: css('--us'), closed: css('--closed'), restricted: css('--restricted'),
+  const C = { eu: css('--eu'), as: css('--as'), eg: css('--eg'), sa: css('--sa'), us: css('--us'), closed: css('--closed'), restricted: css('--restricted'),
               open: css('--open'), bg: css('--bg'), agree: css('--agree'), disagree: css('--disagree'),
               undecided: css('--undecided'), outside: css('--outside'), route: css('--route'), routeOpen: css('--route-open'), bestRoute: css('--best-route') };
-  const destColor = d => d === 'Europe' ? C.eu : C.as;
-  const destCls = d => d === 'Europe' ? 'eu' : d === 'Asia' ? 'as' : '';
+  // Egypt and South Asia only appear when the backend prices them (EXTRA_DESTINATIONS=1).
+  const DEST_CLS = { 'Europe': 'eu', 'Asia': 'as', 'Egypt': 'eg', 'South Asia': 'sa' };
+  const destCls = d => DEST_CLS[d] || '';
+  const destColor = d => C[DEST_CLS[d]] || C.as;
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const routeName = r => r === 'Direct' ? 'Direct' : 'via ' + r;
 
@@ -56,7 +58,8 @@
     return { ...base, color: C.routeOpen };         // open: a lighter shade
   }
   // "EUROPE/USA", "JKM/USA · PANAMA": where the route goes / where it starts, plus the way if there's a choice.
-  const routeLabel = r => `${r.dest === 'Europe' ? 'EUROPE' : r.dest === 'Asia' ? 'JKM' : String(r.dest).toUpperCase()}/${r.origin === 'us_gulf' ? 'USA' : 'QATAR'}`
+  const DEST_TAG = { 'Europe': 'EUROPE', 'Asia': 'JKM', 'Egypt': 'EGYPT', 'South Asia': 'INDIA' };
+  const routeLabel = r => `${DEST_TAG[r.dest] || String(r.dest).toUpperCase()}/${r.origin === 'us_gulf' ? 'USA' : 'QATAR'}`
     + (r.route !== 'Direct' && lines.filter(x => x.origin === r.origin && x.dest === r.dest).length > 1 ? ' · ' + String(r.route).toUpperCase() : '');
 
   function drawRoutes() {
@@ -93,9 +96,10 @@
     PLACES.terminals.filter(t => !t.qatar).forEach(t => places.push({ lat: t.at[0], lon: t.at[1], dot: 'term', title: t.name + (t.note ? ' · ' + t.note : '') }));
     // The US terminals sit within ~4° of each other: one group label, names on hover.
     places.push({ lat: 29.0, lon: -94.5, html: 'US Gulf terminals', cls: 'term', dir: 'left' });
-    PLACES.destinations.forEach(d => {
-      const cls = d.dest === 'Europe' ? 'eu' : 'as';
-      places.push({ lat: d.at[0], lon: d.at[1], dot: 'dest ' + cls, html: `${esc(d.dest)} · ${esc(d.hub)}`, cls, dir: 'top' });
+    // extra destinations only when the backend prices them (their routes come back in /api/route_lines)
+    PLACES.destinations.filter(d => !d.extra || lines.some(l => l.dest === d.dest)).forEach(d => {
+      const cls = destCls(d.dest) || 'as';
+      places.push({ lat: d.at[0], lon: d.at[1], dot: 'dest ' + cls, html: `${esc(d.dest)} · ${esc(d.hub)}`, cls, dir: d.dir || 'top' });
     });
     PLACES.chokepoints.forEach(c => {
       const st = states[c.id] || 'open';
@@ -117,7 +121,7 @@
       return { key: 'disagree', label: 'Model disagrees', note: `Heading for ${s.guessed_dest}; the model prefers ${s.best_dest}` };
     if (s.guessed_dest === s.best_dest)
       return { key: 'agree', label: 'Model agrees', note: `Heading for ${s.guessed_dest}, the model's pick too` };
-    return { key: 'outside', label: 'Outside the model', note: `Heading for ${s.guessed_dest}; the model only prices Europe and Asia` };
+    return { key: 'outside', label: 'Outside the model', note: `Heading for ${s.guessed_dest}, which the model doesn't price` };
   }
   // Where a ship is: the backend's region (the AIS watch areas in backend/ais_lng_test.py REGIONS).
   const REGION_NAMES = { us_gulf: 'US Gulf', panama: 'Panama Canal', hormuz: 'Strait of Hormuz',

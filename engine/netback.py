@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import date, timedelta
 
 from . import routes as R
+from .prices import MonthlyPrices, hub_arrival, hub_spot
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,9 @@ class Params:
     regas_hubs: tuple = ("ttf",)        # ... only where the hub price is for gas already regasified
                                         # (TTF). JKM is a delivered ex-ship (DES) price: no regas.
     return_leg: bool = True             # charterer pays the ballast trip back
+    extra_destinations: bool = False    # also price Egypt and South Asia (estimated prices; live only).
+                                        # Off by default: at TTF + $1.25 Egypt would beat every other
+                                        # market, but it buys a limited, seasonal volume.
     hh_multiplier: float = 1.15         # US FOB cost = 1.15 x Henry Hub ...
     tolling_fee: float = 0.0            # ... + tolling fee (sunk for a spot decision)
     qatar_fob: float = 1.60             # Qatar's cost to make one more cargo: variable cost of LNG
@@ -98,7 +102,8 @@ def voyage(route: R.Route, states: dict[str, str], p: Params,
     v = speed or p.speed_kn
     k = (v / p.speed_kn) ** 3
     laden_day = p.charter_per_day + p.boiloff_per_day * p.cargo_mmbtu * (price or 0.0)
-    wait, laden_fees, _ = R.passage(route.chokepoints, states, laden_day, route_id=route.id)
+    wait, laden_fees, _ = R.passage(route.chokepoints, states, laden_day, route_id=route.id,
+                                    canal_only=route.canal_only)
     sea_days = route.distance_nm / (v * 24)
     laden_days = sea_days + wait
     boiloff = p.boiloff_per_day * (sea_days * max(1.0, k) + wait)
@@ -106,7 +111,7 @@ def voyage(route: R.Route, states: dict[str, str], p: Params,
     # d/dv [(charter + fuel (v/v0)^3) / v] = 0  ->  v = v0 (charter / (2 fuel))^(1/3)
     vb = ballast_speed(p)
     home_wait, home_fees, _ = R.passage(route.chokepoints, states, p.charter_per_day, home=True,
-                                        route_id=route.id)
+                                        route_id=route.id, canal_only=route.canal_only)
     ballast_sea = route.distance_nm / (vb * 24)
     ballast_days = (ballast_sea + home_wait) if p.return_leg else 0.0
     ballast_fuel = p.fuel_per_day * (ballast_sea * (vb / p.speed_kn) ** 3 + home_wait) if p.return_leg else 0.0
@@ -141,7 +146,8 @@ def evaluate(origin: str, load_day: date, route_states: dict[str, str] | None,
     states = R.normalise_states(route_states)
     fob = fob_cost(origin, prices, load_day, p)
     out: list[Option] = []
-    for route in R.routes_from(origin):
+    extra = p.extra_destinations and not isinstance(prices, MonthlyPrices)   # never in history mode
+    for route in R.routes_from(origin, extra):
         hub = R.DESTINATIONS[route.destination]["hub"]
         speeds = p.speed_options if p.optimise_speed and R.is_available(route, states) else (p.speed_kn,)
         best_opt = None
@@ -158,15 +164,15 @@ def evaluate(origin: str, load_day: date, route_states: dict[str, str] | None,
 
 
 def _option(route, origin, hub, speed, load_day, states, prices, p: Params, fob: float) -> Option:
-    laden_days, boiloff, cost = voyage(route, states, p, speed, prices.spot(hub, load_day).price)
+    laden_days, boiloff, cost = voyage(route, states, p, speed, hub_spot(prices, hub, load_day).price)
     arrival = load_day + timedelta(days=round(laden_days))
     opt = Option(route_id=route.id, origin=origin, dest=route.dest_label, route=route.label,
                  chokepoints=list(route.chokepoints), available=R.is_available(route, states),
                  closed_by=R.closed_by(route, states), distance_nm=route.distance_nm,
                  days=round(laden_days, 1), arrival=arrival.isoformat(), speed_kn=speed)
     if opt.available:
-        spot_q = prices.spot(hub, load_day)
-        arr_q = prices.arrival(hub, arrival, load_day)
+        spot_q = hub_spot(prices, hub, load_day)
+        arr_q = hub_arrival(prices, hub, arrival, load_day)
         opt.price_spot = round(spot_q.price, 3)
         opt.price_arrival = round(arr_q.price, 3)
         opt.boiloff_pct = round(boiloff * 100, 2)

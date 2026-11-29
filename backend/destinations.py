@@ -31,8 +31,12 @@ PORT_WORDS = {
         "HIMEJI", "OITA", "NIIGATA", "INCHEON", "PYEONGTAEK", "TONGYEONG", "BORYEONG",
         "SAMCHEOK", "DANGJIN", "DALIAN", "TIANJIN", "QINGDAO", "RUDONG", "SHANGHAI", "NINGBO",
         "ZHOUSHAN", "DAPENG", "SHENZHEN", "ZHUHAI", "BEIHAI", "FANGCHENG", "YUNG AN",
-        "TAICHUNG", "KAOHSIUNG", "DAHEJ", "HAZIRA", "DABHOL", "KOCHI", "ENNORE", "MUNDRA",
-        "PORT QASIM", "MAP TA PHUT", "SINGAPORE", "BATANGAS", "CAI MEP", "PANAMA",
+        "TAICHUNG", "KAOHSIUNG", "MAP TA PHUT", "SINGAPORE", "BATANGAS", "CAI MEP", "PANAMA",
+    ),
+    # India, Pakistan, Bangladesh: priced separately (West India Marker estimate), routed via the Cape.
+    "South Asia": (
+        "DAHEJ", "HAZIRA", "DABHOL", "KOCHI", "ENNORE", "MUNDRA", "CHHARA", "DHAMRA",
+        "PORT QASIM", "KARACHI", "MOHESHKHALI", "MATARBARI",
     ),
     "Egypt": ("SOKHNA", "DAMIETTA", "EGYPT", "IDKU"),
 }
@@ -40,7 +44,8 @@ PORT_WORDS = {
 COUNTRY_CODES = {
     "Europe": ("NL", "BE", "FR", "GB", "UK", "DE", "ES", "PT", "IT", "PL", "LT", "FI",
                "GR", "HR", "TR", "IE", "MT", "CY", "GI"),
-    "Asia": ("JP", "KR", "CN", "TW", "IN", "PK", "BD", "TH", "SG", "VN", "PH", "MY", "HK", "PA"),
+    "Asia": ("JP", "KR", "CN", "TW", "TH", "SG", "VN", "PH", "MY", "HK", "PA"),
+    "South Asia": ("IN", "PK", "BD"),
     "Egypt": ("EG",),
 }
 _CODE_TO_REGION = {c: r for r, codes in COUNTRY_CODES.items() for c in codes}
