@@ -1,0 +1,125 @@
+"""Contract pricing: what is the right to change a cargo's destination worth?
+
+A US cargo sold to a fixed destination (Europe or Asia) can carry a diversion right: at loading, the
+holder may send it to the other market instead. This module prices that right from the model's own
+month-by-month netbacks (the same model and data as the backtest and the history views), 2021 onwards.
+
+For every month we know:
+  - realised netbacks: what a cargo actually earned in Europe and in Asia (arrival-month prices)
+  - netbacks on the prices known at loading: futures where data/futures_monthly.csv has them
+    (FuturesKnownPrices, as in advanced pricing), else loading-month prices
+
+Exercise rule (no hindsight): divert when the prices known at loading say the other market pays more.
+Scored on what the cargo really earned, so a wrong call is a loss.
+
+  fair premium      = average value of the right per cargo = mean over months of the realised gain when
+                      the rule says divert (can be negative), 0 otherwise. What a buyer should pay a
+                      seller (or be paid) for a destination-free cargo.
+  hindsight value   = mean of max(0, realised gap): the most the right could ever be worth (upper bound).
+  break fee         = average realised gain in the months the rule diverts: what the holder typically
+                      gives up if the right is taken away, a fair fee for cancelling a diversion.
+  profit share      = the fair premium split 50/50 when buyer and seller share each diversion's gain.
+
+Everything is an estimate: monthly average prices, a standard 3.6m MMBtu cargo, one cargo a month.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from statistics import median
+
+from . import routes as R
+from .events import DATA, model_month
+from .netback import Params
+from .prices import FuturesKnownPrices, MonthlyPrices
+
+START = "2021-01"
+OTHER = {"Europe": "Asia", "Asia": "Europe"}
+
+
+def monthly_rows(data_dir: Path = DATA, params: Params | None = None, start: str = START) -> list[dict]:
+    """Per month: realised and known-at-loading netbacks to Europe and Asia ($/MMBtu)."""
+    params = params or Params()
+    prices_path = data_dir / "prices_monthly.csv"
+    if not prices_path.exists():
+        return []
+    prices = MonthlyPrices.from_csv(prices_path)
+    status = R.load_status_table(data_dir / "route_status.csv")
+    fut_path = data_dir / "futures_monthly.csv"
+    futs = FuturesKnownPrices.load_futures(fut_path) if fut_path.exists() else None
+    fprices = FuturesKnownPrices(prices.rows, futs) if futs else None
+    rows = []
+    for m in prices.months():
+        if m < start:
+            continue
+        mm = model_month(m, prices, status, params)
+        real = mm["netback"]
+        known = model_month(m, fprices, status, params)["netback"] if fprices else mm["netback_spot"]
+        if not ({"Europe", "Asia"} <= real.keys() and {"Europe", "Asia"} <= known.keys()):
+            continue
+        rows.append({"month": m, "real": {d: real[d] for d in ("Europe", "Asia")},
+                     "known": {d: known[d] for d in ("Europe", "Asia")},
+                     "basis": "futures" if fprices else "loading_month"})
+    return rows
+
+
+def price_right(rows: list[dict], fixed: str, cargo_mmbtu: float) -> dict | None:
+    """Value of the right to divert a cargo whose contract destination is `fixed`."""
+    other = OTHER[fixed]
+    vals, used, hind = [], [], []
+    by_year: dict[str, list[float]] = {}
+    for r in rows:
+        real_gain = r["real"][other] - r["real"][fixed]          # $/MMBtu if it went to the other market
+        divert = r["known"][other] > r["known"][fixed]           # what a trader could see at loading
+        v = real_gain if divert else 0.0
+        vals.append(v)
+        hind.append(max(0.0, real_gain))
+        if divert:
+            used.append(real_gain)
+        by_year.setdefault(r["month"][:4], []).append(v)
+    if not vals:
+        return None
+    usd = lambda x: round(x * cargo_mmbtu)
+    mean = sum(vals) / len(vals)
+    used_mean = sum(used) / len(used) if used else 0.0
+    return {
+        "fixed": fixed, "divert_to": other, "months": len(vals),
+        "fair_premium_mmbtu": round(mean, 3), "fair_premium_usd": usd(mean),
+        "hindsight_mmbtu": round(sum(hind) / len(hind), 3), "hindsight_usd": usd(sum(hind) / len(hind)),
+        "months_used": len(used), "share_used": round(len(used) / len(vals), 3),
+        "months_used_wrong": sum(1 for g in used if g < 0),
+        "break_fee_mmbtu": round(used_mean, 3), "break_fee_usd": usd(used_mean),
+        "median_gain_used_usd": usd(median(used)) if used else 0,
+        "worst_month_usd": usd(min(used)) if used else 0,
+        "best_month_usd": usd(max(used)) if used else 0,
+        "profit_share_50_usd": usd(mean / 2),
+        "by_year_usd": {y: usd(sum(v) / len(v)) for y, v in sorted(by_year.items())},
+    }
+
+
+def price_contracts(data_dir: Path = DATA, params: Params | None = None, today_gap: float | None = None) -> dict | None:
+    """Both contract directions, plus today's value of the right from the live model (if given)."""
+    params = params or Params()
+    rows = monthly_rows(data_dir, params)
+    if len(rows) < 6:
+        return None
+    out = {
+        "from": rows[0]["month"], "to": rows[-1]["month"], "cargo_mmbtu": params.cargo_mmbtu,
+        "basis": rows[0]["basis"],
+        "fixed_asia": price_right(rows, "Asia", params.cargo_mmbtu),
+        "fixed_europe": price_right(rows, "Europe", params.cargo_mmbtu),
+        "estimated": True,
+        "method": ("Right to divert at loading, exercised when the prices known at loading "
+                   + ("(futures)" if rows[0]["basis"] == "futures" else "(loading-month prices)")
+                   + " favour the other market, scored on realised arrival prices. Monthly averages, "
+                   "standard 3.6m MMBtu cargo, same netback model as the live map."),
+    }
+    if today_gap is not None:      # Europe minus Asia netback today, $/MMBtu
+        out["today"] = {"gap_mmbtu": round(today_gap, 3),
+                        "fixed_asia_usd": round(max(0.0, today_gap) * params.cargo_mmbtu),
+                        "fixed_europe_usd": round(max(0.0, -today_gap) * params.cargo_mmbtu)}
+    return out
+
+
+if __name__ == "__main__":
+    import json
+    print(json.dumps(price_contracts(), indent=1))
