@@ -6,7 +6,7 @@ const Flat = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let map, routeLayer, placeLayer, shipLayer, labelLayer, focusLayer;
   let routeLabels = [];
-  const HULL = '<svg class="hull" viewBox="0 0 14 40" aria-hidden="true"><path class="w" d="M4 38.5 L7 46 L10 38.5Z"/><path class="h" d="M7 0.4C10.6 4.8 12.8 9.8 12.8 15V34.6Q12.8 39.4 8.4 39.4H5.6Q1.2 39.4 1.2 34.6V15C1.2 9.8 3.4 4.8 7 0.4Z"/><path class="d" d="M7 3.2C9.4 6.6 10.8 10.4 10.8 14.6V33.6H3.2V14.6C3.2 10.4 4.6 6.6 7 3.2Z"/><circle class="t" cx="7" cy="10.6" r="3"/><circle class="t" cx="7" cy="17.2" r="3"/><circle class="t" cx="7" cy="23.8" r="3"/><circle class="t" cx="7" cy="30.4" r="2.6"/><rect class="b" x="3.4" y="34.4" width="7.2" height="3.4" rx=".9"/><rect class="g" x="4.4" y="35.2" width="5.2" height=".8" rx=".4"/></svg>';
+  const HULL = '<svg class="hull" viewBox="0 0 10 40" aria-hidden="true"><path class="h" d="M5 0.2C7.4 5 8.6 11 8.6 17V36.4Q8.6 39.4 5.9 39.6H4.1Q1.4 39.4 1.4 36.4V17C1.4 11 2.6 5 5 0.2Z"/><path class="cl" d="M5 4V34"/><rect class="b" x="2.8" y="35.4" width="4.4" height="2.6" rx=".8"/></svg>';
   const lines = {};            // id -> {pls: [polyline], style}
   let hovered = null, emphasized = null;
 

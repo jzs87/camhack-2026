@@ -122,20 +122,17 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
 /* ship markers (globe and map) */
 .g-ship { --s: var(--shipscale, 1); position: absolute; left: 0; top: 0; width: calc(30px * var(--s)); height: calc(30px * var(--s)); transform: translate(-50%, -50%); padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
 /* LNG carrier icon: hull in the verdict colour, tank domes and bridge darker */
-.g-ship .hull { position: absolute; left: 50%; top: 50%; width: calc(10px * var(--s)); height: calc(29px * var(--s)); transform: translate(-50%, -50%) rotate(var(--hd, 0deg)); overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.7)) drop-shadow(0 0 4px color-mix(in srgb, var(--c) 55%, transparent)); transition: width .15s, height .15s; }
-/* top-down LNG carrier: coloured hull, lighter deck, four white tank domes, dark bridge at the stern, a faint wake */
-.g-ship .hull .h { fill: var(--c); stroke: #06121a; stroke-width: .8; }
-.g-ship .hull .d { fill: #fff; opacity: .16; }
-.g-ship .hull .t { fill: #f2f7f8; stroke: rgba(6,18,26,.55); stroke-width: .5; }
-.g-ship .hull .b { fill: #0b1c25; }
-.g-ship .hull .g { fill: #9fd6e8; opacity: .8; }
-.g-ship .hull .w { fill: var(--c); opacity: .25; }
+.g-ship .hull { position: absolute; left: 50%; top: 50%; width: calc(7.5px * var(--s)); height: calc(30px * var(--s)); transform: translate(-50%, -50%) rotate(var(--hd, 0deg)); overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.7)) drop-shadow(0 0 3px color-mix(in srgb, var(--c) 70%, transparent)); transition: width .15s, height .15s; }
+/* sleek top-down hull: solid colour, a faint centre line, dark bridge at the stern */
+.g-ship .hull .h { fill: var(--c); stroke: #06121a; stroke-width: .6; }
+.g-ship .hull .cl { stroke: #fff; stroke-opacity: .3; stroke-width: .7; stroke-linecap: round; fill: none; }
+.g-ship .hull .b { fill: #06121a; opacity: .8; }
 .g-ship.sel::after { content: ""; position: absolute; inset: calc(-4px - 3px * var(--s)); border: 2.5px solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 3px rgba(10,24,33,.7), 0 0 14px var(--c); }
 .g-ship.sel::before { content: ""; position: absolute; inset: calc(-4px - 3px * var(--s)); border: 2px solid var(--c); border-radius: 50%; animation: selpulse 1.6s ease-out infinite; pointer-events: none; }
 @keyframes selpulse { from { transform: scale(1); opacity: .9; } to { transform: scale(2.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .g-ship.sel::before { animation: none; } }
 .g-ship.sel.est { opacity: 1; }
-.g-ship:hover .hull { width: calc(12px * var(--s)); height: calc(35px * var(--s)); }
+.g-ship:hover .hull { width: calc(9px * var(--s)); height: calc(36px * var(--s)); }
 .g-ship:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 50%; }
 .g-ships { z-index: 2; }
 /* each ship's name, small, under its marker */
@@ -175,9 +172,8 @@ ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .tag-est { color: var(--ink); border: 1px dashed var(--muted); }
 .tag-div { color: var(--bg); background: var(--agree); }
 /* estimated position: hollow, faded hull and a second label line */
-.g-ship.est .hull .h { fill: var(--c); fill-opacity: .35; stroke: var(--c); stroke-width: 1.2; }
-.g-ship.est .hull .t { fill: none; stroke: var(--c); stroke-width: .7; opacity: .8; }
-.g-ship.est .hull .b, .g-ship.est .hull .g, .g-ship.est .hull .w { opacity: .35; }
+.g-ship.est .hull .h { fill-opacity: .55; stroke: var(--c); stroke-width: .7; }
+.g-ship.est .hull .cl, .g-ship.est .hull .b { opacity: .5; }
 .g-ship.est { opacity: .75; transform-origin: center; }
 .g-ship.est:hover, .g-ship.est.sel { opacity: 1; }
 /* estimated and predicted ships stay unlabelled until hovered or opened (app.js drawShips: quiet) */
@@ -998,7 +994,7 @@ const Globe = (() => {
   }
 
   const tmp = () => new THREE.Vector3();
-  const HULL = '<svg class="hull" viewBox="0 0 14 40" aria-hidden="true"><path class="w" d="M4 38.5 L7 46 L10 38.5Z"/><path class="h" d="M7 0.4C10.6 4.8 12.8 9.8 12.8 15V34.6Q12.8 39.4 8.4 39.4H5.6Q1.2 39.4 1.2 34.6V15C1.2 9.8 3.4 4.8 7 0.4Z"/><path class="d" d="M7 3.2C9.4 6.6 10.8 10.4 10.8 14.6V33.6H3.2V14.6C3.2 10.4 4.6 6.6 7 3.2Z"/><circle class="t" cx="7" cy="10.6" r="3"/><circle class="t" cx="7" cy="17.2" r="3"/><circle class="t" cx="7" cy="23.8" r="3"/><circle class="t" cx="7" cy="30.4" r="2.6"/><rect class="b" x="3.4" y="34.4" width="7.2" height="3.4" rx=".9"/><rect class="g" x="4.4" y="35.2" width="5.2" height=".8" rx=".4"/></svg>';
+  const HULL = '<svg class="hull" viewBox="0 0 10 40" aria-hidden="true"><path class="h" d="M5 0.2C7.4 5 8.6 11 8.6 17V36.4Q8.6 39.4 5.9 39.6H4.1Q1.4 39.4 1.4 36.4V17C1.4 11 2.6 5 5 0.2Z"/><path class="cl" d="M5 4V34"/><rect class="b" x="2.8" y="35.4" width="4.4" height="2.6" rx=".8"/></svg>';
   function placeLabels() {
     const cam = camera.position, v = tmp(), a = tmp();
     labels.concat(marks, ships, routeLabels).forEach(lb => {
@@ -1400,7 +1396,7 @@ const Flat = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let map, routeLayer, placeLayer, shipLayer, labelLayer, focusLayer;
   let routeLabels = [];
-  const HULL = '<svg class="hull" viewBox="0 0 14 40" aria-hidden="true"><path class="w" d="M4 38.5 L7 46 L10 38.5Z"/><path class="h" d="M7 0.4C10.6 4.8 12.8 9.8 12.8 15V34.6Q12.8 39.4 8.4 39.4H5.6Q1.2 39.4 1.2 34.6V15C1.2 9.8 3.4 4.8 7 0.4Z"/><path class="d" d="M7 3.2C9.4 6.6 10.8 10.4 10.8 14.6V33.6H3.2V14.6C3.2 10.4 4.6 6.6 7 3.2Z"/><circle class="t" cx="7" cy="10.6" r="3"/><circle class="t" cx="7" cy="17.2" r="3"/><circle class="t" cx="7" cy="23.8" r="3"/><circle class="t" cx="7" cy="30.4" r="2.6"/><rect class="b" x="3.4" y="34.4" width="7.2" height="3.4" rx=".9"/><rect class="g" x="4.4" y="35.2" width="5.2" height=".8" rx=".4"/></svg>';
+  const HULL = '<svg class="hull" viewBox="0 0 10 40" aria-hidden="true"><path class="h" d="M5 0.2C7.4 5 8.6 11 8.6 17V36.4Q8.6 39.4 5.9 39.6H4.1Q1.4 39.4 1.4 36.4V17C1.4 11 2.6 5 5 0.2Z"/><path class="cl" d="M5 4V34"/><rect class="b" x="2.8" y="35.4" width="4.4" height="2.6" rx=".8"/></svg>';
   const lines = {};            // id -> {pls: [polyline], style}
   let hovered = null, emphasized = null;
 
