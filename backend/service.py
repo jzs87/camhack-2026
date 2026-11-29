@@ -200,6 +200,20 @@ class Service:
         for hub, h in status["hubs"].items():
             h["shock_pct"] = self.shocks.get(hub, 0.0)
             h["usd_used"] = round(used.spot_usd[hub], 3)
+        # Tender markets (Egypt, South Asia): no public live quote, so derived from live TTF / JKM plus a
+        # fixed spread from recent public tenders (engine/prices.py DERIVED_HUBS). Shown as estimates.
+        if R.EXTRA_DESTINATIONS:
+            from engine.prices import DERIVED_HUBS
+            for hub, (base, spread, note, sources) in DERIVED_HUBS.items():
+                b = status["hubs"].get(base)
+                if not b or b.get("usd") is None:
+                    continue
+                status["hubs"][hub] = {"usd": round(b["usd"] + spread, 3), "source": b.get("source"),
+                                       "quoted_at": b.get("quoted_at"), "symbol": None,
+                                       "source_url": sources[0] if sources else None, "estimate": True,
+                                       "derived_from": base, "spread": spread, "note": note,
+                                       "shock_pct": b.get("shock_pct", 0.0),
+                                       "usd_used": round(b["usd_used"] + spread, 3) if b.get("usd_used") is not None else None}
         status["what_if"] = any(self.shocks.values())
         status["pricing"] = self.pricing
         # a chokepoint changed by a what-if (or by hand): lets a reloaded page offer Reset
