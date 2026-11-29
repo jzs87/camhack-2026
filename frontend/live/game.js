@@ -445,19 +445,12 @@
     if ([' ', 'ArrowUp', 'w', 'W'].includes(e.key)) { e.preventDefault(); if (g && !g.done) turn(target()); }
   });
 
-  // "Play" in the top bar, and on the intro card
+  // "Play" in the top bar (the intro card's third button is now the 2026 replay, in intro.js)
   const btn = document.createElement('button');
   btn.type = 'button'; btn.className = 'aboutbtn playbtn'; btn.textContent = 'Play';
   btn.title = 'Out of Sync: a 60-second game on real 2021-22 prices';
   btn.addEventListener('click', open);
   const toggle = document.querySelector('.modetoggle');
   toggle.parentNode.insertBefore(btn, toggle);
-  const go = document.querySelector('.intro .intro-go');
-  if (go) {
-    const b2 = document.createElement('button');
-    b2.type = 'button'; b2.className = 'intro-btn alt'; b2.textContent = 'Play: Out of Sync';
-    b2.addEventListener('click', () => { document.querySelector('.intro').hidden = true; open(); });
-    go.appendChild(b2);
-  }
   window.Game = { open, _state: () => g, _turn: c => turn(c), _target: () => g && target() };
 })();
