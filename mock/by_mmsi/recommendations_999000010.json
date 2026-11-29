@@ -64,14 +64,14 @@
     {
       "dest": "Egypt",
       "route": "Direct",
-      "netback": 28.55,
-      "days": 15.5,
-      "arrival": "2026-12-13",
-      "profit": 24.791,
-      "profit_usd": 89247600,
+      "netback": 28.062,
+      "days": 16.8,
+      "arrival": "2026-12-15",
+      "profit": 24.303,
+      "profit_usd": 87490800,
       "us_gas_cost": 3.759,
-      "voyage_cost_usd": 1821683,
-      "financing_usd": 199653,
+      "voyage_cost_usd": 3417194,
+      "financing_usd": 216587,
       "speed_kn": 17.5,
       "tender": true,
       "estimated_price": true
@@ -130,12 +130,14 @@
         "dest": "Egypt",
         "route": "Direct",
         "tender": true,
-        "remaining_nm": 1899,
-        "days": 4.5,
-        "arrival": "2026-12-03",
+        "remaining_nm": 2038,
+        "days": 5.9,
+        "arrival": "2026-12-04",
         "price": 29.568,
-        "netback": 29.006,
-        "chokepoints_ahead": []
+        "netback": 28.519,
+        "chokepoints_ahead": [
+          "suez"
+        ]
       },
       {
         "dest": "Europe",

@@ -34,7 +34,7 @@ def test_us_gulf_has_routes_to_egypt_and_south_asia():
     dests = {r.dest_label for r in R.routes_from("us_gulf")}
     assert {"Egypt", "South Asia"} <= dests
     egypt = [r for r in R.routes_from("us_gulf") if r.dest_label == "Egypt"]
-    assert egypt and all(not r.chokepoints for r in egypt)        # Damietta: no canal
+    assert egypt and all(r.chokepoints == ("suez",) and r.canal_only == ("suez",) for r in egypt)  # Ain Sokhna: canal only
     sasia = {r.label for r in R.routes_from("us_gulf") if r.dest_label == "South Asia"}
     assert sasia == {"Cape", "Suez"}
 
@@ -63,11 +63,13 @@ def test_recommendations_mark_tender_rows_and_order_by_heading():
     assert eg[0]["dest"] == "Egypt"
 
 
-def test_closing_suez_leaves_the_egypt_route_open_but_not_south_asia_via_suez():
+def test_closing_suez_shuts_ain_sokhna_and_south_asia_via_suez_but_not_the_cape():
     opts = evaluate("us_gulf", DAY, {"suez": "closed"}, flat())
     eg = next(o for o in opts if o.dest == "Egypt")
-    sa_suez = next(o for o in opts if o.dest == "South Asia" and o.route == "Suez")
-    assert eg.available and not sa_suez.available
+    sa = {o.route: o.available for o in opts if o.dest == "South Asia"}
+    assert not eg.available and sa == {"Suez": False, "Cape": True}
+    restricted = evaluate("us_gulf", DAY, {"suez": "restricted"}, flat())
+    assert next(o for o in restricted if o.dest == "Egypt").available   # restricted Red Sea: Egypt unaffected
 
 
 def test_diversion_only_offers_a_tender_market_to_ships_heading_there():
@@ -91,3 +93,16 @@ def test_history_stays_europe_vs_asia():
     m = MonthlyPrices({"2022-03": {"hh": Quote(4.9), "ttf": Quote(42.0), "jkm": Quote(35.0)}})
     mm = model_month("2022-03", m, [], __import__("engine.netback", fromlist=["Params"]).Params())
     assert set(mm["netback"]) <= set(R.CORE_DESTS) and mm["best"] in R.CORE_DESTS
+
+
+def test_egypt_pays_the_canal_but_not_the_red_sea():
+    from engine.netback import evaluate
+    from engine.prices import SnapshotPrices
+    prices = SnapshotPrices({"hh": 3.3, "ttf": 28.0, "jkm": 28.4})
+    def egypt(st):
+        return next(o for o in evaluate("us_gulf", DAY, {"suez": st}, prices) if o.dest == "Egypt")
+    costs = {st: egypt(st).voyage_cost_usd for st in (R.OPEN, R.PARTIAL, R.RESTRICTED)}
+    assert len(set(costs.values())) == 1                     # no war-risk or avoidance cost
+    wait, fees, how = R.passage(("suez",), {"suez": "restricted"}, 31_000, canal_only=("suez",))
+    assert (wait, fees, how) == (1.0, 800_000, [])           # toll and normal wait only
+    assert not egypt(R.CLOSED).available                     # a closed canal still shuts it

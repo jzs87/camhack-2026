@@ -5,7 +5,7 @@ Added Sun 29 Nov 2026 (overnight). On by default; switch off with `EXTRA_DESTINA
 ## What it does
 
 - The model now prices two more destinations from the US Gulf:
-  - **Egypt** (Damietta, on the Mediterranean: no canal), route via Gibraltar.
+  - **Egypt** (Ain Sokhna, Gulf of Suez), via Gibraltar and a full Suez Canal transit, ~6,630 nm. About 80% of Egypt's cargoes land there (Kpler, 2026); Damietta's FSRU was hit by a drone on 29 Jul 2026 and Kpler reported no cargo unloaded there since. The route is *canal only*: it pays the Suez toll and wait both ways (~$1.5m) but none of the Red Sea war-risk or avoidance cost, because ships arrive from the north and never pass Bab el-Mandeb. A *closed* Suez shuts it. Switched from Damietta on 29 Nov 12:00; backup of the Damietta version: branch `backup/main-before-ain-sokhna`.
   - **South Asia** (Dahej, India; stands in for India, Pakistan and Bangladesh), via the Cape or via Suez.
 - **The tender rule:** Egypt and South Asia buy a limited number of cargoes, mostly by tender, so they
   only count as a ship's best option **when it is already heading there**. A ship heading to Europe or

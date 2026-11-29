@@ -55,6 +55,7 @@
         4.05
       ]
     ],
+    "canal_only": [],
     "route": "Direct",
     "dest": "Europe"
   },
@@ -120,6 +121,7 @@
         -220.2
       ]
     ],
+    "canal_only": [],
     "route": "Panama",
     "dest": "Asia"
   },
@@ -229,6 +231,7 @@
         139.8
       ]
     ],
+    "canal_only": [],
     "route": "Suez",
     "dest": "Asia"
   },
@@ -320,15 +323,18 @@
         139.8
       ]
     ],
+    "canal_only": [],
     "route": "Cape",
     "dest": "Asia"
   },
   {
-    "id": "usg_egypt_med",
+    "id": "usg_egypt_sokhna",
     "origin": "us_gulf",
     "destination": "egypt",
-    "chokepoints": [],
-    "distance_nm": 6490,
+    "chokepoints": [
+      "suez"
+    ],
+    "distance_nm": 6630,
     "waypoints": [
       [
         29.73,
@@ -371,13 +377,20 @@
         20.0
       ],
       [
-        32.2,
-        29.0
+        31.5,
+        32.3
       ],
       [
-        31.47,
-        31.77
+        29.9,
+        32.55
+      ],
+      [
+        29.65,
+        32.36
       ]
+    ],
+    "canal_only": [
+      "suez"
     ],
     "route": "Direct",
     "dest": "Egypt"
@@ -466,6 +479,7 @@
         72.56
       ]
     ],
+    "canal_only": [],
     "route": "Cape",
     "dest": "South Asia"
   },
@@ -563,6 +577,7 @@
         72.56
       ]
     ],
+    "canal_only": [],
     "route": "Suez",
     "dest": "South Asia"
   }

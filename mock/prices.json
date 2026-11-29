@@ -62,5 +62,6 @@
     "jkm": {}
   },
   "curves_note": null,
-  "what_if": false
+  "what_if": false,
+  "pricing": "standard"
 }

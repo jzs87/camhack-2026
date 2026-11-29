@@ -137,7 +137,8 @@ def state_source(chokepoint: str, state: str) -> str | None:
 
 
 def passage(chokepoints, states: dict[str, str], day_cost: float = 0.0,
-            home: bool = False, route_id: str | None = None) -> tuple[float, float, list[str]]:
+            home: bool = False, route_id: str | None = None,
+            canal_only: tuple[str, ...] = ()) -> tuple[float, float, list[str]]:
     """(wait days, fees, choices) through `chokepoints`, taking the cheaper way through each
     partly restricted or restricted one when a day is worth `day_cost` dollars. `home` = the
     ballast trip back, where a chokepoint whose cover was bought on the way out (Hormuz) costs
@@ -149,7 +150,10 @@ def passage(chokepoints, states: dict[str, str], day_cost: float = 0.0,
         toll = cp.home_fee_usd if home and cp.home_fee_usd is not None else cp.fee_usd
         fees += toll * (1 - TOLL_REBATES.get(route_id, {}).get(c, 0.0))
         state = states.get(c, OPEN)
-        opts = LEVELS.get(state, {}).get(c)
+        # canal_only: the route uses the canal but not the waters the restriction is about
+        # (Egypt-bound ships transit Suez from the north and never pass Bab el-Mandeb), so only the
+        # toll and normal wait apply. A closed canal still shuts the route (is_available).
+        opts = None if c in canal_only else LEVELS.get(state, {}).get(c)
         if opts:
             if home and c in HOME_WAIT_DAYS.get(state, {}):   # only the options that queue
                 opts = tuple((HOME_WAIT_DAYS[state][c] if d > 0 else d, cost, what) for d, cost, what in opts)
@@ -177,9 +181,10 @@ DESTINATIONS = {
 # Switch off with EXTRA_DESTINATIONS=0 (then the model is Europe vs Asia only, as before).
 EXTRA_DESTINATIONS = os.environ.get("EXTRA_DESTINATIONS", "1") != "0"
 EXTRA_DEST_INFO = {
-    # Damietta (Mediterranean coast): FSRU there and at Ain Sokhna/Sumed (AmCham Egypt, Nov 2026).
-    # Damietta needs no canal, so it's the cheaper way in; Ain Sokhna (via the Suez Canal) is left out.
-    "egypt": {"name": "Damietta", "label": "Egypt", "lat": 31.47, "lon": 31.77, "hub": "egypt", "tender": True},
+    # Ain Sokhna, Gulf of Suez: ~80% of Egypt's LNG cargoes land at its FSRUs (Kpler, 2026). Damietta's
+    # FSRU (Energos Winter) was hit by a drone on 29 Jul 2026 and Kpler reported no cargo unloaded
+    # there since, so the model uses Ain Sokhna: a full Suez Canal transit from the north.
+    "egypt": {"name": "Ain Sokhna", "label": "Egypt", "lat": 29.65, "lon": 32.36, "hub": "egypt", "tender": True},
     # Dahej (Petronet LNG), India's largest LNG import terminal; stands in for India, Pakistan, Bangladesh.
     "south_asia": {"name": "Dahej", "label": "South Asia", "lat": 21.71, "lon": 72.56, "hub": "wim", "tender": True},
 }
@@ -198,13 +203,14 @@ class Route:
     chokepoints: tuple[str, ...]
     distance_nm: float
     waypoints: tuple[tuple[float, float], ...] = field(default=())
+    canal_only: tuple[str, ...] = ()   # chokepoints used only for the canal itself (see passage)
 
     @property
     def label(self) -> str:
         """Route name used in the API contract: Direct, Panama, Suez or Cape."""
         if "panama" in self.chokepoints:
             return "Panama"
-        if "suez" in self.chokepoints:
+        if "suez" in self.chokepoints and "suez" not in self.canal_only:
             return "Suez"
         if self.id.endswith("_cape"):
             return "Cape"
@@ -262,8 +268,12 @@ ROUTES: tuple[Route, ...] = (
 _MED_EASTBOUND = ((32.0, -60.0), (36.0, -20.0), (35.95, -5.6), (37.0, 10.0), (34.0, 20.0))
 _DAHEJ_APPROACH = ((20.5, 70.0), (20.6, 71.6), (21.3, 72.4), (21.71, 72.56))
 EXTRA_ROUTES: tuple[Route, ...] = (
-    Route("usg_egypt_med", "us_gulf", "egypt", (), 6_490,
-          (_USG, *_FLORIDA, *_MED_EASTBOUND, (32.2, 29.0), (31.47, 31.77))),
+    # Ain Sokhna via Gibraltar and a full southbound Suez transit: pays the canal toll and wait both
+    # ways but none of the Red Sea war-risk or avoidance cost (canal_only). 6,630 nm = waypoints x 0.99
+    # (cross-check: Searoutes Houston-Port Said 6,732 nm + canal + Gulf of Suez = ~6,850 nm).
+    Route("usg_egypt_sokhna", "us_gulf", "egypt", ("suez",), 6_630,
+          (_USG, *_FLORIDA, *_MED_EASTBOUND, (31.5, 32.3), (29.9, 32.55), (29.65, 32.36)),
+          canal_only=("suez",)),
     Route("usg_sasia_cape", "us_gulf", "south_asia", (), 12_710,
           (_USG, *_FLORIDA, (30.0, -75.0), (10.0, -35.0), (-10.0, -25.0), (-30.0, 0.0),
            (-35.0, 18.5), (-36.0, 25.0), (-28.0, 45.0), (-12.0, 55.0), (5.0, 62.0), (18.0, 67.0),
