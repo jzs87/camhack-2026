@@ -2717,47 +2717,44 @@ const API = (() => {
     '2026': {
       story: [
         { date: '2026-02-28', title: 'The US and Israel strike Iran',
-          body: 'After months of rising tension and failed talks, Israel and the US launch strikes on Iran on 28 Feb. Iran fires back across the region and closes the Strait of Hormuz to foreign shipping.',
-          cargo: "Qatar, one of the world's biggest LNG exporters, ships all its LNG out through Hormuz. That gas is now stuck in the Gulf.",
+          body: 'Iran hits back and closes the Strait of Hormuz to foreign shipping.',
+          cargo: P => `Qatar's LNG is cut off, and the Asian price nearly doubles: ${usd(P('2026-02').jkm)} in February, ${usd(P('2026-03').jkm)} in March.`,
           src: [SRC.strikes, SRC.hormuzWiki] },
-        { date: '2026-03-03', title: 'Qatar stops deliveries',
-          body: "QatarEnergy declares force majeure on its LNG contracts: with the strait shut, it can't deliver what it promised.",
-          cargo: P => `Buyers scramble for other cargoes. The Asian price (JKM) jumps from ${usd(P('2026-02').jkm)} in February to ${usd(P('2026-03').jkm)} in March.`,
-          src: [SRC.hormuzWiki] },
         { date: '2026-03-20', title: 'The Panama Canal hits capacity',
-          body: 'With LNG diverted to the Pacific route, the canal takes only one LNG ship a day. Ships without a booking wait up to 11 days.',
+          body: 'One LNG ship a day can cross. Ships without a booking wait up to 11 days.',
           cargo: P => { const m = P('2026-03');
             return m.model_best === 'Europe' && m.jkm > m.ttf
-              ? "The trip to Asia gets longer and dearer. That's why in March the model still says Europe, even though Asia's price is higher."
-              : 'The trip from the US Gulf to Asia gets longer and dearer, and the model counts that.'; },
+              ? "The trip to Asia gets dearer, so March still says Europe, though Asia's price is higher."
+              : 'The trip from the US Gulf to Asia gets longer and dearer.'; },
           src: [SRC.panama] },
         { date: '2026-04-08', title: 'A ceasefire, then a blockade',
-          body: "A ceasefire begins on 8 Apr. From 13 Apr the US blockades Iran's ports while mines are cleared from the strait, which stays restricted until mid-June.",
+          body: "A ceasefire on 8 Apr. From 13 Apr the US blockades Iran's ports, and the strait stays restricted.",
           src: [SRC.hormuzNow] },
-        { date: '2026-05-05', title: 'Iran starts charging ships to pass',
-          body: 'Iran sets up a permit and toll system for ships using the Strait of Hormuz.',
-          cargo: 'One more cost and delay for any tanker going in or out of the Gulf.',
+        { date: '2026-05-05', title: 'Iran charges ships to pass',
+          body: 'Iran sets up permits and tolls for the strait: one more cost and delay for every tanker.',
           src: [SRC.hormuzNow] },
-        { date: '2026-06-18', title: 'The strait reopens',
+        // Switched off to keep the 2026 replay near 45 seconds for the demo. Remove `off: true` to bring one back.
+        { off: true, date: '2026-03-03', title: 'Qatar stops deliveries',
+          body: "QatarEnergy declares force majeure on its LNG contracts: with the strait shut, it can't deliver what it promised.",
+          src: [SRC.hormuzWiki] },
+        { off: true, date: '2026-06-18', title: 'The strait reopens',
           body: 'A deal is signed on 17 Jun. The next day the US lifts its blockade and shipping authorities declare the Strait of Hormuz open, though mine warnings remain.',
-          cargo: P => `In June Asia pays ${usd(P('2026-06').jkm)} and Europe ${usd(P('2026-06').ttf)} per MMBtu.`,
           src: [SRC.hormuzNow] },
-        { date: '2026-07-08', title: 'The truce collapses',
+        { off: true, date: '2026-07-08', title: 'The truce collapses',
           body: 'The truce breaks down on 8 Jul, and on 14 Jul the US reinstates its blockade. By Oct–Nov only about 3 ships a day pass through, against about 100 normally.',
-          cargo: P => `The Asian price climbs again, from ${usd(P('2026-06').jkm)} in June to ${usd(P('2026-07').jkm)} in July.`,
           src: [SRC.hormuzNow] },
-        { date: '2026-08-15', when: 'Aug 2026', title: 'Panama slots sell for up to $5.3m',
+        // the source below is a March article; check the August figure before switching this one on
+        { off: true, date: '2026-08-15', when: 'Aug 2026', title: 'Panama slots sell for up to $5.3m',
           body: 'Ships without a canal booking bid for slots at auction, paying up to $5.3m for one passage.',
-          cargo: 'The model counts these queues and auction costs on the route through Panama.',
           src: [SRC.panama] },
-        { date: '2026-10-17', title: 'An LNG tanker is fired on off Yemen',
+        { off: true, date: '2026-10-17', title: 'An LNG tanker is fired on off Yemen',
           body: 'An LNG tanker is fired on off Yemen. The Red Sea route to Suez, restricted since Houthi attacks began in Nov 2023, stays dangerous.',
-          cargo: 'So the Suez shortcut stays risky, leaving Panama or the long way round Africa.',
           src: [SRC.redsea] },
       ],
       target: 'Asia', other: 'Europe', wrong: 'eu',
       hook: ', after Iran closed the Strait of Hormuz',
       switchMonth: '2026-04',
+      brief: true,   // demo length: no opening, flip-back or no-data cards, and a shorter switch card
       after: p => `For months Asia paid far more, yet about ${p}% of US cargoes kept going to Europe: contracts and earlier deals, and a longer, dearer trip to Asia with the Panama Canal at capacity.`,
       read: 'from Apr 2026, whenever Asia paid more (orange in the top row), every US cargo should have gone to Asia. The <b class="red">red</b> slices went to Europe anyway, and the bottom row is the extra profit they missed.',
       never: 'Many cargoes are sold months ahead under contracts, and ships are booked before prices move. With Panama at capacity the trip to Asia also got longer and dearer, which the model counts. So only part of the fleet can switch, and that lag is what our tool shows.',
@@ -2785,7 +2782,7 @@ const API = (() => {
   const HOLD_CRAWL = 0.05;                     // playback speed while a card is being read
   const strip = h => String(h).replace(/<[^>]+>/g, '');
   const readMs = c => { const words = strip(`${c.title} ${c.body} ${c.cargo || ''}`).split(/\s+/).length;
-    return Math.min(24000, Math.max(6000, words / 3.6 * 1000 + 2000)); };   // ~215 words a minute, plus time to look
+    return Math.min(16000, Math.max(4500, words / 4.5 * 1000 + 1000)); };   // ~270 words a minute, plus a second to look
   function buildStory() {
     story = []; nextCard = 0; hold = 0; shownCard = null;
     if (!ev || !ev.months || !ev.months.length) return;
@@ -2793,11 +2790,11 @@ const API = (() => {
     const P = mo => ms[idx(mo)] || {};
     // 1. how to read it, with the opening month's numbers
     const m0 = ms[0];
-    story.push({ t: 0, kind: 'guide', when: label(m0.month), title: 'How to read the replay',
+    if (!C.brief) story.push({ t: 0, kind: 'guide', when: label(m0.month), title: 'How to read the replay',
       body: `Each moving dot is about ${PER} US LNG cargoes leaving the Gulf. The top row of the chart says which market paid more. A <b class="red">red</b> dot is a cargo that went to ${C.other} while ${C.target} paid more.`,
       cargo: m0.flows ? `In ${label(m0.month)} Europe pays ${usd(m0.ttf)} and Asia ${usd(m0.jkm)} per MMBtu, and ${pct(m0.flows.Europe)}% of US cargoes go to Europe.` : '' });
     // 2. what happened (sourced)
-    (C.story || []).forEach(s => {
+    (C.story || []).filter(s => !s.off).forEach(s => {
       const i = idx(s.date.slice(0, 7)); if (i < 0) return;
       const d = +s.date.slice(8), days = new Date(+s.date.slice(0, 4), +s.date.slice(5, 7), 0).getDate();
       let cargo = s.cargo;
@@ -2808,10 +2805,13 @@ const API = (() => {
     const g = idx(ev.gap_opened);
     if (g >= 0) {
       const m = ms[g], gap = Math.abs(m.gap_eu_asia || 0), still = m.flows ? pct(m.flows[C.other]) : null;
-      story.push({ t: g + 0.75, kind: 'model', when: label(m.month), title: `The model switches to ${C.target}`,
+      if (C.brief) story.push({ t: g + 0.75, kind: 'model', when: label(m.month), title: `The model switches to ${C.target}`,
+        body: `A cargo now earns ${usd(gap)}/MMBtu more in ${C.target}, after shipping.`,
+        cargo: still != null ? `Yet ${still}% still go to ${C.other}, sold months ahead: the <b class="red">red</b> dots.` : '' });
+      else story.push({ t: g + 0.75, kind: 'model', when: label(m.month), title: `The model switches to ${C.target}`,
         body: `After shipping costs, a cargo now earns ${usd(gap)}/MMBtu more in ${C.target}${ev.basis === 'futures' ? ', on the futures prices known when it loaded' : ''}. So every US cargo should go there.`,
         cargo: still != null ? `But ${still}% of US cargoes still go to ${C.other}: sold months ahead, or ships already booked. From here, those are the <b class="red">red</b> dots.` : '' });
-      for (let i = g + 1; i < ms.length; i++) {
+      for (let i = g + 1; i < ms.length && !C.brief; i++) {
         const m = ms[i];
         if (m.model_best && m.model_best !== C.target && ms[i - 1].model_best === C.target)
           story.push({ t: i + 0.5, kind: 'model', when: label(m.month), title: `${C.other} pays more, for now`,
@@ -2819,7 +2819,7 @@ const API = (() => {
       }
     }
     const nd = ms.findIndex(m => !m.flows);
-    if (nd >= 0) {
+    if (nd >= 0 && !C.brief) {
       const lastNd = ms.length - 1 - [...ms].reverse().findIndex(m => !m.flows);
       story.push({ t: nd + 0.15, kind: 'model', when: label(ms[nd].month), title: 'No export data yet',
         body: `The US government hasn't yet published where cargoes went in ${label(ms[nd].month)}${lastNd > nd ? ` to ${label(ms[lastNd].month)}` : ''}, so ${lastNd > nd ? 'these months show' : 'this month shows'} prices only.` });
