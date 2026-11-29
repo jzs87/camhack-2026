@@ -205,13 +205,19 @@ ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .zonebox .muted { padding: 2px 4px; font-size: 13px; }
 
 /* selected ship: a box beside it on the map (app.js pinBox places it and draws the line) */
-.shipcallout { position: absolute; left: 16px; top: 16px; z-index: 1100; width: 400px; max-height: calc(100% - 64px); overflow: auto;
+.shipcallout { position: absolute; left: 16px; top: 16px; z-index: 1100; width: 580px; max-width: calc(100% - 24px); max-height: calc(100% - 24px); overflow: auto;
   box-sizing: border-box; padding: 14px 16px 10px; background: rgba(14,31,41,.97); border: 1px solid var(--line);
   border-left: 4px solid var(--disagree); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.55); }
 .shipcallout[hidden] { display: none; }
 .shipcallout:has(.verdict.agree) { border-left-color: var(--agree); }
 .shipcallout:has(.verdict.undecided) { border-left-color: var(--undecided); }
 .shipcallout:has(.verdict.outside) { border-left-color: var(--outside); }
+/* squarer: two columns, the ship and its choices on the left, the Why card on the right */
+.shipcallout:not(.docked) { display: grid; grid-template-columns: 1.15fr 1fr; column-gap: 16px; align-content: start; }
+.shipcallout[hidden] { display: none !important; }
+.shipcallout:not(.docked) > * { grid-column: 1; min-width: 0; }
+.shipcallout:not(.docked) > .shiphead, .shipcallout:not(.docked) > details.more { grid-column: 1 / -1; }
+.shipcallout:not(.docked) > .why { grid-column: 2; grid-row: 2 / span 20; margin-top: 6px; align-self: start; }
 .shipcallout.docked { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; max-height: 60%; }
 /* the explanations and caveats under the Why card and Three choices: small and grey to keep the box compact */
 .shipcallout .why-sub, .shipcallout .why-foot, .shipcallout .choices .fine { font-size: 12px; line-height: 1.4; color: var(--faint); }
