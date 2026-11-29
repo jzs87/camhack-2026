@@ -34,6 +34,49 @@
   card.hidden = true;
   stage.appendChild(card);
 
+  // Resizable: drag the corner grip (double-click it to go back to the default size).
+  // The size is kept per browser, so it survives a reload and the next scenario.
+  const SIZE_KEY = 'crisisCardSize';
+  const MIN_W = 320, MIN_H = 200;
+  let size = null;              // { w, h } in px once the user has resized, else the CSS default
+  try { size = JSON.parse(localStorage.getItem(SIZE_KEY)); } catch {}
+  function applySize() {
+    if (!size) { card.style.width = card.style.height = ''; return; }
+    const maxW = stage.clientWidth - 16, maxH = stage.clientHeight - 24;
+    card.style.width = `${Math.max(MIN_W, Math.min(size.w, maxW))}px`;
+    card.style.height = size.h ? `${Math.max(MIN_H, Math.min(size.h, maxH))}px` : '';
+  }
+  function addGrip() {
+    const grip = document.createElement('div');
+    grip.className = 'cr-grip';
+    grip.title = 'Drag to resize · double-click to reset';
+    card.appendChild(grip);
+    grip.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      grip.setPointerCapture(e.pointerId);
+      const r = card.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY;
+      card.classList.add('resizing');
+      const move = ev => {
+        // the card is centred, so it grows on both sides: twice the pointer's move keeps the grip under it
+        size = { w: r.width + 2 * (ev.clientX - x0), h: r.height + (ev.clientY - y0) };
+        applySize();
+      };
+      const up = () => {
+        grip.removeEventListener('pointermove', move);
+        card.classList.remove('resizing');
+        if (size) { size = { w: card.offsetWidth, h: card.offsetHeight }; try { localStorage.setItem(SIZE_KEY, JSON.stringify(size)); } catch {} }
+      };
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', up, { once: true });
+      grip.addEventListener('pointercancel', up, { once: true });
+    });
+    grip.addEventListener('dblclick', () => {
+      size = null; applySize();
+      try { localStorage.removeItem(SIZE_KEY); } catch {}
+    });
+  }
+  window.addEventListener('resize', applySize);
+
   const flash = document.createElement('div');
   flash.className = 'crisis-flash';
   stage.appendChild(flash);
@@ -102,6 +145,7 @@
     card.hidden = false; showBtn.hidden = true;
     card.innerHTML = `
       <button type="button" class="cr-x" aria-label="Close">×</button>
+      <div class="cr-body">
       <p class="cr-kicker">What if</p>
       <h3>${esc(sc.title)}</h3>
       <p class="cr-what">${esc(sc.what)}</p>
@@ -114,10 +158,12 @@
       <p class="cr-flip">${flipped.length
         ? `<b>${flipped.length} ${flipped.length === 1 ? 'ship' : 'ships'} changed best destination</b> (${esc(b.best[flipped[0]])} → ${esc(a.best[flipped[0]])}): ${flipped.slice(0, 4).map(k => esc(a.names[k])).join(', ')}${flipped.length > 4 ? ` and ${flipped.length - 4} more` : ''}.`
         : 'No ship changed its best destination: the shock moved the money, not the answer.'}</p>
-      <p class="cr-foot">Compared with today. Estimates: ships keep their real positions, only prices and routes change. Press Reset to go back.</p>`;
+      <p class="cr-foot">Compared with today. Estimates: ships keep their real positions, only prices and routes change. Press Reset to go back.</p>
+      </div>`;
     roll(card.querySelector('#crWrong'), bw, aw, v => String(Math.round(v)));
     roll(card.querySelector('#crGain'), b.sync.wrong_way_gain_usd || 0, a.sync.wrong_way_gain_usd || 0, money);
     card.querySelector('.cr-x').addEventListener('click', () => fold(true));
+    addGrip(); applySize();
     // the card and an open ship box would fight over the top of the map: close the ship
     if (!document.getElementById('shipSec').hidden) window.LiveApp.closeShip?.();
   }
