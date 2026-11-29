@@ -6,7 +6,7 @@ const Flat = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let map, routeLayer, placeLayer, shipLayer, labelLayer, focusLayer;
   let routeLabels = [];
-  const HULL = '<svg class="hull" viewBox="0 0 14 40" aria-hidden="true"><path class="w" d="M4 38.5 L7 46 L10 38.5Z"/><path class="h" d="M7 0.4C10.6 4.8 12.8 9.8 12.8 15V34.6Q12.8 39.4 8.4 39.4H5.6Q1.2 39.4 1.2 34.6V15C1.2 9.8 3.4 4.8 7 0.4Z"/><path class="d" d="M7 3.2C9.4 6.6 10.8 10.4 10.8 14.6V33.6H3.2V14.6C3.2 10.4 4.6 6.6 7 3.2Z"/><circle class="t" cx="7" cy="10.6" r="3"/><circle class="t" cx="7" cy="17.2" r="3"/><circle class="t" cx="7" cy="23.8" r="3"/><circle class="t" cx="7" cy="30.4" r="2.6"/><rect class="b" x="3.4" y="34.4" width="7.2" height="3.4" rx=".9"/><rect class="g" x="4.4" y="35.2" width="5.2" height=".8" rx=".4"/></svg>';
+  const HULL = '<svg class="hull" viewBox="0 0 16 44" aria-hidden="true"><defs><linearGradient id="lngShade" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".38"/><stop offset=".32" stop-color="#fff" stop-opacity=".28"/><stop offset=".55" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#000" stop-opacity=".42"/></linearGradient><radialGradient id="lngDome" cx=".36" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#e3ecef"/><stop offset="1" stop-color="#8d9fa6"/></radialGradient><linearGradient id="lngWake" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#dff4fb" stop-opacity=".55"/><stop offset="1" stop-color="#dff4fb" stop-opacity="0"/></linearGradient></defs><path class="w" d="M5.2 41.5 L8 55 L10.8 41.5Z" fill="url(#lngWake)"/><path class="h" d="M8 0.6C12 5.5 14.4 11 14.4 16.5V38.2Q14.4 43 9.6 43H6.4Q1.6 43 1.6 38.2V16.5C1.6 11 4 5.5 8 0.6Z"/><path class="sh" d="M8 0.6C12 5.5 14.4 11 14.4 16.5V38.2Q14.4 43 9.6 43H6.4Q1.6 43 1.6 38.2V16.5C1.6 11 4 5.5 8 0.6Z" fill="url(#lngShade)"/><path class="d" d="M8 3.6C10.7 7.4 12.2 11.6 12.2 16.2V36H3.8V16.2C3.8 11.6 5.3 7.4 8 3.6Z"/><path class="p" d="M8 5.5V36M5.2 15V35.5M10.8 15V35.5"/><circle class="t" cx="8" cy="11.6" r="3.3"/><circle class="t" cx="8" cy="18.7" r="3.3"/><circle class="t" cx="8" cy="25.8" r="3.3"/><circle class="t" cx="8" cy="32.7" r="3.1"/><rect class="s" x="3.4" y="36.4" width="9.2" height="4.6" rx="1.1"/><rect class="g" x="4.1" y="37.1" width="7.8" height="1.1" rx=".5"/><rect class="f" x="6.6" y="39" width="2.8" height="1.6" rx=".6"/></svg>';
   const lines = {};            // id -> {pls: [polyline], style}
   let hovered = null, emphasized = null;
 
@@ -38,7 +38,7 @@ const Flat = (() => {
   function placeNames(items, obstacles) {
     const placed = obstacles.slice();
     const k = parseFloat(getComputedStyle(map.getContainer()).getPropertyValue('--shipscale')) || 1;   // ships grow with zoom
-    const g = 12 * k, gs = 14 * k;
+    const g = 16 * k, gs = 10 + 6 * k;
     items.slice().sort((a, b) => (b.selected ? 1 : 0) - (a.selected ? 1 : 0)).forEach(s => {
       const w = s.nameW, hw = w / 2, x = s.x, y = s.y;
       const hh = s.nameH || 16;
@@ -144,9 +144,9 @@ const Flat = (() => {
     map.createPane('selship').style.zIndex = 700;
     map.on('zoomend moveend', declutter);
     // ships grow as you zoom in (zoom 2 = whole world)
-    // ~1.6x per zoom step: small dots at world view, big carriers close in (0.45x to 4x)
+    // ~1.5x per zoom step: readable at world view, big carriers close in (1x to 4x)
     const scaleShips = z => map.getContainer().style.setProperty('--shipscale',
-      Math.max(0.45, Math.min(4, 0.55 * Math.pow(1.6, (z == null ? map.getZoom() : z) - 2))).toFixed(2));
+      Math.max(1, Math.min(4, 1.05 * Math.pow(1.5, (z == null ? map.getZoom() : z) - 2))).toFixed(2));
     map.on('zoomanim', e => scaleShips(e.zoom));      // resize with the zoom animation, not after it
     map.on('zoomend', () => scaleShips()); scaleShips();
 
