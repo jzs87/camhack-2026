@@ -25,6 +25,17 @@
   const per = v => `$${v.toFixed(2)}/MMBtu`;
   let data = null, side = 'fixed_asia', loaded = false;
 
+  function fwdRow() {
+    const f = data.forward;
+    if (!f || !f.calm) return '';
+    const k = side + '_usd';
+    const rows = f.horizons.map((h, i) =>
+      `<tr><td class="nw">${h} month${h > 1 ? 's' : ''}</td><td class="r">${m(f.calm[k][i])}</td><td class="r">${m(f.with_crises[k][i])}</td></tr>`).join('');
+    return `<dt class="wide">What the clause is worth today, for a cargo loading in&hellip;</dt><dd class="wide">
+      <table class="ct-fwd"><thead><tr><th></th><th class="r">calm (like the last ${Math.round(f.recent_months / 12)} years)</th><th class="r">if a 2022-style shock returns</th></tr></thead><tbody>${rows}</tbody></table>
+      <span class="muted">Forward-looking: for each loading month, our full model prices the cargo to Europe and to Asia on today's futures for that month, with today's routes and chokepoints. It then replays every real move the price gap made over that many months, keeping both sudden shocks and the gap's habit of closing again.</span></dd>`;
+  }
+
   function render() {
     const c = data[side];
     const name = side === 'fixed_asia' ? 'Asia' : 'Europe';
@@ -44,6 +55,8 @@
       <div class="ct-tabs">${['fixed_asia', 'fixed_europe'].map(k =>
         `<button type="button" data-k="${k}" class="${k === side ? 'on' : ''}">Contract to ${k === 'fixed_asia' ? 'Asia' : 'Europe'}</button>`).join('')}</div>
       <p class="ct-eg"><b>Example.</b> A US cargo is contracted to ${name}. In ${bestYear[0]}, a switch clause would have let it go to ${other} instead and earn about <b>${m(bestYear[1])}</b> more per cargo on average.</p>
+      <dl class="ct-rows ct-fwdrows">${fwdRow()}</dl>
+      <p class="ct-cap">History check: what the clause actually earned</p>
       <div class="ct-head">
         <div class="ct-big">${m(c.fair_premium_usd)}<small> per cargo</small></div>
         <div class="ct-sub">fair price of the switch clause (${per(c.fair_premium_mmbtu)}), average ${span}${lo != null ? `<br>90% range ${m(lo)} to ${m(hi)}` : ''}${c.ex_2022_usd != null ? ` · without 2022: ${m(c.ex_2022_usd)}` : ''}</div>

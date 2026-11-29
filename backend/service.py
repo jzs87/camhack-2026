@@ -895,8 +895,9 @@ class Service:
         """What the right to divert a cargo is worth (engine/contract.py), from the 2021-on monthly
         netbacks (cached), plus today's value from the live model with the current chokepoints."""
         if getattr(self, "_contract", None) is None:
-            from engine.contract import price_contracts
+            from engine.contract import monthly_rows, price_contracts
             self._contract = price_contracts(self.data_dir, self.params) or {}
+            self._contract_rows = monthly_rows(self.data_dir, self.params) if self._contract else []
         if not self._contract:
             return None
         out = dict(self._contract)
@@ -904,6 +905,14 @@ class Service:
         eu, asia = by.get("Europe"), by.get("Asia")
         if eu and asia:
             gap = eu.netback - asia.netback
+            from engine.contract import HORIZONS, forward_prices
+            ahead = []                 # the gap the full model expects for a cargo loading h months out
+            for h in HORIZONS:
+                b = best_by_dest(evaluate(ORIGIN, self.today + timedelta(days=round(30.44 * h)),
+                                          self.route_states, self.prices, self.params))
+                e, a = b.get("Europe"), b.get("Asia")
+                ahead.append(e.netback - a.netback if e and a else gap)
+            out["forward"] = forward_prices(self._contract_rows, ahead, self._params.cargo_mmbtu)
             out["today"] = {"gap_mmbtu": round(gap, 3),
                             "fixed_asia_usd": round(max(0.0, gap) * self._params.cargo_mmbtu),
                             "fixed_europe_usd": round(max(0.0, -gap) * self._params.cargo_mmbtu)}

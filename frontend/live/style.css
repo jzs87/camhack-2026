@@ -114,7 +114,7 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
 .chokes .choke.partial { --zc: var(--partial); } .chokes .choke.open { --zc: var(--open); } .chokes .choke.restricted { --zc: var(--restricted); } .chokes .choke.closed { --zc: var(--closed); }
 
 /* ship markers (globe and map) */
-.g-ship { --s: var(--shipscale, 1); position: absolute; left: 0; top: 0; width: calc(30px * var(--s)); height: calc(30px * var(--s)); transform: translate(-50%, -50%); padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
+.g-ship { --s: calc(var(--shipscale, 1) * var(--sz, 1)); position: absolute; left: 0; top: 0; width: calc(30px * var(--s)); height: calc(30px * var(--s)); transform: translate(-50%, -50%); padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
 /* LNG carrier icon: hull in the verdict colour, tank domes and bridge darker */
 .g-ship .hull { position: absolute; left: 50%; top: 50%; width: calc(30px * var(--s)); height: calc(14px * var(--s)); transform: translate(-50%, -62%) scaleX(var(--fx, 1)); overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.7)) drop-shadow(0 0 3px color-mix(in srgb, var(--c) 70%, transparent)); transition: width .15s, height .15s; }
 /* side-view LNG carrier: hull, three tank domes and the bridge tower, all in the status colour;
@@ -769,3 +769,8 @@ body[data-pricing="advanced"] .std-only { display: none; }
 .contractsec .ct-verdict { font-size: 12.5px; margin: 0 0 8px; }
 .contractsec .ct-rows dd b { color: var(--ink); }
 .contractsec .ct-rows .wide { grid-column: 1 / -1; } .contractsec .ct-rows dd.wide { margin: -2px 0 2px; line-height: 1.5; }
+.contractsec .ct-fwd { width: 100%; border-collapse: collapse; font-size: 12px; margin: 2px 0 4px; }
+.contractsec .ct-fwd th { font-weight: 500; color: var(--muted); font-size: 11px; padding: 2px 4px; }
+.contractsec .ct-fwd td { padding: 2px 4px; border-top: 1px solid var(--line); }
+.contractsec .ct-fwd .r { text-align: right; }
+.contractsec .ct-fwd .nw { white-space: nowrap; } .contractsec .ct-fwdrows { margin-bottom: 6px; }

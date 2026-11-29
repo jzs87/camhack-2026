@@ -170,6 +170,13 @@
     return nm;
   }
   const movedText = s => { const nm = movedNm(s.est_track); return nm < 1 ? 'under 1 nm' : `about ${nm < 20 ? Math.round(nm) : Math.round(nm / 5) * 5} nm`; };
+  // Icon size follows the ship's cargo (from its AIS length and beam), gently: a 174k m3 standard
+  // ship is 1, from 0.8 (small) to 1.2 (Q-Max). Square root so big ships don't dominate.
+  function shipSize(s) {
+    const m3 = s.cargo_m3;
+    return m3 ? Math.min(1.2, Math.max(0.8, Math.sqrt(m3 / 174000))) : 1;
+  }
+
   // "about 3.6 million MMBtu, ~174,000 m³ ship": the cargo the profit figures are for
   const cargoText = c => c ? `about ${(c.mmbtu / 1e6).toFixed(1)} million MMBtu, a ~${Math.round(c.m3 / 1000)},000 m³ ship${c.estimated ? ', size estimated from AIS' : ''}`
                            : 'one standard cargo, 3.6 million MMBtu';
@@ -197,7 +204,7 @@
       // Keep the map calm: an estimated ship's dotted track and its "seen 3d ago" note show only when it's
       // open, and its name only when it's open, on hover, or heading the wrong way.
       return { mmsi: s.mmsi, name: s.name, lat: s.lat, lon: s.lon, heading: s.heading, trail: s.trail,
-               color: C[v.key], selected: sel, quiet: est && !sel && v.key !== 'disagree',
+               color: C[v.key], selected: sel, size: shipSize(s), quiet: est && !sel && v.key !== 'disagree',
                estimated: est, estTrack: est && sel ? s.est_track : null, sub: !sel ? '' : isPredicted(s) ? `predicted · ${lastSeen(s).replace('last seen ', 'seen by satellite ')}`
                  : est ? `estimated · ${movedText(s)} since ${lastSeen(s).replace('last seen ', 'seen ')}` : '',
                title: `${s.name} · ${v.label}${isPredicted(s) ? ` · predicted position, ${lastSeen(s).replace('last seen', 'seen by satellite')}, give or take ${s.satellite ? s.satellite.uncertainty_nm : '?'} nm`

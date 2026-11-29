@@ -121,6 +121,39 @@ def _block_bootstrap(vals: list[float], block: int = 6, n: int = 2000, seed: int
     return means[int(0.05 * n)], means[int(0.95 * n) - 1]
 
 
+HORIZONS = (1, 3, 6, 12)
+
+
+def _forward(gaps: list[float], gap: float, h: int) -> float | None:
+    """Average of max(0, gap + d) over every real h-month change d in the gap series. Uses the actual
+    moves rather than a bell curve, so fat tails (2022) and the gap's habit of closing again (mean
+    reversion) are both kept. $/MMBtu, undiscounted."""
+    moves = [b - a for a, b in zip(gaps, gaps[h:])]
+    if len(moves) < 12:
+        return None
+    return sum(max(0.0, gap + d) for d in moves) / len(moves)
+
+
+def forward_prices(rows: list[dict], gap, cargo_mmbtu: float, recent: int = 36) -> dict | None:
+    """Today's price of a switch clause for a cargo loading 1-12 months ahead.
+
+    `gap` is the Europe-minus-Asia netback the live model expects for a cargo loading at each horizon
+    (one number per HORIZONS entry, from the futures curves, routes and chokepoints), or one number for
+    all. Around that expected gap we replay every real move the gap made over the same number of
+    months, from two histories: the last `recent` months (calm markets) and the whole period since
+    2021 (including the 2022 crisis)."""
+    hist = [r["known"]["Europe"] - r["known"]["Asia"] for r in rows]
+    if len(hist) < recent:
+        return None
+    gaps = list(gap) if isinstance(gap, (list, tuple)) else [gap] * len(HORIZONS)
+    usd = lambda v: None if v is None else round(v * cargo_mmbtu)
+    out = {"horizons": list(HORIZONS), "recent_months": recent, "gap_mmbtu": [round(g, 3) for g in gaps]}
+    for key, series in (("calm", hist[-recent:]), ("with_crises", hist)):
+        out[key] = {"fixed_asia_usd": [usd(_forward(series, g, h)) for g, h in zip(gaps, HORIZONS)],
+                    "fixed_europe_usd": [usd(_forward(series, -g, h)) for g, h in zip(gaps, HORIZONS)]}
+    return out
+
+
 def price_contracts(data_dir: Path = DATA, params: Params | None = None, today_gap: float | None = None) -> dict | None:
     """Both contract directions, plus today's value of the right from the live model (if given)."""
     params = params or Params()
@@ -139,6 +172,7 @@ def price_contracts(data_dir: Path = DATA, params: Params | None = None, today_g
                    "standard 3.6m MMBtu cargo, same netback model as the live map."),
     }
     if today_gap is not None:      # Europe minus Asia netback today, $/MMBtu
+        out["forward"] = forward_prices(rows, today_gap, params.cargo_mmbtu)
         out["today"] = {"gap_mmbtu": round(today_gap, 3),
                         "fixed_asia_usd": round(max(0.0, today_gap) * params.cargo_mmbtu),
                         "fixed_europe_usd": round(max(0.0, -today_gap) * params.cargo_mmbtu)}
