@@ -97,11 +97,15 @@
     // The US terminals sit within ~4° of each other: one group label, names on hover.
     places.push({ lat: 29.0, lon: -94.5, html: 'US Gulf terminals', cls: 'term', dir: 'left' });
     PLACES.destinations.forEach(d => {
-      // tender markets only when the backend prices them (their routes are in /api/route_lines)
-      if (d.tender && !lines.some(r => r.dest === d.dest)) return;
+      // tender markets only when the backend prices them (their routes are in /api/route_lines),
+      // except `always` ones (Egypt), which stay on the map like Europe and Asia
+      const priced = !d.tender || lines.some(r => r.dest === d.dest);
+      if (!priced && !d.always) return;
       const cls = destCls(d.dest) || 'as';
-      places.push({ lat: d.at[0], lon: d.at[1], dot: 'dest ' + cls, html: `${esc(d.dest)} · ${esc(d.hub)}${d.tender ? ' · est.' : ''}`, cls, dir: d.tender ? 'bottom' : 'top',
-                    title: d.tender ? `${d.dest} (${d.port}): tender market. Buys a limited number of cargoes; priced as an estimate.` : undefined });
+      places.push({ lat: d.at[0], lon: d.at[1], dot: 'dest ' + cls,
+                    html: priced ? `${esc(d.dest)} · ${esc(d.hub)}${d.tender ? ' · est.' : ''}` : esc(d.dest), cls, dir: d.tender ? 'bottom' : 'top',
+                    title: !priced ? `${d.dest} (${d.port}): not priced by this backend (update and restart it, or EXTRA_DESTINATIONS is 0).`
+                      : d.tender ? `${d.dest} (${d.port}): tender market. Buys a limited number of cargoes; priced as an estimate.` : undefined });
     });
     PLACES.chokepoints.forEach(c => {
       const st = states[c.id] || 'open';
