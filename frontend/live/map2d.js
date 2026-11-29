@@ -6,7 +6,7 @@ const Flat = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let map, routeLayer, placeLayer, shipLayer, labelLayer, focusLayer;
   let routeLabels = [];
-  const HULL = '<svg class="hull" viewBox="0 0 12 34" aria-hidden="true"><path class="h" d="M6 0.6C9.2 4.6 10.6 9 10.6 13.4V30.2Q10.6 33.4 7.4 33.4H4.6Q1.4 33.4 1.4 30.2V13.4C1.4 9 2.8 4.6 6 0.6Z"/><circle class="t" cx="6" cy="9.6" r="2.6"/><circle class="t" cx="6" cy="15.4" r="2.6"/><circle class="t" cx="6" cy="21.2" r="2.6"/><circle class="t" cx="6" cy="27" r="2.6"/><rect class="b" x="3" y="30.4" width="6" height="2" rx=".6"/></svg>';
+  const HULL = '<svg class="hull" viewBox="0 0 14 40" aria-hidden="true"><path class="w" d="M4 38.5 L7 46 L10 38.5Z"/><path class="h" d="M7 0.4C10.6 4.8 12.8 9.8 12.8 15V34.6Q12.8 39.4 8.4 39.4H5.6Q1.2 39.4 1.2 34.6V15C1.2 9.8 3.4 4.8 7 0.4Z"/><path class="d" d="M7 3.2C9.4 6.6 10.8 10.4 10.8 14.6V33.6H3.2V14.6C3.2 10.4 4.6 6.6 7 3.2Z"/><circle class="t" cx="7" cy="10.6" r="3"/><circle class="t" cx="7" cy="17.2" r="3"/><circle class="t" cx="7" cy="23.8" r="3"/><circle class="t" cx="7" cy="30.4" r="2.6"/><rect class="b" x="3.4" y="34.4" width="7.2" height="3.4" rx=".9"/><rect class="g" x="4.4" y="35.2" width="5.2" height=".8" rx=".4"/></svg>';
   const lines = {};            // id -> {pls: [polyline], style}
   let hovered = null, emphasized = null;
 
@@ -37,11 +37,13 @@ const Flat = (() => {
   const SPOTS = ['below', 'above', 'right', 'left'];
   function placeNames(items, obstacles) {
     const placed = obstacles.slice();
+    const k = parseFloat(getComputedStyle(map.getContainer()).getPropertyValue('--shipscale')) || 1;   // ships grow with zoom
+    const g = 12 * k, gs = 14 * k;
     items.slice().sort((a, b) => (b.selected ? 1 : 0) - (a.selected ? 1 : 0)).forEach(s => {
       const w = s.nameW, hw = w / 2, x = s.x, y = s.y;
       const hh = s.nameH || 16;
-      const boxes = { below: [x - hw, y + 12, x + hw, y + 12 + hh], above: [x - hw, y - 12 - hh, x + hw, y - 12],
-                      right: [x + 14, y - hh / 2, x + 14 + w, y + hh / 2], left: [x - 14 - w, y - hh / 2, x - 14, y + hh / 2] };
+      const boxes = { below: [x - hw, y + g, x + hw, y + g + hh], above: [x - hw, y - g - hh, x + hw, y - g],
+                      right: [x + gs, y - hh / 2, x + gs + w, y + hh / 2], left: [x - gs - w, y - hh / 2, x - gs, y + hh / 2] };
       const spot = SPOTS.find(k => !overlaps(boxes[k], placed));
       s.name.style.visibility = spot ? '' : 'hidden';
       if (spot) { s.name.dataset.spot = spot; placed.push(boxes[spot]); }
@@ -141,6 +143,10 @@ const Flat = (() => {
     // The clicked ship sits above every label (tooltips are at z 650), so it is never hidden.
     map.createPane('selship').style.zIndex = 700;
     map.on('zoomend moveend', declutter);
+    // ships grow as you zoom in (zoom 2 = whole world)
+    const scaleShips = () => map.getContainer().style.setProperty('--shipscale',
+      Math.max(0.6, Math.min(2.4, 0.75 * Math.pow(1.35, map.getZoom() - 2))).toFixed(2));
+    map.on('zoom', scaleShips); scaleShips();
 
   }
 

@@ -120,29 +120,33 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
 .chokes .choke.partial { --zc: var(--partial); } .chokes .choke.open { --zc: var(--open); } .chokes .choke.restricted { --zc: var(--restricted); } .chokes .choke.closed { --zc: var(--closed); }
 
 /* ship markers (globe and map) */
-.g-ship { position: absolute; left: 0; top: 0; width: 28px; height: 28px; transform: translate(-50%, -50%); padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
+.g-ship { --s: var(--shipscale, 1); position: absolute; left: 0; top: 0; width: calc(30px * var(--s)); height: calc(30px * var(--s)); transform: translate(-50%, -50%); padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
 /* LNG carrier icon: hull in the verdict colour, tank domes and bridge darker */
-.g-ship .hull { position: absolute; left: 50%; top: 50%; width: 10px; height: 28px; transform: translate(-50%, -50%) rotate(var(--hd, 0deg)); overflow: visible; filter: drop-shadow(0 0 3px var(--c)) drop-shadow(0 0 1px #000); transition: width .1s, height .1s; }
-.g-ship .hull .h { fill: var(--c); stroke: #06121a; stroke-width: .9; }
-.g-ship .hull .t { fill: rgba(6,18,26,.35); stroke: rgba(6,18,26,.75); stroke-width: .6; }
-.g-ship .hull .b { fill: #06121a; }
+.g-ship .hull { position: absolute; left: 50%; top: 50%; width: calc(10px * var(--s)); height: calc(29px * var(--s)); transform: translate(-50%, -50%) rotate(var(--hd, 0deg)); overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.7)) drop-shadow(0 0 4px color-mix(in srgb, var(--c) 55%, transparent)); transition: width .15s, height .15s; }
+/* top-down LNG carrier: coloured hull, lighter deck, four white tank domes, dark bridge at the stern, a faint wake */
+.g-ship .hull .h { fill: var(--c); stroke: #06121a; stroke-width: .8; }
+.g-ship .hull .d { fill: #fff; opacity: .16; }
+.g-ship .hull .t { fill: #f2f7f8; stroke: rgba(6,18,26,.55); stroke-width: .5; }
+.g-ship .hull .b { fill: #0b1c25; }
+.g-ship .hull .g { fill: #9fd6e8; opacity: .8; }
+.g-ship .hull .w { fill: var(--c); opacity: .25; }
 .g-ship.sel::after { content: ""; position: absolute; inset: -7px; border: 2.5px solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 3px rgba(10,24,33,.7), 0 0 14px var(--c); }
 .g-ship.sel::before { content: ""; position: absolute; inset: -7px; border: 2px solid var(--c); border-radius: 50%; animation: selpulse 1.6s ease-out infinite; pointer-events: none; }
 @keyframes selpulse { from { transform: scale(1); opacity: .9; } to { transform: scale(2.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .g-ship.sel::before { animation: none; } }
 .g-ship.sel.est { opacity: 1; }
-.g-ship:hover .hull { width: 12px; height: 34px; }
+.g-ship:hover .hull { width: calc(12px * var(--s)); height: calc(35px * var(--s)); }
 .g-ship:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 50%; }
 .g-ships { z-index: 2; }
 /* each ship's name, small, under its marker */
-.ship-name { position: absolute; left: 0; top: 15px; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+.ship-name { position: absolute; left: 0; top: calc(15px * var(--shipscale, 1)); transform: translateX(-50%); white-space: nowrap; pointer-events: none;
   font: 600 11px var(--f-display); letter-spacing: .04em; text-transform: uppercase; color: var(--muted);
   text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; }
-.ship-name.sel { color: var(--ink); font-size: 13px; top: 17px; }
+.ship-name.sel { color: var(--ink); font-size: 13px; top: calc(17px * var(--shipscale, 1)); }
 /* where the name goes when the spot below is taken (set by placeNames in globe3d.js / map2d.js) */
-.ship-name[data-spot="above"] { top: auto; bottom: 15px; }
-.ship-name[data-spot="right"] { left: 15px; top: 0; transform: translateY(-50%); }
-.ship-name[data-spot="left"] { left: auto; right: 15px; top: 0; transform: translateY(-50%); }
+.ship-name[data-spot="above"] { top: auto; bottom: calc(15px * var(--shipscale, 1)); }
+.ship-name[data-spot="right"] { left: calc(15px * var(--shipscale, 1)); top: 0; transform: translateY(-50%); }
+.ship-name[data-spot="left"] { left: auto; right: calc(15px * var(--shipscale, 1)); top: 0; transform: translateY(-50%); }
 /* route labels: sit in a gap in the line (their background is the sea), turned along the route */
 .route-lbl { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; }
 .route-lbl span { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%) rotate(var(--ang, 0deg)); padding: 1px 6px;
@@ -172,7 +176,8 @@ ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .tag-div { color: var(--bg); background: var(--agree); }
 /* estimated position: hollow, faded hull and a second label line */
 .g-ship.est .hull .h { fill: var(--c); fill-opacity: .35; stroke: var(--c); stroke-width: 1.2; }
-.g-ship.est .hull .t, .g-ship.est .hull .b { opacity: .35; }
+.g-ship.est .hull .t { fill: none; stroke: var(--c); stroke-width: .7; opacity: .8; }
+.g-ship.est .hull .b, .g-ship.est .hull .g, .g-ship.est .hull .w { opacity: .35; }
 .g-ship.est { opacity: .75; transform-origin: center; }
 .g-ship.est:hover, .g-ship.est.sel { opacity: 1; }
 /* estimated and predicted ships stay unlabelled until hovered or opened (app.js drawShips: quiet) */
@@ -818,6 +823,7 @@ const Globe = (() => {
   let THREE, pxScale = 0.001, Line2 = null, LineMaterial = null, LineGeometry = null;
   let renderer, scene, camera, host, labelLayer, routeLabelLayer, shipLayer, w = 1, h = 1;
   let ships = [], trails = [], routeLabels = [], emphasized = null, hovered = null, focusLines = [], marks = [];
+  let shipScale = null;
   let flight = null, frameHook = null, liveOn = true, nudgeY = 0;
   const routes = {};                      // id -> {line, under, style, mid}
   let labels = [];                        // {el, v: Vector3, dir}
@@ -992,7 +998,7 @@ const Globe = (() => {
   }
 
   const tmp = () => new THREE.Vector3();
-  const HULL = '<svg class="hull" viewBox="0 0 12 34" aria-hidden="true"><path class="h" d="M6 0.6C9.2 4.6 10.6 9 10.6 13.4V30.2Q10.6 33.4 7.4 33.4H4.6Q1.4 33.4 1.4 30.2V13.4C1.4 9 2.8 4.6 6 0.6Z"/><circle class="t" cx="6" cy="9.6" r="2.6"/><circle class="t" cx="6" cy="15.4" r="2.6"/><circle class="t" cx="6" cy="21.2" r="2.6"/><circle class="t" cx="6" cy="27" r="2.6"/><rect class="b" x="3" y="30.4" width="6" height="2" rx=".6"/></svg>';
+  const HULL = '<svg class="hull" viewBox="0 0 14 40" aria-hidden="true"><path class="w" d="M4 38.5 L7 46 L10 38.5Z"/><path class="h" d="M7 0.4C10.6 4.8 12.8 9.8 12.8 15V34.6Q12.8 39.4 8.4 39.4H5.6Q1.2 39.4 1.2 34.6V15C1.2 9.8 3.4 4.8 7 0.4Z"/><path class="d" d="M7 3.2C9.4 6.6 10.8 10.4 10.8 14.6V33.6H3.2V14.6C3.2 10.4 4.6 6.6 7 3.2Z"/><circle class="t" cx="7" cy="10.6" r="3"/><circle class="t" cx="7" cy="17.2" r="3"/><circle class="t" cx="7" cy="23.8" r="3"/><circle class="t" cx="7" cy="30.4" r="2.6"/><rect class="b" x="3.4" y="34.4" width="7.2" height="3.4" rx=".9"/><rect class="g" x="4.4" y="35.2" width="5.2" height=".8" rx=".4"/></svg>';
   function placeLabels() {
     const cam = camera.position, v = tmp(), a = tmp();
     labels.concat(marks, ships, routeLabels).forEach(lb => {
@@ -1048,11 +1054,13 @@ const Globe = (() => {
   const SPOTS = ['below', 'above', 'right', 'left'];
   function placeNames(items, obstacles) {
     const placed = obstacles.slice();
+    const k = +shipScale || 1;   // ships grow with zoom
+    const g = 12 * k, gs = 14 * k;
     items.slice().sort((a, b) => (b.selected ? 1 : 0) - (a.selected ? 1 : 0)).forEach(s => {
       const w = s.nameW, hw = w / 2, x = s.x, y = s.y;
       const hh = s.nameH || 16;
-      const boxes = { below: [x - hw, y + 12, x + hw, y + 12 + hh], above: [x - hw, y - 12 - hh, x + hw, y - 12],
-                      right: [x + 14, y - hh / 2, x + 14 + w, y + hh / 2], left: [x - 14 - w, y - hh / 2, x - 14, y + hh / 2] };
+      const boxes = { below: [x - hw, y + g, x + hw, y + g + hh], above: [x - hw, y - g - hh, x + hw, y - g],
+                      right: [x + gs, y - hh / 2, x + gs + w, y + hh / 2], left: [x - gs - w, y - hh / 2, x - gs, y + hh / 2] };
       const spot = SPOTS.find(k => !overlaps(boxes[k], placed));
       s.name.style.visibility = spot ? '' : 'hidden';
       if (spot) { s.name.dataset.spot = spot; placed.push(boxes[spot]); }
@@ -1111,6 +1119,9 @@ const Globe = (() => {
       if (k >= 1) flight = null;
     }
     placeCamera();
+    // ships grow as you zoom in (alt = camera height in Earth radii; 1.05 is the opening view)
+    const sc = Math.max(0.6, Math.min(2.4, Math.pow(1.05 / view.alt, 0.6))).toFixed(2);
+    if (sc !== shipScale) { shipScale = sc; host.style.setProperty('--shipscale', sc); }
     renderer.render(scene, camera);
     if (!liveOn) hideLive();
     placeLabels();
@@ -1364,7 +1375,7 @@ const Flat = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let map, routeLayer, placeLayer, shipLayer, labelLayer, focusLayer;
   let routeLabels = [];
-  const HULL = '<svg class="hull" viewBox="0 0 12 34" aria-hidden="true"><path class="h" d="M6 0.6C9.2 4.6 10.6 9 10.6 13.4V30.2Q10.6 33.4 7.4 33.4H4.6Q1.4 33.4 1.4 30.2V13.4C1.4 9 2.8 4.6 6 0.6Z"/><circle class="t" cx="6" cy="9.6" r="2.6"/><circle class="t" cx="6" cy="15.4" r="2.6"/><circle class="t" cx="6" cy="21.2" r="2.6"/><circle class="t" cx="6" cy="27" r="2.6"/><rect class="b" x="3" y="30.4" width="6" height="2" rx=".6"/></svg>';
+  const HULL = '<svg class="hull" viewBox="0 0 14 40" aria-hidden="true"><path class="w" d="M4 38.5 L7 46 L10 38.5Z"/><path class="h" d="M7 0.4C10.6 4.8 12.8 9.8 12.8 15V34.6Q12.8 39.4 8.4 39.4H5.6Q1.2 39.4 1.2 34.6V15C1.2 9.8 3.4 4.8 7 0.4Z"/><path class="d" d="M7 3.2C9.4 6.6 10.8 10.4 10.8 14.6V33.6H3.2V14.6C3.2 10.4 4.6 6.6 7 3.2Z"/><circle class="t" cx="7" cy="10.6" r="3"/><circle class="t" cx="7" cy="17.2" r="3"/><circle class="t" cx="7" cy="23.8" r="3"/><circle class="t" cx="7" cy="30.4" r="2.6"/><rect class="b" x="3.4" y="34.4" width="7.2" height="3.4" rx=".9"/><rect class="g" x="4.4" y="35.2" width="5.2" height=".8" rx=".4"/></svg>';
   const lines = {};            // id -> {pls: [polyline], style}
   let hovered = null, emphasized = null;
 
@@ -1395,11 +1406,13 @@ const Flat = (() => {
   const SPOTS = ['below', 'above', 'right', 'left'];
   function placeNames(items, obstacles) {
     const placed = obstacles.slice();
+    const k = parseFloat(getComputedStyle(map.getContainer()).getPropertyValue('--shipscale')) || 1;   // ships grow with zoom
+    const g = 12 * k, gs = 14 * k;
     items.slice().sort((a, b) => (b.selected ? 1 : 0) - (a.selected ? 1 : 0)).forEach(s => {
       const w = s.nameW, hw = w / 2, x = s.x, y = s.y;
       const hh = s.nameH || 16;
-      const boxes = { below: [x - hw, y + 12, x + hw, y + 12 + hh], above: [x - hw, y - 12 - hh, x + hw, y - 12],
-                      right: [x + 14, y - hh / 2, x + 14 + w, y + hh / 2], left: [x - 14 - w, y - hh / 2, x - 14, y + hh / 2] };
+      const boxes = { below: [x - hw, y + g, x + hw, y + g + hh], above: [x - hw, y - g - hh, x + hw, y - g],
+                      right: [x + gs, y - hh / 2, x + gs + w, y + hh / 2], left: [x - gs - w, y - hh / 2, x - gs, y + hh / 2] };
       const spot = SPOTS.find(k => !overlaps(boxes[k], placed));
       s.name.style.visibility = spot ? '' : 'hidden';
       if (spot) { s.name.dataset.spot = spot; placed.push(boxes[spot]); }
@@ -1499,6 +1512,10 @@ const Flat = (() => {
     // The clicked ship sits above every label (tooltips are at z 650), so it is never hidden.
     map.createPane('selship').style.zIndex = 700;
     map.on('zoomend moveend', declutter);
+    // ships grow as you zoom in (zoom 2 = whole world)
+    const scaleShips = () => map.getContainer().style.setProperty('--shipscale',
+      Math.max(0.6, Math.min(2.4, 0.75 * Math.pow(1.35, map.getZoom() - 2))).toFixed(2));
+    map.on('zoom', scaleShips); scaleShips();
 
   }
 
