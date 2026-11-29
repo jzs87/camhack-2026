@@ -30,13 +30,20 @@ CHOKEPOINTS: dict[str, Chokepoint] = {
     "hormuz": Chokepoint("hormuz", "Strait of Hormuz", 0, 0.0),
 }
 
-# What "partial" (partly restricted) and "restricted" mean at each chokepoint, from 2026 reports
-# (editable). Each has one or more ways through: (extra wait days, extra cost, what the ship does).
+# What each state costs at each chokepoint beyond the toll and normal wait above, from 2026 reports
+# (editable). "open" only adds Hormuz's peacetime war-risk cover. Each has one or more ways through:
+# (extra wait days, extra cost, what the ship does).
 # The model takes whichever costs less for that leg, valuing a day at charter rate (+ the cargo
 # boiling off when laden). "closed" means no ship can use the route at all.
 HULL_VALUE_USD = 225_000_000   # 175k m3 LNG carrier: ADNOC L&S ordered four for ~$900m (World Oil, 10 Jul 2026)
 
 LEVELS = {
+    OPEN: {
+        # Hormuz before the 2026 war: hull war cover 0.15-0.25% (Lloyd's List), 0.1-0.15% or lower
+        # (insurers via S&P Global, 30 Mar 2026), 0.25% headline (Marsh via Insurance Journal,
+        # 6 Mar 2026). 0.2% central. One 7-day policy covers a normal Gulf call: once per round trip.
+        "hormuz": ((0.0, 0.002 * HULL_VALUE_USD, "peacetime war-risk cover"),),
+    },
     PARTIAL: {
         # Panama, Apr 2026: average waits 5.5-6.3 days by direction; slot auctions averaged up to
         # $1.7m (Lloyd's List). At ~4 extra days, queueing is cheaper than a slot.
@@ -52,14 +59,24 @@ LEVELS = {
         "panama": ((15.0, 0.0, "queue"), (0.0, 1_000_000.0, "auction slot")),
         # Red Sea: Bab al-Mandeb war-risk cover 0.5% of value (S&P Global via Al Jazeera, 23 Jul 2026).
         "suez": ((0.0, 0.005 * HULL_VALUE_USD, "war-risk cover"),),
-        # Hormuz: 6-9% of value per transit (Reuters via Insurance Journal, 25 Sep 2026).
-        "hormuz": ((0.0, 0.075 * HULL_VALUE_USD, "war-risk cover"),),
+        # Hormuz war-risk cover: 7.5% central, range 5-10%: Marsh 7.5-10% (Jul 2026), brokers to the FT
+        # 6-10% (Oct), Wood Mackenzie "as much as 5%, sometimes higher" (25 Nov 2026). Plus a queue:
+        # 1 day laden on the way out of the Gulf; 4 days empty waiting east of the strait to come in
+        # (HOME_WAIT_DAYS). Fujairah median wait 5.97 days incl. port time (Portcast, 15-21 Nov 2026);
+        # ~21 inbound transits/day (UKMTO, week to 18 Nov) against ~218 ships at anchor, many bunkering.
+        "hormuz": ((1.0, 0.075 * HULL_VALUE_USD, "war-risk cover and queue"),),
     },
 }
 RESTRICTED_OPTIONS = LEVELS[RESTRICTED]
+# Waits that differ on the ballast trip back (`home`). On Qatari routes the laden leg leaves the Gulf
+# and the ballast leg enters it, and the Hormuz queue is ships waiting outside to come in.
+HOME_WAIT_DAYS = {RESTRICTED: {"hormuz": 4.0}}
 # One Hormuz policy (about 7 days) covers the ship in and out of the Gulf: charged once per round trip.
 ONE_POLICY_PER_ROUND_TRIP = {"hormuz"}
 SOURCES = {
+    OPEN: {
+        "hormuz": "https://www.insurancejournal.com/news/international/2026/03/06/860842.htm",
+    },
     PARTIAL: {
         "panama": "https://www.lloydslist.com/LL1156994/Hormuz-crisis-drives-up-Panama-Canal-delays-and-auction-prices",
         "suez": "https://www.insurancejournal.com/news/international/2026/09/25/886769.htm",
@@ -68,7 +85,7 @@ SOURCES = {
     RESTRICTED: {
         "panama": "https://www.nakedcapitalism.com/2026/09/global-shipping-costs-explode-as-hormuz-disruptions-hit-key-trade-routes.html",
         "suez": "https://www.aljazeera.com/economy/2026/7/23/how-shipping-insurance-rates-are-rising-as-hormuz-bab-al-mandeb-shut-down",
-        "hormuz": "https://www.insurancejournal.com/news/international/2026/09/25/886769.htm",
+        "hormuz": "https://boereport.com/2026/11/25/qatar-lng-exports-hit-post-war-high-despite-rising-insurance-costs/",
     },
 }
 RESTRICTED_SOURCES = {**SOURCES[RESTRICTED],
@@ -83,9 +100,9 @@ STATE_NOTES = {
              PARTIAL: "Partly restricted: some attack risk. War-risk cover ~0.25% of ship value (~$0.6m) per crossing",
              RESTRICTED: "Restricted: attack risk in the Red Sea. Open, but war-risk cover ~0.5% of ship value (~$1.1m) per crossing",
              CLOSED: "Closed: no transits, ships go via the Cape"},
-    "hormuz": {OPEN: "Open: no toll, no wait",
+    "hormuz": {OPEN: "Open: no toll, no wait. Peacetime war-risk cover ~0.2% of ship value (~$0.45m) per trip into the Gulf",
                PARTIAL: "Partly restricted: tension. War-risk cover ~1% of ship value (~$2.3m) per trip into the Gulf",
-               RESTRICTED: "Restricted: war. A few ships a day, war-risk cover ~7.5% of ship value (~$17m) per trip into the Gulf",
+               RESTRICTED: "Restricted: war. War-risk cover ~7.5% of ship value (~$17m, range 5-10%) per trip into the Gulf, plus about 4 days queueing to enter and 1 to leave",
                CLOSED: "Closed: no LNG leaves the Gulf"},
 }
 
@@ -109,8 +126,10 @@ def passage(chokepoints, states: dict[str, str], day_cost: float = 0.0,
         wait += CHOKEPOINTS[c].wait_days
         fees += CHOKEPOINTS[c].fee_usd
         state = states.get(c, OPEN)
-        if state in LEVELS:
-            opts = LEVELS[state][c]
+        opts = LEVELS.get(state, {}).get(c)
+        if opts:
+            if home and c in HOME_WAIT_DAYS.get(state, {}):
+                opts = tuple((HOME_WAIT_DAYS[state][c], cost, what) for _, cost, what in opts)
             if home and c in ONE_POLICY_PER_ROUND_TRIP:
                 opts = tuple((d, 0.0, what + " (already paid)") for d, _, what in opts)
             d, cost, what = min(opts, key=lambda o: o[0] * day_cost + o[1])
