@@ -333,7 +333,10 @@ button.lbl.choke:disabled { cursor: progress; opacity: .6; }
 .modetoggle button + button { border-left: 1px solid var(--line); }
 .modetoggle button[aria-pressed="true"] { color: var(--bg); background: var(--eu); }
 .modetoggle button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-body.mode-2022 .viewtoggle { visibility: hidden; }
+/* history views play on the globe or the flat map */
+.h-glayer { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+.h-glayer .h-pin { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+body.mode-2022 .globe-hint { display: none; }
 body.mode-2022 .panel > .sec:not(.historyside), body.mode-2022 .mapkey { display: none; }
 .history { position: absolute; inset: 0; z-index: 1100; pointer-events: none; }
 .history > * { pointer-events: auto; }
