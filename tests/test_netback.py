@@ -20,7 +20,7 @@ def test_ttf_conversion():
 def test_every_route_is_scored_and_ranked():
     opts = evaluate("us_gulf", DAY, {}, flat())
     assert {o.route for o in opts} == {"Direct", "Panama", "Suez", "Cape"}
-    assert [o.rank for o in opts] == [1, 2, 3, 4]
+    assert [o.rank for o in opts] == list(range(1, len(R.routes_from("us_gulf")) + 1))
     assert all(o.netback is not None for o in opts)
 
 
@@ -115,7 +115,7 @@ def test_recommendations_match_the_contract_shape():
     recs = recommendations("us_gulf", DAY, {"suez": "closed"}, flat())
     assert set(recs[0]) == {"dest", "route", "netback", "days", "arrival",
                             "profit", "profit_usd", "us_gas_cost", "voyage_cost_usd",
-                            "financing_usd", "speed_kn"}
+                            "financing_usd", "speed_kn", "tender", "estimated_price"}
     assert recs[0]["profit_usd"] == round(recs[0]["profit"] * 3_600_000)
     assert all(r["route"] != "Suez" for r in recs)
 

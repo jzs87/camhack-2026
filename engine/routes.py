@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
@@ -169,6 +170,24 @@ DESTINATIONS = {
     "nw_europe": {"name": "Rotterdam / Gate", "label": "Europe", "lat": 51.95, "lon": 4.05, "hub": "ttf"},
     "ne_asia": {"name": "Tokyo Bay", "label": "Asia", "lat": 35.30, "lon": 139.80, "hub": "jkm"},
 }
+# Egypt and South Asia (India, Pakistan, Bangladesh): tender markets. They buy a limited number of
+# cargoes, mostly through tenders, at a premium (Egypt) or near JKM (South Asia), so they're priced
+# but only count as a ship's best option when it is already heading there (you can't divert into a
+# tender you haven't won). See TENDER_DESTS and netback.best(). Prices: engine/prices.py DERIVED_HUBS.
+# Switch off with EXTRA_DESTINATIONS=0 (then the model is Europe vs Asia only, as before).
+EXTRA_DESTINATIONS = os.environ.get("EXTRA_DESTINATIONS", "1") != "0"
+EXTRA_DEST_INFO = {
+    # Damietta (Mediterranean coast): FSRU there and at Ain Sokhna/Sumed (AmCham Egypt, Nov 2026).
+    # Damietta needs no canal, so it's the cheaper way in; Ain Sokhna (via the Suez Canal) is left out.
+    "egypt": {"name": "Damietta", "label": "Egypt", "lat": 31.47, "lon": 31.77, "hub": "egypt", "tender": True},
+    # Dahej (Petronet LNG), India's largest LNG import terminal; stands in for India, Pakistan, Bangladesh.
+    "south_asia": {"name": "Dahej", "label": "South Asia", "lat": 21.71, "lon": 72.56, "hub": "wim", "tender": True},
+}
+if EXTRA_DESTINATIONS:
+    DESTINATIONS.update(EXTRA_DEST_INFO)
+CORE_DESTS = ("Europe", "Asia")                     # history mode and the Europe-vs-Asia meters stay on these
+TENDER_DESTS = frozenset(d["label"] for d in DESTINATIONS.values() if d.get("tender"))
+PRICED_DESTS = tuple(dict.fromkeys(d["label"] for d in DESTINATIONS.values()))   # every destination the model prices
 
 
 @dataclass(frozen=True)
@@ -238,6 +257,23 @@ ROUTES: tuple[Route, ...] = (
     Route("qat_asia_malacca", "qatar", "ne_asia", ("hormuz",), 6_500,
           (*_QATAR_OUT, (15.0, 65.0), (7.0, 73.0), *_INDIAN_OCEAN_TO_TOKYO)),
 )
+# Egypt and South Asia routes. No published port-to-port figures found, so distances are the waypoint
+# lengths x 0.99 (the US routes above are 0.97-1.00 of their waypoint lengths). Estimates.
+_MED_EASTBOUND = ((32.0, -60.0), (36.0, -20.0), (35.95, -5.6), (37.0, 10.0), (34.0, 20.0))
+_DAHEJ_APPROACH = ((20.5, 70.0), (20.6, 71.6), (21.3, 72.4), (21.71, 72.56))
+EXTRA_ROUTES: tuple[Route, ...] = (
+    Route("usg_egypt_med", "us_gulf", "egypt", (), 6_490,
+          (_USG, *_FLORIDA, *_MED_EASTBOUND, (32.2, 29.0), (31.47, 31.77))),
+    Route("usg_sasia_cape", "us_gulf", "south_asia", (), 12_710,
+          (_USG, *_FLORIDA, (30.0, -75.0), (10.0, -35.0), (-10.0, -25.0), (-30.0, 0.0),
+           (-35.0, 18.5), (-36.0, 25.0), (-28.0, 45.0), (-12.0, 55.0), (5.0, 62.0), (18.0, 67.0),
+           *_DAHEJ_APPROACH)),
+    Route("usg_sasia_suez", "us_gulf", "south_asia", ("suez",), 9_620,
+          (_USG, *_FLORIDA, *_MED_EASTBOUND, (31.5, 32.3), (29.9, 32.55), (27.5, 34.0), (20.0, 38.5),
+           (12.6, 43.3), (12.0, 51.0), (16.0, 60.0), *_DAHEJ_APPROACH)),
+)
+if EXTRA_DESTINATIONS:
+    ROUTES = ROUTES + EXTRA_ROUTES
 ROUTES_BY_ID = {r.id: r for r in ROUTES}
 
 

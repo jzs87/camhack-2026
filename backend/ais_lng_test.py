@@ -221,7 +221,7 @@ US_LNG_PORT_WORDS = ("USSAB", "USNSS", "USLCH", "USCRP", "USFPO", "USPTA", "SABI
 
 
 def heading_to_import_region(dest):
-    """'Europe' / 'Asia' if the destination is an LNG import market, else None (needs the repo)."""
+    """'Europe' / 'Asia' / 'Egypt' / 'South Asia' if the destination is an LNG import market, else None (needs the repo)."""
     try:
         from backend.destinations import guess_dest
     except ImportError:
@@ -230,7 +230,7 @@ def heading_to_import_region(dest):
         except ImportError:
             return None
     region = guess_dest(dest)
-    return region if region in ("Europe", "Asia") else None
+    return region if region in ("Europe", "Asia", "Egypt", "South Asia") else None
 
 
 def heading_to_lng_port(dest):

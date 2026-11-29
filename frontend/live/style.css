@@ -11,6 +11,8 @@
   --faint: #62808b;
   --eu: #5cc6e3;
   --as: #f0b247;
+  --eg: #e3a6ff;             /* Egypt (tender market) */
+  --sa: #ff9f7a;             /* South Asia (tender market) */
   --us: #b39cf0;
   --closed: #ff4f6d;
   --restricted: #ffb020;
@@ -86,6 +88,8 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
 .g-dot.term { width: 9px; height: 9px; background: var(--us); border: 1.5px solid var(--bg); }
 .g-dot.dest { width: 14px; height: 14px; background: var(--bg); border: 3px solid; }
 .g-dot.dest.eu { border-color: var(--eu); } .g-dot.dest.as { border-color: var(--as); }
+.g-dot.dest.eg { border-color: var(--eg); } .g-dot.dest.sa { border-color: var(--sa); }
+.eg { color: var(--eg); } .sa { color: var(--sa); }
 .panel { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; }
 .sec { padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .sec h2 { margin: 0 0 10px; font: 600 15px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
@@ -276,6 +280,12 @@ table.routes { width: 100%; border-collapse: collapse; font-size: 14px; }
 .lbl { background: rgba(10,24,33,.88); border: 1px solid var(--line); border-radius: 4px; box-shadow: none; color: var(--ink); padding: 3px 8px; font: 600 14px var(--f-display); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
 .lbl.eu { border-color: var(--eu); color: var(--eu); }
 .lbl.as { border-color: var(--as); color: var(--as); }
+.lbl.eg { border-color: var(--eg); color: var(--eg); border-style: dashed; }
+.lbl.sa { border-color: var(--sa); color: var(--sa); border-style: dashed; }
+/* tender-market rows in the profit table: shown for comparison, not the pick */
+.nb tr.tender td { opacity: .6; }
+.nb tr.tender.mine td { opacity: 1; }
+.nb .ttag { font: 600 9.5px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--restricted); border: 1px solid var(--restricted); border-radius: 3px; padding: 0 3px; margin-left: 4px; vertical-align: 1px; }
 .lbl.term { font-size: 12px; color: var(--us); border-color: transparent; background: transparent; text-shadow: 0 0 3px #000, 0 0 3px #000; padding: 0 4px; }
 /* chokepoint labels: a box in the state's colour */
 .lbl.choke { border-width: 2px; background: rgba(10,24,33,.92); padding: 3px 9px; }

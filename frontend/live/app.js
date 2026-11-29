@@ -15,8 +15,11 @@
   const C = { eu: css('--eu'), as: css('--as'), us: css('--us'), closed: css('--closed'), restricted: css('--restricted'),
               open: css('--open'), bg: css('--bg'), agree: css('--agree'), disagree: css('--disagree'),
               undecided: css('--undecided'), outside: css('--outside'), route: css('--route'), routeOpen: css('--route-open'), bestRoute: css('--best-route') };
-  const destColor = d => d === 'Europe' ? C.eu : C.as;
-  const destCls = d => d === 'Europe' ? 'eu' : d === 'Asia' ? 'as' : '';
+  const DEST_CLS = { Europe: 'eu', Asia: 'as', Egypt: 'eg', 'South Asia': 'sa' };
+  const destColor = d => css('--' + (DEST_CLS[d] || 'as'));
+  const destCls = d => DEST_CLS[d] || '';
+  // Tender markets (Egypt, South Asia): priced as estimates, only the pick for ships already heading there.
+  const TENDER = new Set(['Egypt', 'South Asia']);
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const routeName = r => r === 'Direct' ? 'Direct' : 'via ' + r;
 
@@ -56,7 +59,7 @@
     return { ...base, color: C.routeOpen };         // open: a lighter shade
   }
   // "EUROPE/USA", "JKM/USA · PANAMA": where the route goes / where it starts, plus the way if there's a choice.
-  const routeLabel = r => `${r.dest === 'Europe' ? 'EUROPE' : r.dest === 'Asia' ? 'JKM' : String(r.dest).toUpperCase()}/${r.origin === 'us_gulf' ? 'USA' : 'QATAR'}`
+  const routeLabel = r => `${r.dest === 'Europe' ? 'EUROPE' : r.dest === 'Asia' ? 'JKM' : r.dest === 'South Asia' ? 'S.ASIA' : String(r.dest).toUpperCase()}/${r.origin === 'us_gulf' ? 'USA' : 'QATAR'}`
     + (r.route !== 'Direct' && lines.filter(x => x.origin === r.origin && x.dest === r.dest).length > 1 ? ' · ' + String(r.route).toUpperCase() : '');
 
   function drawRoutes() {
@@ -94,8 +97,11 @@
     // The US terminals sit within ~4° of each other: one group label, names on hover.
     places.push({ lat: 29.0, lon: -94.5, html: 'US Gulf terminals', cls: 'term', dir: 'left' });
     PLACES.destinations.forEach(d => {
-      const cls = d.dest === 'Europe' ? 'eu' : 'as';
-      places.push({ lat: d.at[0], lon: d.at[1], dot: 'dest ' + cls, html: `${esc(d.dest)} · ${esc(d.hub)}`, cls, dir: 'top' });
+      // tender markets only when the backend prices them (their routes are in /api/route_lines)
+      if (d.tender && !lines.some(r => r.dest === d.dest)) return;
+      const cls = destCls(d.dest) || 'as';
+      places.push({ lat: d.at[0], lon: d.at[1], dot: 'dest ' + cls, html: `${esc(d.dest)} · ${esc(d.hub)}${d.tender ? ' · est.' : ''}`, cls, dir: d.tender ? 'bottom' : 'top',
+                    title: d.tender ? `${d.dest} (${d.port}): tender market. Buys a limited number of cargoes; priced as an estimate.` : undefined });
     });
     PLACES.chokepoints.forEach(c => {
       const st = states[c.id] || 'open';
@@ -367,7 +373,9 @@
     // profit per cargo big ($82.7m profit), netback small underneath
     const val = n => hasProfit ? `<span class="pbig">${money(n.profit_usd)}</span><span class="psmall" title="Netback: $ per MMBtu after shipping">$${n.netback.toFixed(2)} netback</span>`
                                : n.netback.toFixed(2);
-    const gap = (n, b) => hasProfit ? money(n.profit_usd - b.profit_usd) : (n.netback - b.netback).toFixed(2);
+    // signed: tender rows (Egypt, South Asia) can pay more than the pick, so show the + too
+    const gap = (n, b) => { const d = hasProfit ? n.profit_usd - b.profit_usd : n.netback - b.netback;
+                            return (d > 0 ? '+' : '') + (hasProfit ? money(d) : d.toFixed(2)); };
     let table;
     if (nb === null) table = '<p class="muted">Loading…</p>';
     else if (!nb.length) table = `<p class="muted">${s.region === 'hormuz' ? 'No profit figures: this is a Qatari cargo, and the model covers US cargoes only.' : 'No open route to a market the model prices.'}</p>`;
@@ -381,8 +389,9 @@
       table = `${lead}<table class="nb"><thead><tr><th>To</th><th>Route</th><th class="r" title="${hasProfit ? 'Profit on one cargo; netback in $/MMBtu underneath' : ''}">${hasProfit ? 'Profit' : '$/MMBtu'}</th><th class="r" title="Difference from the best option">vs best</th><th class="r" title="Days at sea">Days</th></tr></thead><tbody>${
         nb.map((n, i) => {
           const line = lineFor(n);
-          return `<tr class="${i === 0 ? 'best' : ''}"${line ? ` data-id="${esc(line.id)}"` : ''}>
-            <td class="${destCls(n.dest)}">${esc(n.dest)}${i === 0 ? ' <span class="tag">best</span>' : ''}</td>
+          const tender = n.tender || TENDER.has(n.dest), mineT = tender && n.dest === s.guessed_dest;
+          return `<tr class="${i === 0 ? 'best' : ''}${tender ? ' tender' : ''}${mineT ? ' mine' : ''}"${line ? ` data-id="${esc(line.id)}"` : ''}>
+            <td class="${destCls(n.dest)}">${esc(n.dest)}${i === 0 ? ' <span class="tag">best</span>' : ''}${tender ? ' <span class="ttag" title="Tender market: buys a limited number of cargoes, so it only counts for a ship already heading there. Price is an estimate.">tender · est.</span>' : ''}</td>
             <td>${esc(n.route)}</td>
             <td class="r">${val(n)}</td>
             <td class="r">${i === 0 ? '' : gap(n, best)}</td>
@@ -390,7 +399,8 @@
         }).join('')}</tbody></table>
         <p class="fine">${hasProfit
           ? `Profit on this cargo (${cargoText(recs && recs.cargo)}): what it sells for at the destination, minus shipping and the cost of the US gas (Henry Hub + 15%, $${best.us_gas_cost != null ? best.us_gas_cost.toFixed(2) : '—'}/MMBtu). The liquefaction fee is left out: it's paid whether the cargo sails or not. Closed routes are left out.`
-          : 'Netback: what the cargo is worth at the destination, minus shipping, in $ per MMBtu. Closed routes are left out.'}</p>`;
+          : 'Netback: what the cargo is worth at the destination, minus shipping, in $ per MMBtu. Closed routes are left out.'}</p>
+        ${nb.some(n => n.tender || TENDER.has(n.dest)) ? `<p class="fine">Egypt and South Asia buy by <b>tender</b>: a limited number of cargoes, so they only count as the best option for a ship already heading there. Their prices are estimates: Egypt TTF + $1.50 (Reuters, Jul 2026), South Asia JKM − $0.38 (Platts West India Marker, 10 Nov 2026).</p>` : ''}`;
     }
     sec.innerHTML = `
       <div class="shiphead">

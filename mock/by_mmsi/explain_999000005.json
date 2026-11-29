@@ -1,6 +1,6 @@
 {
   "mmsi": 999000005,
-  "gap": null,
+  "gap": 0.0,
   "reasons": [],
-  "summary": "Heading to Egypt, which the live model doesn't price."
+  "summary": "Heading to Egypt, which is still the best option from where it is now."
 }

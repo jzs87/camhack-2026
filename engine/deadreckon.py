@@ -55,7 +55,7 @@ def advance(route: R.Route, pos: tuple[float, float], nm: float) -> dict:
 def estimate(origin: str, pos: tuple[float, float], sog: float | None, hours: float, dest: str | None,
              states) -> dict | None:
     """Estimated position now, or None when we shouldn't guess (fresh report, slow, no destination)."""
-    if dest not in ("Europe", "Asia") or sog is None or sog < MIN_SPEED_KN or hours * 60 < STALE_MINUTES:
+    if dest not in R.PRICED_DESTS or sog is None or sog < MIN_SPEED_KN or hours * 60 < STALE_MINUTES:
         return None
     route = route_for(origin, dest, pos, R.normalise_states(states))
     if route is None:
