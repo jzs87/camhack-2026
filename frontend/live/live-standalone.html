@@ -238,6 +238,7 @@ ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .shipcallout .why { margin: 10px 0 8px; }
 /* resizable (app.js): the grip sits on the box's bottom-right corner; --s scales the text with the width */
 .shipcallout { container-type: inline-size; }
+.shipcallout.collapsed { container-type: normal; }   /* hidden: let it shrink to its title bar */
 .shipcallout > * { zoom: var(--s, 1); }
 .shipcallout.resizing { user-select: none; }
 @container (max-width: 460px) { .shipcallout:not(.docked) > * { grid-column: 1 / -1; } .shipcallout:not(.docked) > .why { grid-column: 1 / -1; grid-row: auto; } }
@@ -2808,13 +2809,16 @@ const API = (() => {
   boxGrip.hidden = true;
   stage.appendChild(boxGrip);
   function sizeBox(box) {
-    if (box.classList.contains('docked') || !boxSize) {
+    // docked, hidden ("Hide": just the title bar) or never resized: the CSS size
+    if (box.classList.contains('docked') || box.classList.contains('collapsed') || !boxSize) {
       box.style.width = box.style.height = '';
     } else {
       box.style.width = `${clamp(boxSize.w, BOX_MIN_W, stage.clientWidth - 24)}px`;
       box.style.height = boxSize.h ? `${clamp(boxSize.h, BOX_MIN_H, stage.clientHeight - 24)}px` : '';
     }
-    box.style.setProperty('--s', clamp(box.offsetWidth / BOX_W, 0.85, 1.6).toFixed(3));
+    // hidden: a small title bar at normal text size, whatever size the open box is
+    const w = box.classList.contains('collapsed') ? BOX_W : box.offsetWidth;
+    box.style.setProperty('--s', clamp(w / BOX_W, 0.85, 1.6).toFixed(3));
   }
   boxGrip.addEventListener('pointerdown', e => {
     const box = document.getElementById('shipSec');
@@ -2844,7 +2848,7 @@ const API = (() => {
     const docked = st.width < 760;
     box.classList.toggle('docked', docked);
     sizeBox(box);
-    boxGrip.hidden = docked;
+    boxGrip.hidden = docked || box.classList.contains('collapsed');
     if (docked) { box.style.left = box.style.top = ''; leader.style.display = 'none'; return; }
     const view = active(), host = document.getElementById(view === Flat ? 'map' : 'globe');
     const hr = host.getBoundingClientRect(), p = view.project(s.lat, s.lon);

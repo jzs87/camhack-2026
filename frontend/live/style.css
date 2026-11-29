@@ -227,6 +227,7 @@ ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .shipcallout .why { margin: 10px 0 8px; }
 /* resizable (app.js): the grip sits on the box's bottom-right corner; --s scales the text with the width */
 .shipcallout { container-type: inline-size; }
+.shipcallout.collapsed { container-type: normal; }   /* hidden: let it shrink to its title bar */
 .shipcallout > * { zoom: var(--s, 1); }
 .shipcallout.resizing { user-select: none; }
 @container (max-width: 460px) { .shipcallout:not(.docked) > * { grid-column: 1 / -1; } .shipcallout:not(.docked) > .why { grid-column: 1 / -1; grid-row: auto; } }

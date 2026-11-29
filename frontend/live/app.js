@@ -623,13 +623,16 @@
   boxGrip.hidden = true;
   stage.appendChild(boxGrip);
   function sizeBox(box) {
-    if (box.classList.contains('docked') || !boxSize) {
+    // docked, hidden ("Hide": just the title bar) or never resized: the CSS size
+    if (box.classList.contains('docked') || box.classList.contains('collapsed') || !boxSize) {
       box.style.width = box.style.height = '';
     } else {
       box.style.width = `${clamp(boxSize.w, BOX_MIN_W, stage.clientWidth - 24)}px`;
       box.style.height = boxSize.h ? `${clamp(boxSize.h, BOX_MIN_H, stage.clientHeight - 24)}px` : '';
     }
-    box.style.setProperty('--s', clamp(box.offsetWidth / BOX_W, 0.85, 1.6).toFixed(3));
+    // hidden: a small title bar at normal text size, whatever size the open box is
+    const w = box.classList.contains('collapsed') ? BOX_W : box.offsetWidth;
+    box.style.setProperty('--s', clamp(w / BOX_W, 0.85, 1.6).toFixed(3));
   }
   boxGrip.addEventListener('pointerdown', e => {
     const box = document.getElementById('shipSec');
@@ -659,7 +662,7 @@
     const docked = st.width < 760;
     box.classList.toggle('docked', docked);
     sizeBox(box);
-    boxGrip.hidden = docked;
+    boxGrip.hidden = docked || box.classList.contains('collapsed');
     if (docked) { box.style.left = box.style.top = ''; leader.style.display = 'none'; return; }
     const view = active(), host = document.getElementById(view === Flat ? 'map' : 'globe');
     const hr = host.getBoundingClientRect(), p = view.project(s.lat, s.lon);
