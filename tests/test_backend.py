@@ -76,7 +76,7 @@ def svc(tmp_path):
 SHIP_KEYS = {"mmsi", "name", "lat", "lon", "heading", "declared_dest", "guessed_dest",
              "best_dest", "disagrees", "likely_lng", "updated", "trail", "region", "divert_gain_usd",
              "position", "last_seen", "est_track", "cargo_mmbtu", "cargo_m3", "cargo_estimated",
-             "contract"}
+             "contract", "satellite"}
 
 
 def test_ships_match_contract(svc):
@@ -518,3 +518,30 @@ def test_gfw_is_lng_uses_size_speed_and_tonnage():
     assert not is_lng(ident(274, 19.0, 81000), "X", set())[0]       # Suezmax
     assert not is_lng(ident(295, 15.5, 113000), "X", set())[0]      # too slow
     assert is_lng(ident(274, 15.0, 81000), "GOLAR LNG", set())[0]
+
+
+def test_satellite_ships_are_priced_like_ais_ships(tmp_path, svc):
+    import json
+    from datetime import datetime, timezone
+    gfw = tmp_path / "gfw"; gfw.mkdir()
+    def row(tile, e, x):
+        return {"vesselId": "v1", "mmsi": "538000001", "shipName": "SAT GAS", "tile": tile,
+                "entryTimestamp": e, "exitTimestamp": x, "speed": 17}
+    (gfw / "sightings.json").write_text(json.dumps({"tile_deg": 10, "vessels": {"v1": {
+        "mmsi": "538000001", "name": "SAT GAS", "why": "tanker 295 m, up to 19.5 kn", "length_m": 295, "gt": 113000}},
+        "rows": [row([30, -80], "2026-11-23T00:00:00Z", "2026-11-23T10:00:00Z"),
+                 row([30, -70], "2026-11-23T10:00:00Z", "2026-11-24T00:00:00Z"),
+                 row([30, -60], "2026-11-24T00:00:00Z", "2026-11-25T23:00:00Z")]}))
+    n_ais = len(svc.ships())
+    svc.gfw_dir = gfw
+    svc._now = datetime(2026, 11, 29, 2, tzinfo=timezone.utc)
+    ships = svc.ships()
+    assert len(ships) == n_ais + 1
+    sat = next(s for s in ships if s["mmsi"] == 538000001)
+    assert sat["position"] == "predicted" and sat["guessed_dest"] == "Europe"
+    assert sat["best_dest"] in ("Europe", "Asia") and sat["cargo_estimated"]
+    assert sat["satellite"]["uncertainty_nm"] > 0
+    rec = svc.recommendations(538000001)
+    assert rec["diversion"] and rec["diversion"]["heading_to"] == "Europe"
+    assert svc.explain(538000001)["mmsi"] == 538000001
+    assert len(svc.predicted()) == 1

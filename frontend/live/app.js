@@ -104,9 +104,11 @@
   const REGION_NAMES = { us_gulf: 'US Gulf', panama: 'Panama Canal', hormuz: 'Strait of Hormuz',
     florida: 'Florida Strait', yucatan: 'Yucatán Channel', gibraltar: 'Strait of Gibraltar',
     channel: 'English Channel', cape: 'Cape of Good Hope' };
-  const where = s => s.position === 'estimated' ? 'Out of AIS range'
+  const where = s => s.position === 'predicted' ? 'Seen by satellite' : s.position === 'estimated' ? 'Out of AIS range'
     : REGION_NAMES[s.region] || (s.region ? String(s.region).replace(/_/g, ' ') : 'At sea');
-  const isEstimated = s => s.position === 'estimated';
+  // "predicted": out at sea, seen by satellite ~4 days ago (Global Fishing Watch) and moved on along its route
+  const isPredicted = s => s.position === 'predicted';
+  const isEstimated = s => s.position === 'estimated' || isPredicted(s);
   // "last seen 6h ago": against the clock when live; against the newest report in example data
   // (the example files are fixed in time, so the real clock would make every ship look days old).
   function lastSeen(s) {
@@ -114,7 +116,7 @@
     if (isNaN(at)) return 'last seen: unknown';
     const ref = API.isLive ? Date.now() : Math.max(...ships.map(x => Date.parse(x.updated)).filter(t => !isNaN(t)), at);
     const h = (ref - at) / 3.6e6;
-    return `last seen ${h < 1 ? Math.max(1, Math.round(h * 60)) + 'min' : Math.round(h) + 'h'} ago`;
+    return `last seen ${h < 1 ? Math.max(1, Math.round(h * 60)) + 'min' : h >= 48 ? Math.round(h / 24) + 'd' : Math.round(h) + 'h'} ago`;
   }
   // How far the estimate has moved the ship since its last real report (nautical miles, along the track).
   function movedNm(track) {
@@ -141,8 +143,10 @@
       const est = isEstimated(s);
       return { mmsi: s.mmsi, name: s.name, lat: s.lat, lon: s.lon, heading: s.heading, trail: s.trail,
                color: C[v.key], selected: s.mmsi === selected,
-               estimated: est, estTrack: est ? s.est_track : null, sub: est ? `estimated · ${movedText(s)} since ${lastSeen(s).replace('last seen ', 'seen ')}` : '',
-               title: `${s.name} · ${v.label}${est ? ' · estimated position, ' + lastSeen(s) : ''}` };
+               estimated: est, estTrack: est ? s.est_track : null, sub: isPredicted(s) ? `predicted · ${lastSeen(s).replace('last seen ', 'seen by satellite ')}`
+                 : est ? `estimated · ${movedText(s)} since ${lastSeen(s).replace('last seen ', 'seen ')}` : '',
+               title: `${s.name} · ${v.label}${isPredicted(s) ? ` · predicted position, ${lastSeen(s).replace('last seen', 'seen by satellite')}, give or take ${s.satellite ? s.satellite.uncertainty_nm : '?'} nm`
+                 : est ? ' · estimated position, ' + lastSeen(s) : ''}` };
     });
     // add-ons (predicted.js) can add extra ships: negative ids, drawn but not clickable
     const extra = window.EXTRA_SHIPS ? window.EXTRA_SHIPS() : [];
@@ -160,7 +164,7 @@
       <span class="sname">${esc(s.name)}</span>
       <span class="sdest">${s.guessed_dest ? '→ <b class="' + destCls(s.guessed_dest) + '">' + esc(s.guessed_dest) + '</b>' : '<span class="muted">no destination</span>'}</span>
       <span class="spick">${s.best_dest ? 'model: <b class="' + destCls(s.best_dest) + '">' + esc(s.best_dest) + '</b>' : '<span class="muted">outside model</span>'}</span>
-      <span class="stags"><span class="tag-area">${esc(where(s))}</span>${s.contract ? `<span class="tag-charter" title="${esc(s.contract.charterer)}">charter: ${esc(s.contract.charterer.split(' (')[0].replace(/ & Co\.?$/, ''))}</span>` : '<span class="tag-charter unknown" title="No public source names a charterer">charter: unknown</span>'}${isEstimated(s) ? '<span class="tag-est">estimated</span>' : ''}${
+      <span class="stags"><span class="tag-area">${esc(where(s))}</span>${s.contract ? `<span class="tag-charter" title="${esc(s.contract.charterer)}">charter: ${esc(s.contract.charterer.split(' (')[0].replace(/ & Co\.?$/, ''))}</span>` : '<span class="tag-charter unknown" title="No public source names a charterer">charter: unknown</span>'}${isPredicted(s) ? '<span class="tag-est" title="Seen by satellite about 4 days ago (Global Fishing Watch); position now predicted along its route">predicted</span>' : isEstimated(s) ? '<span class="tag-est">estimated</span>' : ''}${
         s.divert_gain_usd ? `<span class="tag-div">turn → ${esc(s.best_dest)}: +${money(s.divert_gain_usd)}</span>` : ''}</span>
     </button></li>`;
   }
@@ -374,7 +378,7 @@
           ? `about ${Math.round(recs.cargo.m3 / 1000)},000 m³ <span class="muted">(${esc(recs.cargo.estimated ? 'estimated from ship size: ' + recs.cargo.class : 'standard size: ship size not known')})</span>`
           : s.cargo_m3 ? `about ${Math.round(s.cargo_m3 / 1000)},000 m³` : '—'}</dd></div>
         <div class="wide"><dt>Charter</dt><dd>${s.contract ? `<b>${esc(s.contract.charterer)}</b>. ${esc(s.contract.about)}. <a href="${esc(s.contract.source)}" target="_blank" rel="noopener">source</a>` : '<span class="muted">No public source names a charterer for this ship.</span>'}</dd></div>
-        <div class="wide"><dt>Position</dt><dd>${isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}. Since then we think it has moved ${esc(movedText(s))} along its route: the dotted line runs from its last real position (hollow circle) to the ship` : 'Reported by AIS'}</dd></div>
+        <div class="wide"><dt>Position</dt><dd>${isPredicted(s) ? `<span class="tag-est">predicted</span> ${esc(lastSeen(s).replace('last seen', 'Seen by satellite'))} (Global Fishing Watch, satellite and shore AIS). It was on the US route to ${esc(s.guessed_dest)}${s.satellite && s.satellite.route ? ` (${esc(s.satellite.route === 'Direct' ? 'direct' : 'via ' + s.satellite.route)})` : ''}, so we moved it on at ${s.satellite ? esc(s.satellite.speed_kn) : '?'} kn to where it should be now, give or take ${s.satellite ? esc(s.satellite.uncertainty_nm) : '?'} nm. Its destination comes from that route, and its cargo from its length` : isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}. Since then we think it has moved ${esc(movedText(s))} along its route: the dotted line runs from its last real position (hollow circle) to the ship` : 'Reported by AIS'}</dd></div>
       </dl>
       ${flipLine(s)}
       <p class="aisdest"><span>Destination typed by the crew (AIS)</span> ${esc(s.declared_dest || 'blank')}

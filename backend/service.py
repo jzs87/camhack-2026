@@ -131,6 +131,7 @@ class Service:
                  replay_source: "ReplaySource | None" = None):
         self.db_path = Path(db_path)
         self.extra_dbs: list[Path] = []      # second recorder (mid-voyage areas), see from_env
+        self.gfw_dir: Path | None = None     # satellite sightings (backend/gfw_sightings.py), see from_env
         self.data_dir = Path(data_dir)
         self._today = today
         self._now: datetime | None = None      # tests pin the clock
@@ -159,6 +160,7 @@ class Service:
         # One or more extra recorders, separated by ":" (e.g. voyage and ocean databases)
         extra = os.environ.get("AIS_DB_EXTRA", "")
         svc.extra_dbs = [Path(x) for x in extra.split(os.pathsep) if x]
+        svc.gfw_dir = Path(os.environ.get("GFW_DIR") or Path.home() / "Documents" / "CamHack 2026" / "gfw")
         return svc
 
     @property
@@ -267,6 +269,30 @@ class Service:
         return con
 
     def _ship_rows(self) -> list[dict]:
+        """Every ship the model prices: our own AIS, plus LNG carriers seen by satellite at sea."""
+        ais = self._ais_rows()
+        return ais + self._sat_rows({r["mmsi"] for r in ais})
+
+    def _sat_rows(self, known: set) -> list[dict]:
+        """Satellite-sighted LNG carriers (GFW, ~4 days old) at their predicted position now, shaped like
+        AIS rows so they're priced the same way: destination from the route they're on, cargo from
+        their length, diversion from the predicted position."""
+        out = []
+        for p in self._predicted(known):
+            if not p.get("mmsi"):
+                continue
+            ls = p["last_sighting"]
+            out.append({"mmsi": p["mmsi"], "name": p.get("name"), "lat": p["lat"], "lon": p["lon"],
+                        "cog": p["heading"], "sog": p["speed_kn"], "destination": None, "label": "LIKELY",
+                        "length": p.get("length_m"), "beam": None, "draught": None,
+                        "last_ts": ls["at"], "trail": [], "region": "satellite",
+                        "position": "predicted", "last_seen": ls, "est_track": p["track"],
+                        "est_hours": p["hours_since"], "sat_dest": p["dest"],
+                        "sat": {k: p.get(k) for k in ("route", "route_id", "speed_kn", "hours_since",
+                                                      "uncertainty_nm", "squares_seen", "why_lng", "source")}})
+        return out
+
+    def _ais_rows(self) -> list[dict]:
         """Ships from the main recorder plus any extra recorders (AIS_DB_EXTRA); latest report wins."""
         merged: dict[int, dict] = {}
         for path in [self.db_path, *self.extra_dbs]:
@@ -333,6 +359,8 @@ class Service:
             con.close()
 
     def _guess(self, r: dict) -> str | None:
+        if r.get("sat_dest"):
+            return r["sat_dest"]     # seen by satellite: the US route it is on says where it's going
         if rec.heading_to_lng_port(r.get("destination")):
             return None      # going (back) to a US or Qatari export terminal to load: no cargo yet
         return guess_dest(r.get("destination")) or guess_from_course(
@@ -386,7 +414,8 @@ class Service:
                 "updated": r.get("last_ts"),
                 "trail": r["trail"],
                 # "estimated" = out of AIS range, moved along its route at its last speed
-                "position": r.get("position", "reported"),
+                "position": r.get("position", "reported"),   # or "predicted": seen by satellite
+                "satellite": r.get("sat"),
                 "last_seen": r.get("last_seen"),
                 "est_track": r.get("est_track"),
                 "region": region,   # us_gulf | panama | florida | yucatan | gibraltar | channel | cape | biscay | iberia | azores | bermuda | antilles | madeira | canaries | cape_verde
@@ -397,20 +426,35 @@ class Service:
     # ---------- /api/predicted: satellite sightings moved on to now (Global Fishing Watch) ----------
 
     def predicted(self) -> list[dict]:
-        """LNG carriers last sighted at sea ~4 days ago (GFW), with a predicted position now. Not priced:
-        kept out of every count and number. Empty when backend/gfw_sightings.py fetch hasn't been run."""
-        path = Path(os.environ.get("GFW_DIR") or Path.home() / "Documents" / "CamHack 2026" / "gfw") / "sightings.json"
+        """LNG carriers last sighted at sea ~4 days ago (GFW), with a predicted position now. They are
+        also priced in /api/ships (position "predicted"). Empty until backend/gfw_sightings.py fetch has run."""
+        return self._predicted({r["mmsi"] for r in self._ais_rows()})
+
+    def _predicted(self, known: set) -> list[dict]:
+        if self.gfw_dir is None:
+            return []
+        path = Path(self.gfw_dir) / "sightings.json"
         if not path.exists():
             return []
         try:
             mtime = path.stat().st_mtime
             if getattr(self, "_gfw_cache", (None, None))[0] != mtime:
                 self._gfw_cache = (mtime, json.loads(path.read_text(encoding="utf-8")))
+                self._gfw_pred = None
             data = self._gfw_cache[1]
         except (OSError, ValueError):
             return []
-        known = {r["mmsi"] for r in self._ship_rows()}
-        return predict(data, self.now(), exclude_mmsi=known)
+        # predictions move with the clock: recompute at most once a minute, or when our AIS picks a ship up
+        key = (self.now().replace(second=0, microsecond=0), frozenset(known))
+        cached = getattr(self, "_gfw_pred", None)
+        if not cached or cached[0] != key:
+            vessels = data.get("vessels", {})
+            preds = predict(data, self.now(), exclude_mmsi=known)
+            by_mmsi = {str(v.get("mmsi")): v for v in vessels.values()}
+            for p in preds:
+                p["length_m"] = (by_mmsi.get(str(p.get("mmsi"))) or {}).get("length_m")
+            self._gfw_pred = (key, preds)
+        return self._gfw_pred[1]
 
     def _ship(self, mmsi: int) -> dict | None:
         return next((r for r in self._ship_rows() if r["mmsi"] == mmsi), None)
