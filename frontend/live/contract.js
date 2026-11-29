@@ -57,7 +57,8 @@
   sec.addEventListener('toggle', async () => {
     if (!sec.open || loaded) return;
     try {
-      data = await API.contract();
+      data = API.contract ? await API.contract()           // falls back if the browser kept an old api.js
+        : await (await fetch(`${API.base}/api/contract`)).json();
       loaded = true;
       render();
     } catch (e) {
