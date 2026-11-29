@@ -452,7 +452,7 @@ body.mode-2022 .panel > .sec:not(.historyside), body.mode-2022 .mapkey { display
 .h-card h3 { margin: 2px 0 4px; font: 700 22px/1.15 var(--f-display); letter-spacing: .02em; color: var(--ink); }
 .hc-body, .hc-cargo { margin: 0 0 6px; font-size: 14.5px; line-height: 1.42; color: var(--ink); }
 .hc-cargo { color: var(--muted); } .hc-cargo b { color: var(--ink); font-weight: 600; }
-.hc-src { font-size: 12px; color: var(--muted); white-space: nowrap; } .hc-src a { color: var(--muted); }
+.hc-src { font-size: 12px; color: var(--muted); } .hc-src a { color: var(--muted); white-space: nowrap; }
 .hc-skip { margin-left: auto; visibility: hidden; font: 600 13px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 3px 9px; cursor: pointer; }
 .h-card.reading .hc-skip { visibility: visible; }
 .hc-skip:hover { border-color: var(--ink); }

@@ -37,23 +37,34 @@
     hormuzNow: ['hormuz.now', 'https://hormuz.now/timeline'],
     panama: ['Pipeline & Gas Journal', 'https://pgjonline.com/news/2026/march/panama-canal-at-capacity-as-iran-war-drives-surge-in-lng-traffic'],
     redsea: ["Lloyd's List Intelligence", 'https://www.lloydslistintelligence.com/resources/blog/red-sea-brief---26-november-2026'],
+    qatar: ['The National', 'https://www.thenationalnews.com/business/energy/2026/03/04/qatarenergy-declares-force-majeure-after-iran-attacks-halt-supply'],
+    panamaReuters: ['Reuters via BOE Report', 'https://boereport.com/2026/03/20/panama-canal-operating-at-top-capacity-as-iran-war-triggers-more-lng-vessel-traffic-chief-says/'],
+    ceasefire: ['Al Jazeera', 'https://aljazeera.com/news/2026/4/8/us-iran-ceasefire-deal-what-are-the-terms-and-whats-next'],
+    blockade: ['PBS', 'https://www.pbs.org/newshour/world/u-s-military-is-poised-to-blockade-iranian-ports-while-tehran-threatens-ports-in-the-mideast'],
+    tolls: ['Euronews', 'https://www.euronews.com/2026/05/18/iran-sets-up-hormuz-transit-authority-to-charge-ships-for-passage'],
+    // where the numbers on the cards come from (the same files the replay uses)
+    doe: ['US DOE', 'https://www.energy.gov/sites/default/files/2026-11/3.%20U.S.%20LNG%20Exports%20and%20Re-Exports%20Details%20%28Jan%202016%20-%20Sep%202026%29.xlsx'],
+    worldbank: ['World Bank', 'https://www.worldbank.org/en/research/commodity-markets'],
+    yahoo: ['Yahoo Finance', 'https://finance.yahoo.com/quote/TTF=F'],
+    jkm: ['Investing.com (JKM)', 'https://www.investing.com/'],
   };
   const CFG = {
     '2022': {
+      data: [SRC.doe, SRC.worldbank, SRC.jkm],
       story: [
         { date: '2021-12-21', title: "Europe's gas storage runs low",
           body: 'Europe went into winter with its gas storage only 53% full by the end of December, the lowest in a decade. On 21 Dec the European gas price (TTF) hit a record €183/MWh.',
           cargo: P => `In December Europe pays ${usd(P('2021-12').ttf)} and Asia ${usd(P('2021-12').jkm)} per MMBtu. ${pct(P('2021-12').flows.Europe)}% of US cargoes go to Europe, up from ${pct(P('2021-11').flows.Europe)}% in November.`,
-          src: [SRC.ec2021] },
+          src: [SRC.ec2021], data: true },
         { date: '2022-02-24', title: 'Russia invades Ukraine',
           body: 'Russia invades Ukraine on 24 Feb. Europe, which relied on Russian pipeline gas, starts racing to replace it with LNG shipped in from elsewhere.',
           cargo: (P, ms) => { const k = ms.filter(m => m.month >= '2022-03' && m.month <= '2022-12' && m.model_best === 'Europe').length;
             return `Europe pays more than Asia in ${k} of the next 10 months, so US cargoes should be heading there.`; },
-          src: [SRC.ukraine] },
+          src: [SRC.ukraine], data: true },
         { date: '2022-09-26', title: 'The Nord Stream pipelines are blown up',
-          body: "Explosions under the Baltic Sea rupture the Nord Stream pipelines from Russia to Germany. Russia had already stopped sending gas through them; now they can't simply be switched back on.",
+          body: 'Explosions under the Baltic Sea rupture the Nord Stream pipelines from Russia to Germany. Russia had already stopped sending gas through them.',
           cargo: P => `Europe has to keep buying LNG through the winter. In September ${pct(P('2022-09').flows.Europe)}% of US cargoes go to Europe.`,
-          src: [SRC.nordstream] },
+          src: [SRC.nordstream], data: true },
       ],
       target: 'Europe', other: 'Asia', wrong: 'as',
       hook: ', the month Russia invaded Ukraine',
@@ -66,25 +77,27 @@
       othTag: 'Other places<br><small>mostly Latin America · no price in the model</small>',
     },
     '2026': {
+      data: [SRC.doe, SRC.yahoo, SRC.jkm],
       story: [
         { date: '2026-02-28', title: 'The US and Israel strike Iran',
-          body: 'Iran hits back and closes the Strait of Hormuz to foreign shipping.',
+          body: 'Iran hits back and effectively closes the Strait of Hormuz to shipping.',
           cargo: P => `Qatar's LNG is cut off, and the Asian price nearly doubles: ${usd(P('2026-02').jkm)} in February, ${usd(P('2026-03').jkm)} in March.`,
-          src: [SRC.strikes, SRC.hormuzWiki] },
+          src: [SRC.strikes, SRC.qatar], data: true },
         { date: '2026-03-20', title: 'The Panama Canal hits capacity',
-          body: 'One LNG ship a day can cross. Ships without a booking wait up to 11 days.',
+          body: 'The canal is full, at 36 to 38 ships a day, and makes room for about one LNG carrier a day.',
           cargo: P => { const m = P('2026-03');
             return m.model_best === 'Europe' && m.jkm > m.ttf
               ? "The trip to Asia gets dearer, so March still says Europe, though Asia's price is higher."
               : 'The trip from the US Gulf to Asia gets longer and dearer.'; },
-          src: [SRC.panama] },
+          src: [SRC.panamaReuters, SRC.panama], data: true },
         { date: '2026-04-08', title: 'A ceasefire, then a blockade',
-          body: "A ceasefire on 8 Apr. From 13 Apr the US blockades Iran's ports, and the strait stays restricted.",
-          src: [SRC.hormuzNow] },
-        { date: '2026-05-05', title: 'Iran charges ships to pass',
-          body: 'Iran sets up permits and tolls for the strait: one more cost and delay for every tanker.',
-          src: [SRC.hormuzNow] },
-        // Switched off to keep the 2026 replay near 45 seconds for the demo. Remove `off: true` to bring one back.
+          body: "A two-week ceasefire on 8 Apr. From 13 Apr the US blockades Iran's ports.",
+          src: [SRC.ceasefire, SRC.blockade] },
+        { date: '2026-05-18', title: 'Iran charges ships to pass',
+          body: 'Iran sets up an authority that vets ships and charges a fee for a permit to cross the strait.',
+          src: [SRC.tolls] },
+        // Switched off to keep the 2026 replay short for the demo. Remove `off: true` to bring one back,
+        // but check its facts and dates first: these were not re-checked on 29 Nov.
         { off: true, date: '2026-03-03', title: 'Qatar stops deliveries',
           body: "QatarEnergy declares force majeure on its LNG contracts: with the strait shut, it can't deliver what it promised.",
           src: [SRC.hormuzWiki] },
@@ -131,6 +144,9 @@
   // When playback reaches a card it slows to a crawl for as long as the card takes to read.
   let story = [], nextCard = 0, hold = 0, holdTotal = 0, shownCard = null;
   const HOLD_CRAWL = 0.05;                     // playback speed while a card is being read
+  // false: cards appear as the replay passes their date and stay up until the next one, at full speed
+  // (the demo needs the replay at its usual ~30 s). true: playback slows on each card until it's read.
+  const HOLD_CARDS = false;
   const strip = h => String(h).replace(/<[^>]+>/g, '');
   const readMs = c => { const words = strip(`${c.title} ${c.body} ${c.cargo || ''}`).split(/\s+/).length;
     return Math.min(16000, Math.max(4500, words / 4.5 * 1000 + 1000)); };   // ~270 words a minute, plus a second to look
@@ -141,7 +157,7 @@
     const P = mo => ms[idx(mo)] || {};
     // 1. how to read it, with the opening month's numbers
     const m0 = ms[0];
-    if (!C.brief) story.push({ t: 0, kind: 'guide', when: label(m0.month), title: 'How to read the replay',
+    if (!C.brief) story.push({ t: 0, kind: 'guide', data: C.data, when: label(m0.month), title: 'How to read the replay',
       body: `Each moving dot is about ${PER} US LNG cargoes leaving the Gulf. The top row of the chart says which market paid more. A <b class="red">red</b> dot is a cargo that went to ${C.other} while ${C.target} paid more.`,
       cargo: m0.flows ? `In ${label(m0.month)} Europe pays ${usd(m0.ttf)} and Asia ${usd(m0.jkm)} per MMBtu, and ${pct(m0.flows.Europe)}% of US cargoes go to Europe.` : '' });
     // 2. what happened (sourced)
@@ -150,29 +166,29 @@
       const d = +s.date.slice(8), days = new Date(+s.date.slice(0, 4), +s.date.slice(5, 7), 0).getDate();
       let cargo = s.cargo;
       try { if (typeof cargo === 'function') cargo = cargo(P, ms); } catch { cargo = ''; }
-      story.push({ ...s, cargo, t: i + (d - 1) / days, kind: 'world', when: s.when || `${d} ${MON[+s.date.slice(5, 7) - 1]} ${s.date.slice(0, 4)}` });
+      story.push({ ...s, cargo, data: s.data ? C.data : null, t: i + (d - 1) / days, kind: 'world', when: s.when || `${d} ${MON[+s.date.slice(5, 7) - 1]} ${s.date.slice(0, 4)}` });
     });
     // 3. the model's turns, worked out from the data
     const g = idx(ev.gap_opened);
     if (g >= 0) {
       const m = ms[g], gap = Math.abs(m.gap_eu_asia || 0), still = m.flows ? pct(m.flows[C.other]) : null;
-      if (C.brief) story.push({ t: g + 0.75, kind: 'model', when: label(m.month), title: `The model switches to ${C.target}`,
+      if (C.brief) story.push({ t: g + 0.75, kind: 'model', data: C.data, when: label(m.month), title: `The model switches to ${C.target}`,
         body: `A cargo now earns ${usd(gap)}/MMBtu more in ${C.target}, after shipping.`,
         cargo: still != null ? `Yet ${still}% still go to ${C.other}, sold months ahead: the <b class="red">red</b> dots.` : '' });
-      else story.push({ t: g + 0.75, kind: 'model', when: label(m.month), title: `The model switches to ${C.target}`,
+      else story.push({ t: g + 0.75, kind: 'model', data: C.data, when: label(m.month), title: `The model switches to ${C.target}`,
         body: `After shipping costs, a cargo now earns ${usd(gap)}/MMBtu more in ${C.target}${ev.basis === 'futures' ? ', on the futures prices known when it loaded' : ''}. So every US cargo should go there.`,
         cargo: still != null ? `But ${still}% of US cargoes still go to ${C.other}: sold months ahead, or ships already booked. From here, those are the <b class="red">red</b> dots.` : '' });
       for (let i = g + 1; i < ms.length && !C.brief; i++) {
         const m = ms[i];
         if (m.model_best && m.model_best !== C.target && ms[i - 1].model_best === C.target)
-          story.push({ t: i + 0.5, kind: 'model', when: label(m.month), title: `${C.other} pays more, for now`,
+          story.push({ t: i + 0.5, kind: 'model', data: C.data, when: label(m.month), title: `${C.other} pays more, for now`,
             body: `In ${label(m.month)} ${C.other} pays more after shipping (TTF ${usd(m.ttf)}, JKM ${usd(m.jkm)}), so the model picks ${C.other} and no cargo counts as missed this month.` });
       }
     }
     const nd = ms.findIndex(m => !m.flows);
     if (nd >= 0 && !C.brief) {
       const lastNd = ms.length - 1 - [...ms].reverse().findIndex(m => !m.flows);
-      story.push({ t: nd + 0.15, kind: 'model', when: label(ms[nd].month), title: 'No export data yet',
+      story.push({ t: nd + 0.15, kind: 'model', data: C.data, when: label(ms[nd].month), title: 'No export data yet',
         body: `The US government hasn't yet published where cargoes went in ${label(ms[nd].month)}${lastNd > nd ? ` to ${label(ms[lastNd].month)}` : ''}, so ${lastNd > nd ? 'these months show' : 'this month shows'} prices only.` });
     }
     story.sort((a, b) => a.t - b.t);
@@ -183,7 +199,9 @@
     if (!c) { el.hidden = true; return; }
     el.hidden = false;
     el.className = `h-card ${c.kind}`;
-    const src = (c.src || []).length ? ` <span class="hc-src">Source: ${c.src.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</span>` : '';
+    const links = l => l.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(', ');
+    const parts = [(c.src || []).length ? `Source: ${links(c.src)}` : '', (c.data || []).length ? `Data: ${links(c.data)}` : ''].filter(Boolean);
+    const src = parts.length ? ` <span class="hc-src">${parts.join(' · ')}</span>` : '';
     el.innerHTML = `
       <div class="hc-head"><span class="hc-tag">${TAG[c.kind]}</span><span class="hc-when">${esc(c.when)}</span>
         <button type="button" class="hc-skip">Continue ›</button></div>
@@ -459,7 +477,7 @@
     }
     last = now;
     // reaching the next card: stop exactly on it and hold
-    if (nextCard < story.length && t >= story[nextCard].t) {
+    if (HOLD_CARDS && nextCard < story.length && t >= story[nextCard].t) {
       t = story[nextCard].t; hold = holdTotal = readMs(story[nextCard]); nextCard++;
     }
     if (t >= n()) { t = n(); playing = false; update(); return; }
