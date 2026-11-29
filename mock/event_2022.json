@@ -373,7 +373,9 @@
     "gains_usd": 11976345776,
     "losses_usd": -3049986664,
     "estimated": true,
-    "method": "Follow the better market on loading-month prices; scored on realised arrival prices."
+    "basis": "futures",
+    "method": "Follow the better market on the futures prices known at loading; scored on realised arrival prices.",
+    "strict_usd": 8016015813
    }
   }
  },

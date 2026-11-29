@@ -114,18 +114,20 @@ class FuturesKnownPrices(MonthlyPrices):
     ship loaded, not the realised arrival-month average.
       HH, TTF: average front-month futures close during the loading month (data/futures_monthly.csv);
                the front contract is next month's delivery, about when a US cargo arrives.
-      JKM:     month-end close of the front JKM contract in the month before loading
-               (data/jkm_monthly.csv, already the jkm column of prices_monthly.csv).
+      JKM:     month-end close of the front JKM contract in the loading month (data/jkm_monthly.csv,
+               the jkm column of prices_monthly.csv), the same timing as HH and TTF. strict=True
+               uses the close of the month before loading instead: nothing seen after loading began.
     A missing month falls back to the loading-month price and says so."""
     fut: dict[str, dict[str, float]] = field(default_factory=dict)  # YYYY-MM -> {"hh", "ttf"} in USD/MMBtu
+    strict: bool = False
 
     def arrival(self, hub: str, arrival_day: date, load_day: date) -> Quote:
         lm = month_key(load_day)
         if hub in ("hh", "ttf") and hub in self.fut.get(lm, {}):
             return Quote(self.fut[lm][hub], estimate=True, note="front-month futures during the loading month")
-        if hub == "jkm" and "jkm" in self.rows.get(_prev_month(lm), {}):
-            q = self.rows[_prev_month(lm)]["jkm"]
-            return Quote(q.price, estimate=True, note="front JKM futures close before loading")
+        jm = _prev_month(lm) if self.strict else lm
+        if hub == "jkm" and "jkm" in self.rows.get(jm, {}):
+            return Quote(self.rows[jm]["jkm"].price, estimate=True, note=f"front JKM futures close, {jm}")
         q = self._get(hub, lm)
         return Quote(q.price, estimate=True, note=f"no {hub.upper()} futures for {lm}; using the loading month")
 

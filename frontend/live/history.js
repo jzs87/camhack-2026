@@ -439,7 +439,7 @@
         ${stat(`$${(lot.avg_gap || 0).toFixed(2)}`, `more per MMBtu in ${C.target}, on average`)}
         ${stat(`${Math.round((lot.avg_share_elsewhere || 0) * 100)}%`, `of US cargoes still went elsewhere, ${label(lot.from)} to ${label(lot.to)}`)}
       </div>` : ''}
-      ${lot && lot.no_hindsight ? `<p class="h-nhside"><b>Without hindsight: about ${nhv(lot.no_hindsight)}.</b> The total above prices each cargo at its arrival month, which nobody knew when it loaded. Using only ${nhBasis(lot.no_hindsight)}, and counting the months that rule got wrong as losses, it's about ${nhv(lot.no_hindsight)} over the same months. Estimate.</p>` : ''}
+      ${lot && lot.no_hindsight ? `<p class="h-nhside"><b>Without hindsight: about ${nhv(lot.no_hindsight)}.</b> The total above prices each cargo at its arrival month, which nobody knew when it loaded. Using only ${nhBasis(lot.no_hindsight)}, and counting the months that rule got wrong as losses, it's about ${nhv(lot.no_hindsight)} over the same months.${lot.no_hindsight.strict_usd != null ? ` If the Asian price is taken from the month before loading instead, it's ${nhv({ usd: lot.no_hindsight.strict_usd })}: being even a few weeks out of date changes the answer.` : ''} Estimate.</p>` : ''}
       <p class="h-story">${ev.gap_opened ? `The model switched to <b class="${C.target === 'Europe' ? 'eu' : 'as'}">${C.target}</b> in <b>${label(ev.gap_opened)}</b>${C.hook}.` : ''}
         ${lot ? ` ${C.after(Math.round(lot.avg_share_elsewhere * 100))}` : ''}</p>
       <details class="h-more"><summary>What about other places, and how is it worked out?</summary>
