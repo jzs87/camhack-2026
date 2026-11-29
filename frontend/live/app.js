@@ -440,6 +440,8 @@
     const s = ships.find(x => x.mmsi === selected);
     if (!s) { sec.hidden = true; leader.style.display = 'none'; views().forEach(v => v.focus(null, null, {})); return; }
     sec.hidden = false;
+    // "Hide" shrinks the box to its title bar; the ship stays selected and its routes stay on the map.
+    sec.classList.toggle('collapsed', panelHidden);
     const v = verdict(s);
     // Qatari cargoes near Hormuz are outside the US model: the backend's netbacks for them are
     // US Gulf numbers, so they aren't shown.
@@ -483,7 +485,10 @@
     sec.innerHTML = `
       <div class="shiphead">
         <h2><i class="sdot ${v.key}"></i>${esc(s.name)}</h2>
-        <button type="button" class="x" id="shipClose" aria-label="Close ship panel">×</button>
+        <span class="headbtns">
+          <button type="button" class="hidebtn" id="shipHide" aria-expanded="${!panelHidden}" title="${panelHidden ? 'Show the ship details' : 'Hide the details; keep the ship and its routes on the map'}">${panelHidden ? 'Show' : 'Hide'}</button>
+          <button type="button" class="x" id="shipClose" aria-label="Close ship panel" title="Close (Esc)">×</button>
+        </span>
       </div>
       <p class="verdict ${v.key}">${esc(v.label)}</p>
       <p class="vnote">${esc(v.note)}</p>
@@ -510,6 +515,7 @@
         <small>${isPredicted(s) ? 'We read where it\'s heading from the US route it was seen on.' : 'We read where it\'s heading from this, plus its course.'}</small></p>
       </details>`;
     document.getElementById('shipClose').addEventListener('click', () => select(null));
+    document.getElementById('shipHide').addEventListener('click', () => { panelHidden = !panelHidden; renderShipPanel(); });
     const tb = sec.querySelector('table.nb tbody');
     if (tb) {
       tb.addEventListener('mouseover', e => { const tr = e.target.closest('tr[data-id]'); if (tr) views().forEach(x => x.highlight(tr.dataset.id, true)); });
@@ -692,8 +698,9 @@
     if (selected === want) { recs = r; why = x; }
   }
 
+  let panelHidden = false;                          // the ship box shrunk to its title bar ("Hide")
   async function select(mmsi) {
-    if ((mmsi ?? null) !== selected) pinSide = null;   // a new ship picks its own side
+    if ((mmsi ?? null) !== selected) { pinSide = null; panelHidden = false; }   // a new ship: own side, box open
     selected = mmsi ?? null;
     recs = null; why = null;
     drawShips(); renderShipList(); renderShipPanel();
