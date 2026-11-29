@@ -85,6 +85,7 @@ const Flat = (() => {
       const a = map.latLngToContainerPoint(l.a), b = map.latLngToContainerPoint(l.b);
       let deg = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
       if (deg > 90 || deg < -90) deg += 180;
+      l.deg = deg;
       el.querySelector('span').style.setProperty('--ang', deg + 'deg');
     });
     routeLabels.forEach(l => {
@@ -100,7 +101,10 @@ const Flat = (() => {
     const placed = obstacles.slice();
     items.slice().sort((a, b) => (b.focus ? 2 : b.us ? 1 : 0) - (a.focus ? 2 : a.us ? 1 : 0)).forEach(l => {
       if (l.x == null) return;
-      const hw = l.w / 2 + 4, hh = 9;
+      // the label is turned to follow the line: use the screen box of the rotated label
+      const hw0 = l.w / 2 + 4, hh0 = 9, t = (l.deg || 0) * Math.PI / 180;
+      const hw = hw0 * Math.abs(Math.cos(t)) + hh0 * Math.abs(Math.sin(t));
+      const hh = hw0 * Math.abs(Math.sin(t)) + hh0 * Math.abs(Math.cos(t));
       const box = [l.x - hw, l.y - hh, l.x + hw, l.y + hh];
       const hit = placed.some(p => box[0] < p[2] && box[2] > p[0] && box[1] < p[3] && box[3] > p[1]);
       l.el.style.visibility = hit ? 'hidden' : '';

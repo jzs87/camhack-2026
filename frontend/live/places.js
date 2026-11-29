@@ -19,8 +19,8 @@ const PLACES = {
     // app.js draws every place on three copies of the world, so Tokyo Bay also appears at -220.2°,
     // where the Panama route arrives across the Pacific.
     { dest: 'Asia', port: 'Tokyo Bay', hub: 'JKM', at: [35.30, 139.80] },
-    { dest: 'Egypt', port: 'Ain Sokhna', hub: 'tender', at: [29.65, 32.36], tender: true, always: true },   // shown even when the backend doesn't price it
-    { dest: 'South Asia', port: 'Dahej', hub: 'WIM', at: [21.71, 72.56], tender: true },
+    { dest: 'Egypt', short: 'Egypt', port: 'Ain Sokhna', hub: 'tender', price: 'TTF + $1.50', at: [29.65, 32.36], tender: true, always: true },   // shown even when the backend doesn't price it
+    { dest: 'South Asia', short: 'S. Asia', port: 'Dahej', hub: 'WIM', price: 'JKM − $0.38 (West India Marker)', at: [21.71, 72.56], tender: true },
   ],
   chokepoints: [
     // far: the label sits away from the canal on a short leader line, so ships in the canal stay visible
