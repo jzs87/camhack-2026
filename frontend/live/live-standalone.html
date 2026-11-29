@@ -2038,29 +2038,41 @@ const API = (() => {
 
   // The route line for a netback row: US Gulf routes, matched by destination and route.
   const lineFor = n => n && lines.find(r => r.origin === 'us_gulf' && r.dest === n.dest && r.route === n.route);
-  // A ship seen heading for Gibraltar: the US Gulf to Mediterranean route, which follows the Suez
-  // line into the Med and ends at 28°E, where the model stops these voyages (engine/predict.py).
-  const MED_END_LON = 28;
+  // A ship heading into the Mediterranean for Europe: the US Gulf -> Gibraltar part of the Suez line,
+  // then the European side of the Med to its terminal (MED_PORTS below).
   // Med-bound: seen by satellite on the Mediterranean route, or seen by AIS at Gibraltar sailing east
   // (into the Med) towards Europe.
   const medBound = s => !!s && ((s.satellite && String(s.satellite.route || '').startsWith('Mediterranean'))
     || (s.region === 'gibraltar' && s.guessed_dest === 'Europe' && s.heading != null && s.heading > 20 && s.heading < 160));
+  // Mediterranean LNG terminals by the country code in the ship's AIS destination, each as a path from
+  // the Strait of Gibraltar along the European side of the Med (drawing only: the model prices every
+  // Europe cargo at TTF). Unknown country: towards Greece / Turkey, the Med's biggest LNG importers.
+  const MED_GIB = [[35.95, -5.6], [36.4, -2.0]];
+  const MED_WEST = [[37.6, 1.5], [38.3, 8.4]];               // past the Balearics, south of Sardinia
+  const MED_SICILY = [[37.9, 11.6], [36.6, 15.4]];            // Sicily channel to the Ionian Sea
+  const MED_PORTS = {
+    ES: [[38.5, 0.6], [41.25, 2.2]],                                     // Barcelona
+    FR: [[39.8, 4.2], [43.35, 4.85]],                                    // Fos-sur-Mer
+    IT: [...MED_WEST, ...MED_SICILY, [38.6, 18.9], [40.6, 18.9], [42.4, 16.0], [44.45, 12.45]],   // Adriatic to Ravenna
+    HR: [...MED_WEST, ...MED_SICILY, [38.6, 18.9], [40.6, 18.9], [43.2, 15.8], [45.2, 14.5]],    // Krk
+    MT: [...MED_WEST, [37.7, 11.0], [35.85, 14.55]],                     // Malta (Delimara)
+    GR: [...MED_WEST, ...MED_SICILY, [36.4, 21.5], [36.6, 23.3], [37.95, 23.45]],               // Revithoussa
+    TR: [...MED_WEST, ...MED_SICILY, [36.4, 21.5], [36.2, 25.0], [38.8, 26.9]],                 // Aliaga
+    CY: [...MED_WEST, ...MED_SICILY, [34.8, 25.0], [34.65, 32.9]],                               // Vasilikos
+  };
+  MED_PORTS.default = [...MED_WEST, ...MED_SICILY, [36.4, 21.5], [36.2, 25.0], [37.6, 26.0]];  // Aegean
   function medRoute(s) {
     if (!medBound(s)) return null;
+    // the US Gulf -> Gibraltar part of the Suez line, then the European side of the Med
     const suez = lines.find(r => r.origin === 'us_gulf' && r.route === 'Suez');
     if (!suez || !suez.waypoints) return null;
-    const wp = suez.waypoints, out = [];
-    for (let i = 0; i < wp.length; i++) {
-      const [la, lo] = wp[i];
-      if (i && lo >= MED_END_LON && wp[i - 1][1] < MED_END_LON && wp[i - 1][1] > -10) {
-        const [la0, lo0] = wp[i - 1], t = (MED_END_LON - lo0) / (lo - lo0);
-        out.push([la0 + t * (la - la0), MED_END_LON]);
-        return out;
-      }
-      out.push([la, lo]);
-    }
-    return null;
+    const gib = suez.waypoints.findIndex(([la, lo]) => Math.abs(la - 35.95) < 0.2 && Math.abs(lo + 5.6) < 0.2);
+    const head = gib >= 0 ? suez.waypoints.slice(0, gib) : suez.waypoints.filter(([, lo]) => lo < -6);
+    // country code: first two letters of the last leg ("IT RAV", "USSAB>ESBCN" -> IT, ES)
+    const cc = String(s.declared_dest || '').toUpperCase().split('>').pop().replace(/[^A-Z]/g, '').slice(0, 2);
+    return [...head, ...MED_GIB, ...(MED_PORTS[cc] || MED_PORTS.default)];
   }
+
 
   /* ---------- places ---------- */
   function drawPlaces() {
