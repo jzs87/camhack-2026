@@ -225,6 +225,14 @@ ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .shipcallout .verdict { margin-top: 6px; }
 .shipcallout .facts { margin-bottom: 8px; }
 .shipcallout .why { margin: 10px 0 8px; }
+/* resizable (app.js): the grip sits on the box's bottom-right corner; --s scales the text with the width */
+.shipcallout { container-type: inline-size; }
+.shipcallout > * { zoom: var(--s, 1); }
+.shipcallout.resizing { user-select: none; }
+@container (max-width: 460px) { .shipcallout:not(.docked) > * { grid-column: 1 / -1; } .shipcallout:not(.docked) > .why { grid-column: 1 / -1; grid-row: auto; } }
+.ship-grip { position: absolute; z-index: 1110; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; opacity: .55; background: linear-gradient(135deg, transparent 0 45%, var(--muted) 45% 52%, transparent 52% 64%, var(--muted) 64% 71%, transparent 71% 83%, var(--muted) 83% 90%, transparent 90%); }
+.ship-grip:hover { opacity: 1; }
+.ship-grip[hidden], body.mode-2022 .ship-grip { display: none; }
 .callout-line { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1050; pointer-events: none; overflow: visible; }
 .callout-line line { stroke: currentColor; stroke-width: 2.5; }
 .callout-line circle { fill: none; stroke: currentColor; stroke-width: 2; }
