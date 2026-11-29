@@ -25,7 +25,9 @@
   bar.hidden = true;
   bar.innerHTML = `<span class="cr-k">What if…</span>${SCENARIOS.map(s =>
     `<button type="button" data-id="${s.id}">${s.label}</button>`).join('')}<button type="button" class="cr-show" hidden>Show result</button><button type="button" class="cr-reset" hidden>Reset</button>`;
-  stage.appendChild(bar);
+  // one-row strip in the header, right of the Globe / Map buttons, so it never covers the map
+  const toggle = document.querySelector('.bar .viewtoggle');
+  if (toggle) toggle.after(bar); else stage.appendChild(bar);
 
   const card = document.createElement('div');
   card.className = 'crisis-card';

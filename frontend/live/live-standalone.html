@@ -568,15 +568,16 @@ details.cnote { font-size: 13px; color: var(--muted); line-height: 1.4; }
 
 
 /* ---------- crisis buttons (crisis.js) ---------- */
-.crisis { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 1200; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; padding: 6px 8px; background: rgba(10,24,33,.9); border: 1px solid var(--line); border-radius: 10px; max-width: calc(100% - 120px); }
+.crisis { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; align-self: center; padding: 3px 6px; background: rgba(10,24,33,.9); border: 1px solid var(--line); border-radius: 8px; max-width: 100%; overflow-x: auto; white-space: nowrap; }
+.viewtoggle + .crisis { margin-left: 4px; }
 .crisis[hidden], body.mode-2022 .crisis, body.mode-2022 .crisis-card { display: none; }
 .crisis .cr-k { font: 700 13px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--disagree); padding: 0 4px; }
-.crisis button { font: 600 13px var(--f-display); letter-spacing: .06em; text-transform: uppercase; color: var(--ink); background: rgba(255,59,48,.1); border: 1px solid rgba(255,59,48,.55); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.crisis button { flex: none; font: 600 13px var(--f-display); letter-spacing: .06em; text-transform: uppercase; color: var(--ink); background: rgba(255,59,48,.1); border: 1px solid rgba(255,59,48,.55); border-radius: 6px; padding: 3px 9px; cursor: pointer; }
 .crisis button:hover, .crisis button.on { background: var(--disagree); color: #fff; }
 .crisis button.cr-show { background: rgba(255,59,48,.25); }
 .crisis button.cr-reset { background: transparent; border-color: var(--line); color: var(--muted); }
 .crisis.busy button { opacity: .5; cursor: progress; }
-.crisis-card { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 1200; width: min(560px, calc(100% - 32px)); background: var(--panel); border: 1px solid var(--disagree); border-radius: 12px; padding: 16px 18px 12px; box-shadow: 0 16px 50px rgba(0,0,0,.55); animation: crIn .35s ease-out; }
+.crisis-card { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 1200; width: min(560px, calc(100% - 32px)); background: var(--panel); border: 1px solid var(--disagree); border-radius: 12px; padding: 16px 18px 12px; box-shadow: 0 16px 50px rgba(0,0,0,.55); animation: crIn .35s ease-out; }
 .crisis-card[hidden] { display: none; }
 @keyframes crIn { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .crisis-card .cr-x { position: absolute; top: 8px; right: 12px; font-size: 22px; color: var(--muted); background: none; border: 0; cursor: pointer; }
@@ -595,7 +596,7 @@ details.cnote { font-size: 13px; color: var(--muted); line-height: 1.4; }
 .crisis-flash.on { animation: crFlash 1.6s ease-out; }
 @keyframes crFlash { 0% { box-shadow: inset 0 0 160px 40px rgba(255,59,48,.55); } 100% { box-shadow: inset 0 0 0 0 rgba(255,59,48,0); } }
 .px .shock { font: 700 11px var(--f-display); letter-spacing: .06em; color: #fff; background: var(--disagree); border-radius: 3px; padding: 0 4px; }
-@media (max-width: 700px) { .cr-grid { grid-template-columns: 1fr; } .crisis { max-width: calc(100% - 24px); } }
+@media (max-width: 700px) { .cr-grid { grid-template-columns: 1fr; } }
 
 /* ---------- Beat the market game (game.js) ---------- */
 .playbtn { margin-left: 8px; color: var(--ink); border-color: var(--as); }
@@ -3892,7 +3893,9 @@ const API = (() => {
   bar.hidden = true;
   bar.innerHTML = `<span class="cr-k">What if…</span>${SCENARIOS.map(s =>
     `<button type="button" data-id="${s.id}">${s.label}</button>`).join('')}<button type="button" class="cr-show" hidden>Show result</button><button type="button" class="cr-reset" hidden>Reset</button>`;
-  stage.appendChild(bar);
+  // one-row strip in the header, right of the Globe / Map buttons, so it never covers the map
+  const toggle = document.querySelector('.bar .viewtoggle');
+  if (toggle) toggle.after(bar); else stage.appendChild(bar);
 
   const card = document.createElement('div');
   card.className = 'crisis-card';
