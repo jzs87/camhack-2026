@@ -93,7 +93,7 @@
         { date: '2026-04-08', title: 'A ceasefire, then a blockade',
           body: "A two-week ceasefire on 8 Apr. From 13 Apr the US blockades Iran's ports.",
           src: [SRC.ceasefire, SRC.blockade] },
-        { date: '2026-05-18', title: 'Iran charges ships to pass',
+        { date: '2026-05-18', until: '2026-08', title: 'Iran charges ships to pass',   // until: the card goes at the start of that month
           body: 'Iran sets up an authority that vets ships and charges a fee for a permit to cross the strait.',
           src: [SRC.tolls] },
         // Switched off to keep the 2026 replay short for the demo. Remove `off: true` to bring one back,
@@ -167,6 +167,9 @@
       let cargo = s.cargo;
       try { if (typeof cargo === 'function') cargo = cargo(P, ms); } catch { cargo = ''; }
       story.push({ ...s, cargo, data: s.data ? C.data : null, t: i + (d - 1) / days, kind: 'world', when: s.when || `${d} ${MON[+s.date.slice(5, 7) - 1]} ${s.date.slice(0, 4)}` });
+      // a card with `until` clears at the start of that month (unless a later card has replaced it)
+      const u = s.until ? idx(s.until) : -1;
+      if (u > i) story.push({ t: u, kind: 'end' });
     });
     // 3. the model's turns, worked out from the data
     const g = idx(ev.gap_opened);
@@ -478,7 +481,7 @@
     last = now;
     // reaching the next card: stop exactly on it and hold
     if (HOLD_CARDS && nextCard < story.length && t >= story[nextCard].t) {
-      t = story[nextCard].t; hold = holdTotal = readMs(story[nextCard]); nextCard++;
+      t = story[nextCard].t; hold = holdTotal = story[nextCard].kind === 'end' ? 0 : readMs(story[nextCard]); nextCard++;
     }
     if (t >= n()) { t = n(); playing = false; update(); return; }
     update();
@@ -511,7 +514,7 @@
     const btn = document.getElementById('hPlay'); if (btn) btn.textContent = playing ? '❚❚ Pause' : (t >= n() ? '↻ Replay' : '▶ Play');
     // the story card: the last one reached stays up until the next
     let cur2 = null; for (const c of story) { if (c.t <= t + 1e-6) cur2 = c; else break; }
-    if (cur2 !== shownCard) { shownCard = cur2; renderCard(cur2); }
+    if (cur2 !== shownCard) { shownCard = cur2; renderCard(cur2 && cur2.kind !== 'end' ? cur2 : null); }
     const card = document.getElementById('hCard');
     if (card) {
       const reading = hold > 0 && playing;

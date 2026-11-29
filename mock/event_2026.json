@@ -183,18 +183,6 @@
    "cargoes": null,
    "gap_eu_asia": -2.835,
    "left_usd": 0
-  },
-  {
-   "month": "2026-11",
-   "hh": 3.19,
-   "ttf": 28.415,
-   "jkm": 27.17,
-   "jkm_estimated": false,
-   "flows": null,
-   "model_best": "Europe",
-   "cargoes": null,
-   "gap_eu_asia": 2.073,
-   "left_usd": 0
   }
  ],
  "routes_by_date": [

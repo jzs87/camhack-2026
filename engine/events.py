@@ -61,7 +61,8 @@ EVENTS = {
     # The model already favoured Asia (slightly) before the war, so there is no clean switch to find
     # from Oct 2025. The crisis starts when Iran closes Hormuz on 28 Feb 2026: we show the months
     # before for context and look for the switch from Mar 2026 on.
-    "2026": EventSpec("2026", "2026 Strait of Hormuz closure", "2025-12", None,
+    # Ends Oct 2026: Nov 2026 is left out of the replay.
+    "2026": EventSpec("2026", "2026 Strait of Hormuz closure", "2025-12", "2026-10",
                       ("https://www.lloydslist.com/LL1156506/LNG-shipping-spot-rates-post-record-rise-as-war-fallout-mounts",
                        "https://www.energy.gov/node/4861022",
                        "https://en.wikipedia.org/wiki/2026_Strait_of_Hormuz_campaign"),
