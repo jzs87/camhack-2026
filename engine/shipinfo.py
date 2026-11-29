@@ -51,6 +51,7 @@ def ship_info(r: dict, gfw: dict | None = None) -> dict:
     info = {"imo": int(imo) if str(imo or "").isdigit() and int(imo) > 0 else None,
             "flag": flag,
             "length_m": round(r["length"]) if r.get("length") else (round(g["length_m"]) if g.get("length_m") else None),
+            "length_estimated": not r.get("length") and bool(g.get("length_m")),
             "beam_m": round(r["beam"]) if r.get("beam") else None,
             "gt": round(g["gt"], -2) if g.get("gt") else None,
             "draught_m": r.get("draught"),

@@ -15,6 +15,14 @@ Method, per ship (every step an estimate; the output says so):
   5. Now: moved on along the route at that speed for the hours since the last sighting. Ships that would
      have arrived already are left out.
   Uncertainty: +-2 knots of speed over the hours since the sighting, plus half a square.
+  US cargoes only: the ship must have been seen on the US side of its route (west of 40W in the
+  Atlantic, Gulf or Caribbean; or the Pacific north of the equator for Panama), else it is more likely
+  a Nigerian, Qatari or Australian cargo on a stretch of sea our routes share. And the squares must
+  pick one destination: if a Europe route and an Asia route fit equally well, the ship is left out.
+  Seen in only one square: its direction can't be told, so it is left out.
+  Into the Mediterranean: Suez is restricted (Red Sea attacks), and US cargoes to Asia go round the Cape
+  or through Panama, so a US ship heading for Gibraltar is taken to be bound for Mediterranean Europe
+  (Spain, Italy, Greece, Turkey). It is moved on along the Suez route but stops at 28E, the Aegean.
 """
 from __future__ import annotations
 
@@ -27,8 +35,8 @@ STEP_NM = 15.0
 SPEED_RANGE = (10.0, 20.0)
 DEFAULT_SPEED = 16.0
 SPEED_ERR_KN = 2.0
+MED_END_LON = 28.0            # Mediterranean cargoes: Aegean / Turkey, the far end of the usual landfalls
 MIN_FROM_START_NM = 120.0     # still by the terminal at its last sighting: our own AIS covers the Gulf
-LNG_MIN_GT = 90000.0          # same rule as backend/gfw_sightings.py: Suezmax oil tankers are ~80-85k GT
 ROUTE_PREF = ("usg_eu_atlantic", "usg_asia_panama", "usg_asia_cape", "usg_asia_suez")
 
 
@@ -115,11 +123,18 @@ def visits(rows: list[dict]) -> list[dict]:
     return sorted(by.values(), key=lambda v: (v["entry"], v["exit"]))
 
 
+def _us_side(tile, rid, deg) -> bool:
+    la, lo = tile
+    if lo + deg <= -40 and la >= 0:                 # western Atlantic, Gulf of Mexico, Caribbean
+        return lo >= -100
+    return rid == "usg_asia_panama" and lo < -80 and la >= 0      # Pacific side, after the canal
+
+
 def predict_one(vrows: list[dict], routes: dict, deg: int, now: datetime) -> dict | None:
     vs = visits(vrows)
     if not vs:
         return None
-    best = None
+    best, scores = None, {}
     for rid in ROUTE_PREF:
         if rid not in routes:
             continue
@@ -136,11 +151,19 @@ def predict_one(vrows: list[dict], routes: dict, deg: int, now: datetime) -> dic
             continue
         order_ok = all(b[1][0] >= a[1][0] for a, b in zip(hits, hits[1:]))
         score = (len(hits) / len(vs), order_ok, -ROUTE_PREF.index(rid))
+        scores[rid] = score[:2]
         if best is None or score > best[0]:
             best = (score, rid, hits)
     if best is None or best[0][0] < 0.5:
         return None
     _, rid, hits = best
+    if len(hits) < 2:
+        return None                                   # one square: can't tell which way it was going
+    dest = {r.id: r.dest_label for r in R.ROUTES}
+    if any(dest[o] != dest[rid] and sc == scores[rid] for o, sc in scores.items()):
+        return None                                   # Europe or Asia? the squares can't tell
+    if not any(_us_side(v["tile"], rid, deg) for v, _ in hits):
+        return None                                   # never seen on the US side: probably not a US cargo
     pts = routes[rid]
     if len(hits) >= 2 and hits[-1][1][0] < hits[0][1][0]:
         return None                                   # moving back towards the US: an empty ship
@@ -164,14 +187,21 @@ def predict_one(vrows: list[dict], routes: dict, deg: int, now: datetime) -> dic
     if hours < 0:
         return None
     s_now = s_seen + speed * hours
-    if s_now >= pts[-1][2] - 30:
+    end = pts[-1][2] - 30
+    med = rid == "usg_asia_suez"
+    if med:     # bound for Mediterranean Europe: the voyage ends in the Aegean, before Suez
+        end = next((sp for la, lo, sp in pts if lo >= MED_END_LON), end)
+        if s_seen >= end:
+            return None                               # already past the Aegean: really going to Suez
+    if s_now >= end:
         return None                                   # would have arrived by now
     seen, here = _at(pts, s_seen), _at(pts, s_now)
     track = [list(_at(pts, s_seen + (s_now - s_seen) * k / 20)) for k in range(21)]
     ahead = _at(pts, s_now + 30)
     route = next(r for r in R.ROUTES if r.id == rid)
     return {"lat": round(here[0], 3), "lon": round(here[1], 3), "heading": _bearing(here, ahead),
-            "dest": route.dest_label, "route": route.label, "route_id": rid,
+            "dest": "Europe" if med else route.dest_label,
+            "route": "Mediterranean (via Gibraltar)" if med else route.label, "route_id": rid,
             "speed_kn": round(speed, 1), "hours_since": round(hours, 1),
             "uncertainty_nm": round(SPEED_ERR_KN * hours + deg * 60 / 4),
             "last_sighting": {"lat": round(seen[0], 3), "lon": round(seen[1], 3),
@@ -193,9 +223,6 @@ def predict(sightings: dict, now: datetime | None = None, exclude_mmsi: set | No
         mmsi = str(info.get("mmsi") or rows[0].get("mmsi") or "")
         if exclude_mmsi and mmsi and int(mmsi) in exclude_mmsi:
             continue                                   # our own AIS has a fresher position
-        gt = info.get("gt")
-        if info.get("why") != "name" and gt and gt < LNG_MIN_GT:
-            continue                                   # too small in tonnage for an LNG carrier that long
         p = predict_one(rows, routes, deg, now)
         if p is None:
             continue

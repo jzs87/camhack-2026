@@ -134,9 +134,8 @@ ROUTE_IDS = ("usg_eu_atlantic", "usg_asia_panama", "usg_asia_cape", "usg_asia_su
 # (oil tankers that size, Suezmaxes, top out around 15-16 knots), or "LNG" in the name.
 LNG_LEN_M = (255, 305)
 LNG_MIN_MAX_SPEED_KN = 18.0
-# LNG carriers are bulky for their length: ~90-120k GT at 275-300 m. Suezmax oil tankers of the same
-# length are ~80-85k GT, so a GT figure below this rules a ship out (no figure: length and speed decide).
-LNG_MIN_GT = 90000.0
+# No tonnage test: GFW's tonnage is a model estimate, and in the first real fetch (29 Nov) well-known
+# LNG carriers (GasLog, Maran Gas, Venture Global ships) showed 60-90k GT. Length + top speed did the job.
 MIN_MEAN_SPEED_KN = 11.0     # in the tile data: slower ships are waiting or are not laden LNG carriers
 
 
@@ -180,8 +179,6 @@ def is_lng(ident: dict, name: str, known: set[str]) -> tuple[bool, str]:
     c = (ident.get("combinedSourcesInfo") or [{}])[0]
     first = lambda k: (c.get(k) or [{}])[0].get("value")
     length, vmax, gt = first("bestLengthM"), first("maxSpeedKn"), first("bestTonnageGt")
-    if gt and gt < LNG_MIN_GT:
-        return False, ""
     if length and vmax and LNG_LEN_M[0] <= length <= LNG_LEN_M[1] and vmax >= LNG_MIN_MAX_SPEED_KN:
         return True, f"tanker {length:.0f} m, up to {vmax:.1f} kn"
     return False, ""

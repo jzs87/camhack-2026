@@ -1939,7 +1939,7 @@ const API = (() => {
     if (i.imo) bits.push(`IMO ${i.imo}`);
     bits.push(`MMSI ${s.mmsi}`);
     if (i.flag) bits.push(`${i.flag} flag`);
-    if (i.length_m) bits.push(i.beam_m ? `${i.length_m} m × ${i.beam_m} m` : `${i.length_m} m long`);
+    if (i.length_m) bits.push(i.beam_m ? `${i.length_m} m × ${i.beam_m} m` : `${i.length_estimated ? '~' : ''}${i.length_m} m long`);
     if (i.gt) bits.push(`~${Math.round(i.gt).toLocaleString('en-GB')} GT`);
     if (i.speed_kn != null) bits.push(`${i.speed_kn} kn${isPredicted(s) ? ' (estimated)' : ''}`);
     if (i.draught_m) bits.push(`${i.draught_m} m deep${i.draught_m >= 10.5 ? ' (laden)' : ' (likely empty)'}`);
@@ -2190,7 +2190,7 @@ const API = (() => {
           ? `about ${Math.round(recs.cargo.m3 / 1000)},000 m³ <span class="muted">(${esc(recs.cargo.estimated ? 'estimated from ship size: ' + recs.cargo.class : 'standard size: ship size not known')})</span>`
           : s.cargo_m3 ? `about ${Math.round(s.cargo_m3 / 1000)},000 m³` : '—'}</dd></div>
         <div class="wide"><dt>Charter</dt><dd>${s.contract ? `<b>${esc(s.contract.charterer)}</b>. ${esc(s.contract.about)}. <a href="${esc(s.contract.source)}" target="_blank" rel="noopener">source</a>` : '<span class="muted">No public source names a charterer for this ship.</span>'}</dd></div>
-        <div class="wide"><dt>Position</dt><dd>${isPredicted(s) ? `<span class="tag-est">predicted</span> ${esc(lastSeen(s).replace('last seen', 'Seen by satellite'))} (Global Fishing Watch, satellite and shore AIS). It was on the US route to ${esc(s.guessed_dest)}${s.satellite && s.satellite.route ? ` (${esc(s.satellite.route === 'Direct' ? 'direct' : 'via ' + s.satellite.route)})` : ''}, so we moved it on at ${s.satellite ? esc(s.satellite.speed_kn) : '?'} kn to where it should be now, give or take ${s.satellite ? esc(s.satellite.uncertainty_nm) : '?'} nm. Its destination comes from that route, and its cargo from its length` : isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}. Since then we think it has moved ${esc(movedText(s))} along its route: the dotted line runs from its last real position (hollow circle) to the ship` : 'Reported by AIS'}</dd></div>
+        <div class="wide"><dt>Position</dt><dd>${isPredicted(s) ? `<span class="tag-est">predicted</span> ${esc(lastSeen(s).replace('last seen', 'Seen by satellite'))} (Global Fishing Watch, satellite and shore AIS). It was on the US route to ${esc(s.guessed_dest)}${s.satellite && s.satellite.route ? ` (${esc(s.satellite.route === 'Direct' ? 'direct' : 'via ' + s.satellite.route)})` : ''}, so we moved it on at ${s.satellite ? esc(s.satellite.speed_kn) : '?'} kn to where it should be now, give or take ${s.satellite ? esc(s.satellite.uncertainty_nm) : '?'} nm. Its destination comes from that route${s.satellite && s.satellite.route && s.satellite.route.startsWith('Mediterranean') ? ': heading for Gibraltar, so most likely Mediterranean Europe, since US cargoes to Asia avoid the restricted Suez route' : ''}. Its cargo is the standard size, because the satellite data only estimates ship length` : isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}. Since then we think it has moved ${esc(movedText(s))} along its route: the dotted line runs from its last real position (hollow circle) to the ship` : 'Reported by AIS'}</dd></div>
       </dl>
       ${flipLine(s)}
       <p class="aisdest"><span>Destination typed by the crew (AIS)</span> ${isPredicted(s) ? 'not in the satellite data' : esc(s.declared_dest || 'blank')}

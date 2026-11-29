@@ -504,10 +504,12 @@ def test_predict_moves_satellite_sightings_along_the_route_and_drops_ballast():
     # our own AIS has this ship: no prediction
     assert predict({"tile_deg": 10, "rows": rows, "vessels": {}}, datetime(2026, 11, 29, 2, tzinfo=timezone.utc),
                    exclude_mmsi={1}) == []
-    # a Suezmax-sized tanker (80k GT) is not an LNG carrier, unless its name says LNG
     t = datetime(2026, 11, 29, 2, tzinfo=timezone.utc)
-    assert predict({"tile_deg": 10, "rows": rows, "vessels": {"a": {"gt": 80000, "why": "tanker"}}}, t) == []
-    assert len(predict({"tile_deg": 10, "rows": rows, "vessels": {"a": {"gt": 80000, "why": "name"}}}, t)) == 1
+    # seen in one square only: direction unknown, left out
+    assert predict({"tile_deg": 10, "rows": rows[2:3], "vessels": {}}, t) == []
+    # never seen on the US side (an African or Gulf cargo on a shared stretch): left out
+    far = [dict(r, tile=[r["tile"][0], r["tile"][1] + 50]) for r in rows]
+    assert predict({"tile_deg": 10, "rows": far, "vessels": {}}, t) == []
 
 
 def test_gfw_is_lng_uses_size_speed_and_tonnage():
@@ -515,7 +517,6 @@ def test_gfw_is_lng_uses_size_speed_and_tonnage():
     ident = lambda l, v, g: {"combinedSourcesInfo": [{"bestLengthM": [{"value": l}], "maxSpeedKn": [{"value": v}],
                                                       "bestTonnageGt": [{"value": g}]}]}
     assert is_lng(ident(295, 19.5, 113000), "X", set())[0]
-    assert not is_lng(ident(274, 19.0, 81000), "X", set())[0]       # Suezmax
     assert not is_lng(ident(295, 15.5, 113000), "X", set())[0]      # too slow
     assert is_lng(ident(274, 15.0, 81000), "GOLAR LNG", set())[0]
 
@@ -539,7 +540,7 @@ def test_satellite_ships_are_priced_like_ais_ships(tmp_path, svc):
     assert len(ships) == n_ais + 1
     sat = next(s for s in ships if s["mmsi"] == 538000001)
     assert sat["position"] == "predicted" and sat["guessed_dest"] == "Europe"
-    assert sat["best_dest"] in ("Europe", "Asia") and sat["cargo_estimated"]
+    assert sat["best_dest"] in ("Europe", "Asia") and sat["cargo_m3"] == 174_000   # standard: GFW length is a model estimate
     assert sat["satellite"]["uncertainty_nm"] > 0
     assert sat["info"]["flag"] == "Marshall Islands" and sat["info"]["length_m"] == 295
     assert sat["info"]["gt"] == 113000 and sat["info"]["speed_kn"]
@@ -549,3 +550,17 @@ def test_satellite_ships_are_priced_like_ais_ships(tmp_path, svc):
     assert rec["diversion"] and rec["diversion"]["heading_to"] == "Europe"
     assert svc.explain(538000001)["mmsi"] == 538000001
     assert len(svc.predicted()) == 1
+
+
+def test_predict_ships_bound_for_gibraltar_go_to_mediterranean_europe():
+    from datetime import datetime, timezone
+    from engine.predict import predict
+    tiles = [([20, -70], "2026-11-22T00:00:00Z", "2026-11-22T20:00:00Z"),
+             ([20, -60], "2026-11-22T20:00:00Z", "2026-11-23T12:00:00Z"),
+             ([30, -50], "2026-11-23T12:00:00Z", "2026-11-24T10:00:00Z"),
+             ([30, -40], "2026-11-24T10:00:00Z", "2026-11-25T06:00:00Z")]
+    rows = [{"vesselId": "m", "mmsi": "538000009", "shipName": "MED GAS", "tile": t,
+             "entryTimestamp": e, "exitTimestamp": x, "speed": 16} for t, e, x in tiles]
+    out = predict({"tile_deg": 10, "rows": rows, "vessels": {}}, datetime(2026, 11, 28, 2, tzinfo=timezone.utc))
+    assert len(out) == 1 and out[0]["dest"] == "Europe" and out[0]["route"].startswith("Mediterranean")
+    assert out[0]["lon"] < 28
