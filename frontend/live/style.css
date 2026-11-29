@@ -761,3 +761,11 @@ body[data-pricing="advanced"] .std-only { display: none; }
 .contractsec .ct-src a { color: var(--eu); }
 .contractsec p.muted { font-size: 12px; }
 .contractsec .ct-cap { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+.contractsec .ct-eg { font-size: 12.5px; margin: 0 0 8px; padding: 6px 8px; background: var(--panel-2); border-radius: 4px; }
+.contractsec .ct-head { display: flex; gap: 10px; align-items: center; margin: 6px 0 4px; }
+.contractsec .ct-big { font: 600 26px var(--f-display); color: var(--open); white-space: nowrap; }
+.contractsec .ct-big small { font-size: 12px; color: var(--muted); }
+.contractsec .ct-sub { font-size: 12px; color: var(--muted); }
+.contractsec .ct-verdict { font-size: 12.5px; margin: 0 0 8px; }
+.contractsec .ct-rows dd b { color: var(--ink); }
+.contractsec .ct-rows .wide { grid-column: 1 / -1; } .contractsec .ct-rows dd.wide { margin: -2px 0 2px; line-height: 1.5; }

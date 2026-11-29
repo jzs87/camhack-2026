@@ -27,7 +27,12 @@
    "2024": 160800,
    "2025": 948900,
    "2026": -4411309
-  }
+  },
+  "range_90_usd": [
+   -329375,
+   12281375
+  ],
+  "ex_2022_usd": 528956
  },
  "fixed_europe": {
   "fixed": "Europe",
@@ -53,7 +58,12 @@
    "2024": 6023400,
    "2025": 197700,
    "2026": 10336255
-  }
+  },
+  "range_90_usd": [
+   3286648,
+   11957628
+  ],
+  "ex_2022_usd": 8192380
  },
  "estimated": true,
  "method": "Right to divert at loading, exercised when the prices known at loading (futures) favour the other market, scored on realised arrival prices. Monthly averages, standard 3.6m MMBtu cargo, same netback model as the live map.",
