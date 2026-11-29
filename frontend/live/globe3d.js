@@ -18,7 +18,7 @@ const Globe = (() => {
   const view = { lat: 18, lon: -76, alt: 1.05 };   // alt: camera height in Earth radii
   const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
   let THREE, pxScale = 0.001, Line2 = null, LineMaterial = null, LineGeometry = null;
-  let LineSegments2 = null, LineSegmentsGeometry = null, surfaceLines = [];
+  let LineSegments2 = null, LineSegmentsGeometry = null, surfaceLines = [], pieces = [], softwareGL = false;
   let renderer, scene, camera, host, labelLayer, routeLabelLayer, shipLayer, w = 1, h = 1;
   let ships = [], trails = [], routeLabels = [], emphasized = null, hovered = null, focusLines = [], marks = [];
   let shipScale = null;
@@ -49,7 +49,7 @@ const Globe = (() => {
   // the flat map): a plain sea sphere, a 10° grid, the land filled from land.js, and coastlines
   // a constant 1px wide. The sea sphere sits a hair below the land and is the only thing that
   // writes depth, so it hides the far side; the rest draw in a fixed order on top of it.
-  const SEG = 0.02;                       // longest edge on the sphere (~1.1°), so flat triangles hug the curve
+  const SEG = 0.04;                       // longest edge on the sphere (~2.3°): flat triangles sag at most 0.0002, under the sea's 0.0005
   const SEG2 = SEG * SEG;
   // squared straight-line distance between two [lon, lat] points on the unit sphere
   const chord2 = (p, q) => {
@@ -81,6 +81,8 @@ const Globe = (() => {
       if (lon - prev > 180) shift -= 360; else if (prev - lon > 180) shift += 360;
       prev = lon; return [lon + shift, lat];
     });
+    // keep it starting inside -180..180, so holes (the Caspian in Eurasia) stay inside their outline
+    if (out.reduce((m, c) => Math.min(m, c[0]), Infinity) < -180) out.forEach(c => { c[0] += 360; });
     const first = out[0], last = out[out.length - 1];
     if (Math.abs(last[0] - first[0]) > 180) {
       const pole = out.reduce((s, c) => s + c[1], 0) < 0 ? -90 : 90;
@@ -101,23 +103,56 @@ const Globe = (() => {
         [p[0] + (q[0] - p[0]) * (k + 1) / n, p[1] + (q[1] - p[1]) * (k + 1) / n]);
     }
   }
+  // The surface is cut into 30° tiles, so only the tiles facing the camera are drawn (the far side
+  // of the Earth, and everything off screen when zoomed in, costs nothing).
+  const TILE = 30;
+  const tileOf = (lon, lat) => Math.floor(((lon + 180) % 360 + 360) % 360 / TILE) + (360 / TILE) * Math.min(180 / TILE - 1, Math.floor((lat + 90) / TILE));
+  const byTile = (items, size) => {          // items: flat list of [lon, lat], `size` per piece
+    const out = new Map();
+    for (let i = 0; i < items.length; i += size) {
+      let lon = 0, lat = 0;
+      for (let k = 0; k < size; k++) { lon += items[i + k][0]; lat += items[i + k][1]; }
+      const t = tileOf(lon / size, lat / size);
+      if (!out.has(t)) out.set(t, []);
+      const list = out.get(t);
+      for (let k = 0; k < size; k++) list.push(items[i + k]);
+    }
+    return [...out.values()];
+  };
+  // remember where a piece sits: its centre and how far it reaches (angle), to test it against the horizon
+  function addPiece(obj, pos, order) {
+    const c = new THREE.Vector3();
+    for (let i = 0; i < pos.length; i += 3) { c.x += pos[i]; c.y += pos[i + 1]; c.z += pos[i + 2]; }
+    c.normalize();
+    let minDot = 1;
+    for (let i = 0; i < pos.length; i += 3) minDot = Math.min(minDot, c.x * pos[i] + c.y * pos[i + 1] + c.z * pos[i + 2]);
+    obj.renderOrder = order;
+    scene.add(obj);
+    pieces.push({ obj, c, r: Math.acos(Math.max(-1, Math.min(1, minDot))) });
+  }
+  function cullSurface() {
+    const d = camera.position.length(), dir = camera.position.clone().divideScalar(d);
+    const horizon = Math.acos(Math.min(1, 1 / d));
+    pieces.forEach(p => { p.obj.visible = Math.acos(Math.max(-1, Math.min(1, p.c.dot(dir)))) - p.r < horizon + 0.05; });
+  }
+  const vec3s = pts => { const pos = new Float32Array(pts.length * 3); pts.forEach((c, i) => { const v = toVec(c[1], c[0]); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z; }); return pos; };
   // [[lon, lat], ...] point pairs -> 1px lines (Line2's version when loaded, else plain GL lines)
   function earthLines(pairs, color, order) {
-    const pos = new Float32Array(pairs.length * 3);
-    pairs.forEach((c, i) => { const v = toVec(c[1], c[0]); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z; });
-    let line;
-    if (LineSegments2) {
-      const g = new LineSegmentsGeometry(); g.setPositions(pos);
-      const m = new LineMaterial({ color, linewidth: 1, depthWrite: false });
-      m.resolution.set(w, h);
-      line = new LineSegments2(g, m);
-    } else {
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      line = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthWrite: false }));
-    }
-    line.renderOrder = order; line.frustumCulled = false;
-    scene.add(line);
-    surfaceLines.push(line);
+    byTile(pairs, 2).forEach(list => {
+      const pos = vec3s(list);
+      let line;
+      if (LineSegments2 && !softwareGL) {
+        const g = new LineSegmentsGeometry(); g.setPositions(pos);
+        const m = new LineMaterial({ color, linewidth: 1, depthWrite: false });
+        m.resolution.set(w, h);
+        line = new LineSegments2(g, m);
+      } else {
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        line = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthWrite: false }));
+      }
+      surfaceLines.push(line);
+      addPiece(line, pos, order);
+    });
   }
   function earth() {
     const css = n => new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue(n).trim());
@@ -144,12 +179,21 @@ const Globe = (() => {
       const pts = v2.flat();          // triangulateShape drops repeated end points from v2 first
       idx.forEach(([i, j, k]) => subdivide([pts[i].x, pts[i].y], [pts[j].x, pts[j].y], [pts[k].x, pts[k].y], tri));
     });
-    const pos = new Float32Array(tri.length * 3);
-    tri.forEach((c, i) => { const v = toVec(c[1], c[0]); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z; });
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const land = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: lin(css('--globe-land')), side: THREE.DoubleSide, depthWrite: false }));
-    land.renderOrder = -8; land.frustumCulled = false;
-    scene.add(land);
+    const landMat = new THREE.MeshBasicMaterial({ color: lin(css('--globe-land')), side: THREE.DoubleSide, depthWrite: false });
+    byTile(tri, 3).forEach(list => {
+      // one vertex per point, shared by the triangles round it
+      const seen = new Map(), pts = [], index = new Uint32Array(list.length);
+      list.forEach((c, i) => {
+        const k = c[0] + ',' + c[1];
+        let n = seen.get(k);
+        if (n === undefined) { n = pts.length; pts.push(c); seen.set(k, n); }
+        index[i] = n;
+      });
+      const pos = vec3s(pts), g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setIndex(new THREE.BufferAttribute(index, 1));
+      addPiece(new THREE.Mesh(g, landMat), pos, -8);
+    });
 
     earthLines(coast, lin(css('--globe-coast')), -7);
   }
@@ -435,9 +479,13 @@ const Globe = (() => {
     // ships grow as you zoom in (alt = camera height in Earth radii; 1.05 is the opening view)
     const sc = Math.max(1, Math.min(2.2, 1.3 * Math.pow(1.05 / view.alt, 0.55))).toFixed(2);
     if (sc !== shipScale) { shipScale = sc; host.style.setProperty('--shipscale', sc); }
-    renderer.render(scene, camera);
-    if (!liveOn) hideLive();
-    placeLabels();
+    // nothing to draw while the flat map is showing instead
+    if (getComputedStyle(host).visibility !== 'hidden') {
+      cullSurface();
+      renderer.render(scene, camera);
+      if (!liveOn) hideLive();
+      placeLabels();
+    }
     if (frameHook) frameHook();
     requestAnimationFrame(tick);
   }
@@ -494,6 +542,11 @@ const Globe = (() => {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // Without a graphics card (software WebGL) the 1px-wide add-on lines are slow: use plain GL lines for the coasts and grid.
+    try {
+      const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+      softwareGL = /swiftshader|llvmpipe|software|basic render/i.test(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '');
+    } catch (e) { softwareGL = false; }
     host.appendChild(renderer.domElement);
     labelLayer = document.createElement('div');
     labelLayer.className = 'g-labels';
