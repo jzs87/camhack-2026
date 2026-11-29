@@ -414,8 +414,28 @@ body.mode-2022 .panel > .sec:not(.historyside), body.mode-2022 .mapkey { display
 .h-pin.count span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font: 700 15px var(--f-display); letter-spacing: .04em; padding: 1px 7px; border-radius: 5px; background: rgba(10,24,33,.85); }
 .h-pin.count.eu span { color: var(--eu); } .h-pin.count.as span { color: var(--as); } .h-pin.count.oth span { color: #b4c3c9; }
 .h-pin.count span:empty { display: none; }
-.h-pin.callout .h-call { position: absolute; left: -10px; top: 20px; width: 230px; font: 600 14px var(--f-body); color: var(--ink); background: rgba(40,8,10,.92); border: 1px solid var(--disagree); border-radius: 8px; padding: 7px 10px; opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; }
-.h-pin.callout.on .h-call { opacity: 1; transform: none; }
+/* story cards (history.js): one at a time, under the month box. Accent colour by kind. */
+.h-card { --acc: #ffb547; position: absolute; left: 16px; top: 190px; width: min(540px, 52%); max-width: calc(100% - 32px); box-sizing: border-box;
+  background: rgba(10,24,33,.94); border: 1px solid var(--line); border-left: 4px solid var(--acc); border-radius: 10px;
+  padding: 10px 14px 6px; overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+.h-card.model { --acc: var(--agree); } .h-card.guide { --acc: var(--muted); }
+.h-card.in { animation: hcard .35s ease-out; }
+@keyframes hcard { from { opacity: 0; transform: translateY(8px); } }
+.hc-head { display: flex; align-items: baseline; gap: 10px; }
+.hc-tag { font: 700 12px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--acc); }
+.hc-when { font: 500 12px var(--f-mono); color: var(--muted); }
+.h-card h3 { margin: 2px 0 4px; font: 700 22px/1.15 var(--f-display); letter-spacing: .02em; color: var(--ink); }
+.hc-body, .hc-cargo { margin: 0 0 6px; font-size: 14.5px; line-height: 1.42; color: var(--ink); }
+.hc-cargo { color: var(--muted); } .hc-cargo b { color: var(--ink); font-weight: 600; }
+.hc-src { font-size: 12px; color: var(--muted); white-space: nowrap; } .hc-src a { color: var(--muted); }
+.hc-skip { margin-left: auto; visibility: hidden; font: 600 13px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 3px 9px; cursor: pointer; }
+.h-card.reading .hc-skip { visibility: visible; }
+.hc-skip:hover { border-color: var(--ink); }
+.hc-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.06); }
+.hc-bar i { display: block; height: 100%; width: 0; background: var(--acc); }
+.h-ev { fill: #ffb547; stroke: var(--bg); stroke-width: 1.5; }
+@media (max-height: 820px) { .h-card { width: min(580px, 56%); padding-top: 7px; } .h-card h3 { font-size: 19px; } .hc-body, .hc-cargo { font-size: 13.5px; margin-bottom: 4px; } }
+@media (max-width: 700px) { .h-card { left: 8px; width: auto; right: 8px; max-width: none; } .h-card h3 { font-size: 18px; } .hc-body, .hc-cargo { font-size: 13px; } }
 .historyside h2 { margin-top: 0; }
 .h-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 14px; }
 .h-stat { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
