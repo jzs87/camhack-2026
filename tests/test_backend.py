@@ -604,3 +604,23 @@ def test_route_reset_goes_back_to_todays_states(svc):
     assert svc.set_route_states({"reset": True, "suez": "closed"}) == {**today, "suez": "closed"}
     assert svc.set_route_states({"reset": True}) == today
     assert svc.price_status()["routes_what_if"] is False
+
+
+def test_suezmax_crude_tankers_are_not_lng():
+    # 29 Nov, Singapore: three Suezmax crude tankers (274-277 m x 48-50 m) declaring "SG ..." were rated
+    # LIKELY LNG. The real LNG carrier there, FLEX AURORA (297 x 46), must still count.
+    base = dict(ship_type=80, draught=9.2, sog=0.2, lat=1.2, lon=103.9, term_km=9000)
+    for name, L, B in (("NORDIC FREEDOM", 274.0, 48.0), ("MINERVA SYMPHONY", 277.0, 50.0), ("ZENITH SPIRIT", 274.0, 48.0)):
+        assert rec.classify(dict(base, name=name, length=L, beam=B, destination="SG PEBGC"), set())[0] is None
+        assert rec.classify(dict(base, name=name, length=L, beam=B, destination="NL RTM"), set())[0] is None
+    # moored next to an LNG terminal is still not enough for a Suezmax
+    assert rec.classify(dict(base, name="SOME SUEZMAX", length=274.0, beam=48.0, destination="",
+                             term_km=2.0, terminal="Corpus Christi LNG"), set())[0] is None
+    lng = dict(base, name="FLEX AURORA", length=297.0, beam=46.0, draught=11.9)
+    assert rec.classify(dict(lng, destination="JP FTT"), set())[0] == "LIKELY"
+    assert rec.classify(dict(lng, destination="FOR ORDERS"), set())[0] == "POSSIBLE"
+    names = rec.load_names(DATA / "lng_carriers.txt")
+    assert {"FLEX AURORA", "HARMONIC BREEZE"} <= names
+    assert rec.classify(dict(lng, destination="FOR ORDERS"), names)[0] == "LIKELY"
+    # the names list can still vouch for a Suezmax-size LNG carrier
+    assert rec.classify(dict(base, name="X", length=274.0, beam=48.0, destination=""), {"X"})[0] == "LIKELY"
