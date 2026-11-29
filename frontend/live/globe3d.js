@@ -19,7 +19,7 @@ const Globe = (() => {
   let THREE, pxScale = 0.001, Line2 = null, LineMaterial = null, LineGeometry = null;
   let renderer, scene, camera, host, labelLayer, routeLabelLayer, shipLayer, w = 1, h = 1;
   let ships = [], trails = [], routeLabels = [], emphasized = null, hovered = null, focusLines = [], marks = [];
-  let flight = null;
+  let flight = null, frameHook = null, liveOn = true, nudgeY = 0;
   const routes = {};                      // id -> {line, under, style, mid}
   let labels = [];                        // {el, v: Vector3, dir}
 
@@ -184,7 +184,9 @@ const Globe = (() => {
     const r = host.getBoundingClientRect();
     w = Math.max(1, r.width); h = Math.max(1, r.height);
     renderer.setSize(w, h, false);
-    camera.aspect = w / h; camera.updateProjectionMatrix();
+    camera.aspect = w / h;
+    if (nudgeY) camera.setViewOffset(w, h, 0, nudgeY, w, h); else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
     // world units per screen pixel, per unit of distance from the camera
     pxScale = 2 * Math.tan(camera.fov * D2R / 2) / h;
     Object.values(routes).forEach(o => { setScreen(o.line); setScreen(o.under); });
@@ -292,6 +294,13 @@ const Globe = (() => {
     setOpacity(o.under, faded ? 0.2 : 0.55);
   }
 
+  // history views: live routes and ships stay hidden even when app.js redraws them
+  function hideLive() {
+    Object.values(routes).forEach(o => { o.line.visible = false; o.under.visible = false; });
+    trails.concat(focusLines).forEach(l => { l.visible = false; });
+    [labelLayer, routeLabelLayer, shipLayer].forEach(l => { l.style.visibility = 'hidden'; });
+  }
+
   function tick(now) {
     if (flight) {
       const k = Math.min(1, (now - flight.t0) / flight.ms), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
@@ -304,7 +313,9 @@ const Globe = (() => {
     }
     placeCamera();
     renderer.render(scene, camera);
+    if (!liveOn) hideLive();
     placeLabels();
+    if (frameHook) frameHook();
     requestAnimationFrame(tick);
   }
 
@@ -385,6 +396,24 @@ const Globe = (() => {
 
   return {
     ready,
+    // For the 2022/2026 views (history.js): screen position of a point, a callback after each frame,
+    // and hiding the live routes, ships and labels.
+    project(lat, lon) {
+      if (!camera) return { x: 0, y: 0, on: false };
+      const p = toVec(lat, lon, 1.003), on = p.clone().normalize().dot(camera.position) > 1.02;
+      p.project(camera);
+      return { x: (p.x + 1) / 2 * w, y: (1 - p.y) / 2 * h, on: on && p.z < 1 };
+    },
+    onFrame(fn) { frameHook = fn || null; },
+    // move the globe up the screen by px (history views keep it clear of the bottom chart)
+    nudge(px) { nudgeY = px || 0; if (camera) resize(); },
+    live(on) {
+      liveOn = on;
+      if (!scene) return;
+      Object.values(routes).forEach(o => { o.line.visible = on; o.under.visible = on; });
+      trails.concat(focusLines).forEach(l => { l.visible = on; });
+      [labelLayer, routeLabelLayer, shipLayer].forEach(l => { l.style.visibility = on ? '' : 'hidden'; });
+    },
     // [{id, waypoints: [[lat, lon], ...], color, width, opacity, dashed}]
     setRoutes(list) {
       Object.values(routes).forEach(o => { scene.remove(o.line); scene.remove(o.under); });

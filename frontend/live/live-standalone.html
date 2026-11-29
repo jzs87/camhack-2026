@@ -344,7 +344,10 @@ button.lbl.choke:disabled { cursor: progress; opacity: .6; }
 .modetoggle button + button { border-left: 1px solid var(--line); }
 .modetoggle button[aria-pressed="true"] { color: var(--bg); background: var(--eu); }
 .modetoggle button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-body.mode-2022 .viewtoggle { visibility: hidden; }
+/* history views play on the globe or the flat map */
+.h-glayer { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+.h-glayer .h-pin { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+body.mode-2022 .globe-hint { display: none; }
 body.mode-2022 .panel > .sec:not(.historyside), body.mode-2022 .mapkey { display: none; }
 .history { position: absolute; inset: 0; z-index: 1100; pointer-events: none; }
 .history > * { pointer-events: auto; }
@@ -806,7 +809,7 @@ const Globe = (() => {
   let THREE, pxScale = 0.001, Line2 = null, LineMaterial = null, LineGeometry = null;
   let renderer, scene, camera, host, labelLayer, routeLabelLayer, shipLayer, w = 1, h = 1;
   let ships = [], trails = [], routeLabels = [], emphasized = null, hovered = null, focusLines = [], marks = [];
-  let flight = null;
+  let flight = null, frameHook = null, liveOn = true, nudgeY = 0;
   const routes = {};                      // id -> {line, under, style, mid}
   let labels = [];                        // {el, v: Vector3, dir}
 
@@ -971,7 +974,9 @@ const Globe = (() => {
     const r = host.getBoundingClientRect();
     w = Math.max(1, r.width); h = Math.max(1, r.height);
     renderer.setSize(w, h, false);
-    camera.aspect = w / h; camera.updateProjectionMatrix();
+    camera.aspect = w / h;
+    if (nudgeY) camera.setViewOffset(w, h, 0, nudgeY, w, h); else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
     // world units per screen pixel, per unit of distance from the camera
     pxScale = 2 * Math.tan(camera.fov * D2R / 2) / h;
     Object.values(routes).forEach(o => { setScreen(o.line); setScreen(o.under); });
@@ -1079,6 +1084,13 @@ const Globe = (() => {
     setOpacity(o.under, faded ? 0.2 : 0.55);
   }
 
+  // history views: live routes and ships stay hidden even when app.js redraws them
+  function hideLive() {
+    Object.values(routes).forEach(o => { o.line.visible = false; o.under.visible = false; });
+    trails.concat(focusLines).forEach(l => { l.visible = false; });
+    [labelLayer, routeLabelLayer, shipLayer].forEach(l => { l.style.visibility = 'hidden'; });
+  }
+
   function tick(now) {
     if (flight) {
       const k = Math.min(1, (now - flight.t0) / flight.ms), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
@@ -1091,7 +1103,9 @@ const Globe = (() => {
     }
     placeCamera();
     renderer.render(scene, camera);
+    if (!liveOn) hideLive();
     placeLabels();
+    if (frameHook) frameHook();
     requestAnimationFrame(tick);
   }
 
@@ -1172,6 +1186,24 @@ const Globe = (() => {
 
   return {
     ready,
+    // For the 2022/2026 views (history.js): screen position of a point, a callback after each frame,
+    // and hiding the live routes, ships and labels.
+    project(lat, lon) {
+      if (!camera) return { x: 0, y: 0, on: false };
+      const p = toVec(lat, lon, 1.003), on = p.clone().normalize().dot(camera.position) > 1.02;
+      p.project(camera);
+      return { x: (p.x + 1) / 2 * w, y: (1 - p.y) / 2 * h, on: on && p.z < 1 };
+    },
+    onFrame(fn) { frameHook = fn || null; },
+    // move the globe up the screen by px (history views keep it clear of the bottom chart)
+    nudge(px) { nudgeY = px || 0; if (camera) resize(); },
+    live(on) {
+      liveOn = on;
+      if (!scene) return;
+      Object.values(routes).forEach(o => { o.line.visible = on; o.under.visible = on; });
+      trails.concat(focusLines).forEach(l => { l.visible = on; });
+      [labelLayer, routeLabelLayer, shipLayer].forEach(l => { l.style.visibility = on ? '' : 'hidden'; });
+    },
     // [{id, waypoints: [[lat, lon], ...], color, width, opacity, dashed}]
     setRoutes(list) {
       Object.values(routes).forEach(o => { scene.remove(o.line); scene.remove(o.under); });
@@ -2445,13 +2477,16 @@ const API = (() => {
   const OTHER_ROUTE = { id: 'usg_other', distance_nm: 4300,
     waypoints: [[29.73, -93.87], [25.5, -86], [21.5, -75], [15, -60], [6, -45], [-3.5, -38.3]] };
   const OTH = [-3.5, -38.3];   // Pecém, Brazil
+  const GLOBE_VIEW = [58, -125, 3.3];   // lat, lon, height in Earth radii: Gulf, Rotterdam, Panama and Tokyo all in view
   const GULF = [29.73, -93.87], EU = [51.95, 4.05], AS = [35.30, -220.2];   // Tokyo Bay, east of the date line
 
   const root = document.getElementById('history');
   const side = document.getElementById('historySide');
   let speed = 1;                 // playback speed multiplier (0.5x to 4x), kept across years
   let ev = null, t = 0, playing = false, last = null, raf = 0, shownMonth = -1;
-  let routes = null, dots = [], layers = null, canvas = null, prevView = 'globe';
+  let routes = null, dots = [], layers = null, canvas = null, globeOn = false;
+  const stage = document.querySelector('.stage');
+  const onGlobe = () => stage.dataset.view === 'globe' && typeof Globe !== 'undefined';
 
   /* ---------- mode switch: Live / 2022 / 2026 ---------- */
   function setMode(mode) {
@@ -2468,21 +2503,22 @@ const API = (() => {
     }
     document.body.classList.toggle('mode-2022', on);
     root.hidden = !on; side.hidden = !on;
-    const stage = document.querySelector('.stage');
     if (on) {
-      prevView = stage.dataset.view || 'globe';
-      document.querySelector('.viewtoggle button[data-view="map"]').click();   // the story is told on the flat map
-      Flat.live(false);
+      Flat.live(false); if (typeof Globe !== 'undefined') Globe.live(false);   // the story plays on whichever view is showing
       useYear(mode);
       if (!ev) load(); else { renderSide(); mount(); restart(); }
     } else {
       pause(); unmount();
       Flat.live(true);
+      if (typeof Globe !== 'undefined') { Globe.live(true); Globe.flyTo(18, -76, 1.05); }   // back to the live view's start
       Flat.leaflet().fitBounds([[-40, -225], [58, 145]]);
-      document.querySelector(`.viewtoggle button[data-view="${prevView}"]`).click();
     }
   }
   document.querySelectorAll('.modetoggle button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  new MutationObserver(() => {
+    if (!layers || !ev || globeOn === onGlobe()) return;
+    unmount(); mount(); update();
+  }).observe(stage, { attributes: true, attributeFilter: ['data-view'] });
   function useYear(y) {
     year = y; C = CFG[y]; EVENTS = C.events;
     const c = cache[y] || {};
@@ -2550,8 +2586,9 @@ const API = (() => {
 
   /* ---------- map layers (Leaflet) and the dot canvas ---------- */
   function mount() {
-    const map = Flat.leaflet();
     if (layers) return;
+    if (onGlobe()) return mountGlobe();
+    const map = Flat.leaflet();
     layers = L.layerGroup().addTo(map);
     const c = { eu: css('--eu'), as: css('--as'), oth: '#8a9ea6' };
     layers.lines = {};
@@ -2583,8 +2620,60 @@ const API = (() => {
       paddingBottomRight: [20, (strip ? strip.offsetHeight : 260) + 30] });
     shownMonth = -1;
   }
+  // On the globe: pins are plain divs placed each frame, and routes are drawn on the dot canvas.
+  function mountGlobe() {
+    const host = document.getElementById('globe');
+    const box = document.createElement('div');
+    box.className = 'h-glayer';
+    host.appendChild(box);
+    const pins = [];
+    layers = { remove() { box.remove(); }, lines: {} };
+    ['eu', 'as', 'oth'].forEach(k => { layers.lines[k] = { w: 4, setStyle(o) { this.w = o.weight; } }; });
+    canvas = document.createElement('canvas');
+    canvas.className = 'h-canvas';
+    box.appendChild(canvas);
+    const pin = (at, cls, html) => {
+      const el = document.createElement('div');
+      el.className = 'h-pin ' + cls;
+      el.innerHTML = html;
+      box.appendChild(el);
+      const p = { at, el, getElement: () => el };
+      pins.push(p);
+      return p;
+    };
+    layers.gulf = pin(GULF, 'gulf', '<i></i><div class="h-tag"></div>');
+    layers.eu = pin(EU, 'eu', '<i></i><div class="h-tag"></div>');
+    layers.as = pin(AS, 'as', '<i></i><div class="h-tag"></div>');
+    layers.oth = pin(OTH, 'oth', `<i></i><div class="h-tag">${C.othTag}</div>`);
+    layers.counts = {};
+    [['eu', 0.55], ['as', 0.5], ['oth', 0.62]].forEach(([k, f]) => { layers.counts[k] = pin(along(routes[k], f), 'count ' + k, '<span></span>'); });
+    layers.callouts = Object.entries(EVENTS).map(([month, e]) => ({ month, m: pin(e.at, 'callout', `<div class="h-call">${esc(label(month))}: ${esc(e.text)}</div>`) }));
+    layers.pins = pins;
+    globeOn = true;
+    Globe.onFrame(() => {
+      if (!canvas) return;
+      const el = host, dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(el.clientWidth * dpr) || canvas.height !== Math.round(el.clientHeight * dpr)) {
+        canvas.width = Math.round(el.clientWidth * dpr); canvas.height = Math.round(el.clientHeight * dpr);
+        canvas.style.width = el.clientWidth + 'px'; canvas.style.height = el.clientHeight + 'px';
+      }
+      pins.forEach(p => {
+        const q = Globe.project(p.at[0], p.at[1]);
+        p.el.style.display = q.on ? '' : 'none';
+        if (q.on) p.el.style.transform = `translate(${q.x}px, ${q.y}px)`;
+      });
+      draw();
+    });
+    frame();
+    // high over western Canada, so the Gulf, Europe, Panama and Tokyo show at once
+    const top = root.querySelector('.h-top'), strip = root.querySelector('.h-strip');
+    Globe.nudge(Math.round(((strip ? strip.offsetHeight : 260) - (top ? top.offsetHeight : 120)) / 2) + 140);
+    Globe.flyTo(GLOBE_VIEW[0], GLOBE_VIEW[1], GLOBE_VIEW[2]);
+    shownMonth = -1;
+  }
   function unmount() {
     const map = Flat.leaflet();
+    if (globeOn) { Globe.onFrame(null); Globe.nudge(0); globeOn = false; if (layers) layers.remove(); layers = null; canvas = null; return; }
     if (layers) { layers.remove(); layers = null; }
     if (canvas) { canvas.remove(); canvas = null; map.off('resize', sizeCanvas); map.off('move zoom', draw); }
   }
@@ -2658,7 +2747,25 @@ const API = (() => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const col = { eu: css('--eu'), as: css('--as'), oth: '#8a9ea6', red: css('--disagree') };
-    const pt = ll => map.latLngToContainerPoint(ll);
+    const pt = globeOn ? ll => Globe.project(ll[0], ll[1]) : ll => { const p = map.latLngToContainerPoint(ll); p.on = true; return p; };
+    if (globeOn) {
+      // the routes, as wide as their cargo flow (the flat map has Leaflet lines for this)
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      Object.entries(routes).forEach(([k, r]) => {
+        const path = () => {
+          ctx.beginPath(); let pen = false;
+          for (let j = 0; j <= 160; j++) {
+            const p = pt(along(r, j / 160));
+            if (!p.on) { pen = false; continue; }
+            if (pen) ctx.lineTo(p.x, p.y); else { ctx.moveTo(p.x, p.y); pen = true; }
+          }
+        };
+        const wd = layers.lines[k] ? layers.lines[k].w : 4;
+        path(); ctx.strokeStyle = '#05121a'; ctx.globalAlpha = 0.5; ctx.lineWidth = 3; ctx.stroke();
+        path(); ctx.strokeStyle = col[k]; ctx.globalAlpha = 0.45; ctx.lineWidth = wd; ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+    }
     dots.forEach(d => {
       const f = (t - d.t0) / d.dur;
       if (f < 0) return;
@@ -2669,6 +2776,7 @@ const API = (() => {
         if (d.pop && age < 0.35) {
           // the money it gave up floats up from where it landed
           const p = pt(d.k === 'eu' ? EU : AS), a = 1 - age / 0.35;
+          if (!p.on) return;
           ctx.globalAlpha = Math.min(1, a * 1.6); ctx.fillStyle = col.red;
           ctx.font = '700 18px "Barlow Condensed", "Arial Narrow", sans-serif'; ctx.textAlign = 'center';
           ctx.fillText(`−${bn(d.usd)}`, p.x + (d.k === 'eu' ? -1 : 1) * (34 + 58 * d.lane), p.y - 30 - 70 * (1 - a));   // Europe sits near the panel edge: float left
@@ -2676,12 +2784,14 @@ const API = (() => {
         }
         if (age > 0.12) return;
         const p = pt(d.k === 'eu' ? EU : d.k === 'oth' ? OTH : AS), a = 1 - age / 0.12;
+        if (!p.on) return;
         ctx.strokeStyle = c; ctx.globalAlpha = a * 0.8; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(p.x, p.y, 8 + 22 * (1 - a), 0, Math.PI * 2); ctx.stroke();
         ctx.globalAlpha = 1;
         return;
       }
       const head = pt(along(r, f)), tail = pt(along(r, Math.max(0, f - 0.06)));
+      if (!head.on || !tail.on) return;
       const g = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
       g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, c);
       ctx.strokeStyle = g; ctx.lineWidth = 3; ctx.lineCap = 'round';

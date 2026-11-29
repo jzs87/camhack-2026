@@ -63,13 +63,16 @@
   const OTHER_ROUTE = { id: 'usg_other', distance_nm: 4300,
     waypoints: [[29.73, -93.87], [25.5, -86], [21.5, -75], [15, -60], [6, -45], [-3.5, -38.3]] };
   const OTH = [-3.5, -38.3];   // Pecém, Brazil
+  const GLOBE_VIEW = [58, -125, 3.3];   // lat, lon, height in Earth radii: Gulf, Rotterdam, Panama and Tokyo all in view
   const GULF = [29.73, -93.87], EU = [51.95, 4.05], AS = [35.30, -220.2];   // Tokyo Bay, east of the date line
 
   const root = document.getElementById('history');
   const side = document.getElementById('historySide');
   let speed = 1;                 // playback speed multiplier (0.5x to 4x), kept across years
   let ev = null, t = 0, playing = false, last = null, raf = 0, shownMonth = -1;
-  let routes = null, dots = [], layers = null, canvas = null, prevView = 'globe';
+  let routes = null, dots = [], layers = null, canvas = null, globeOn = false;
+  const stage = document.querySelector('.stage');
+  const onGlobe = () => stage.dataset.view === 'globe' && typeof Globe !== 'undefined';
 
   /* ---------- mode switch: Live / 2022 / 2026 ---------- */
   function setMode(mode) {
@@ -86,21 +89,22 @@
     }
     document.body.classList.toggle('mode-2022', on);
     root.hidden = !on; side.hidden = !on;
-    const stage = document.querySelector('.stage');
     if (on) {
-      prevView = stage.dataset.view || 'globe';
-      document.querySelector('.viewtoggle button[data-view="map"]').click();   // the story is told on the flat map
-      Flat.live(false);
+      Flat.live(false); if (typeof Globe !== 'undefined') Globe.live(false);   // the story plays on whichever view is showing
       useYear(mode);
       if (!ev) load(); else { renderSide(); mount(); restart(); }
     } else {
       pause(); unmount();
       Flat.live(true);
+      if (typeof Globe !== 'undefined') { Globe.live(true); Globe.flyTo(18, -76, 1.05); }   // back to the live view's start
       Flat.leaflet().fitBounds([[-40, -225], [58, 145]]);
-      document.querySelector(`.viewtoggle button[data-view="${prevView}"]`).click();
     }
   }
   document.querySelectorAll('.modetoggle button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  new MutationObserver(() => {
+    if (!layers || !ev || globeOn === onGlobe()) return;
+    unmount(); mount(); update();
+  }).observe(stage, { attributes: true, attributeFilter: ['data-view'] });
   function useYear(y) {
     year = y; C = CFG[y]; EVENTS = C.events;
     const c = cache[y] || {};
@@ -168,8 +172,9 @@
 
   /* ---------- map layers (Leaflet) and the dot canvas ---------- */
   function mount() {
-    const map = Flat.leaflet();
     if (layers) return;
+    if (onGlobe()) return mountGlobe();
+    const map = Flat.leaflet();
     layers = L.layerGroup().addTo(map);
     const c = { eu: css('--eu'), as: css('--as'), oth: '#8a9ea6' };
     layers.lines = {};
@@ -201,8 +206,60 @@
       paddingBottomRight: [20, (strip ? strip.offsetHeight : 260) + 30] });
     shownMonth = -1;
   }
+  // On the globe: pins are plain divs placed each frame, and routes are drawn on the dot canvas.
+  function mountGlobe() {
+    const host = document.getElementById('globe');
+    const box = document.createElement('div');
+    box.className = 'h-glayer';
+    host.appendChild(box);
+    const pins = [];
+    layers = { remove() { box.remove(); }, lines: {} };
+    ['eu', 'as', 'oth'].forEach(k => { layers.lines[k] = { w: 4, setStyle(o) { this.w = o.weight; } }; });
+    canvas = document.createElement('canvas');
+    canvas.className = 'h-canvas';
+    box.appendChild(canvas);
+    const pin = (at, cls, html) => {
+      const el = document.createElement('div');
+      el.className = 'h-pin ' + cls;
+      el.innerHTML = html;
+      box.appendChild(el);
+      const p = { at, el, getElement: () => el };
+      pins.push(p);
+      return p;
+    };
+    layers.gulf = pin(GULF, 'gulf', '<i></i><div class="h-tag"></div>');
+    layers.eu = pin(EU, 'eu', '<i></i><div class="h-tag"></div>');
+    layers.as = pin(AS, 'as', '<i></i><div class="h-tag"></div>');
+    layers.oth = pin(OTH, 'oth', `<i></i><div class="h-tag">${C.othTag}</div>`);
+    layers.counts = {};
+    [['eu', 0.55], ['as', 0.5], ['oth', 0.62]].forEach(([k, f]) => { layers.counts[k] = pin(along(routes[k], f), 'count ' + k, '<span></span>'); });
+    layers.callouts = Object.entries(EVENTS).map(([month, e]) => ({ month, m: pin(e.at, 'callout', `<div class="h-call">${esc(label(month))}: ${esc(e.text)}</div>`) }));
+    layers.pins = pins;
+    globeOn = true;
+    Globe.onFrame(() => {
+      if (!canvas) return;
+      const el = host, dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(el.clientWidth * dpr) || canvas.height !== Math.round(el.clientHeight * dpr)) {
+        canvas.width = Math.round(el.clientWidth * dpr); canvas.height = Math.round(el.clientHeight * dpr);
+        canvas.style.width = el.clientWidth + 'px'; canvas.style.height = el.clientHeight + 'px';
+      }
+      pins.forEach(p => {
+        const q = Globe.project(p.at[0], p.at[1]);
+        p.el.style.display = q.on ? '' : 'none';
+        if (q.on) p.el.style.transform = `translate(${q.x}px, ${q.y}px)`;
+      });
+      draw();
+    });
+    frame();
+    // high over western Canada, so the Gulf, Europe, Panama and Tokyo show at once
+    const top = root.querySelector('.h-top'), strip = root.querySelector('.h-strip');
+    Globe.nudge(Math.round(((strip ? strip.offsetHeight : 260) - (top ? top.offsetHeight : 120)) / 2) + 140);
+    Globe.flyTo(GLOBE_VIEW[0], GLOBE_VIEW[1], GLOBE_VIEW[2]);
+    shownMonth = -1;
+  }
   function unmount() {
     const map = Flat.leaflet();
+    if (globeOn) { Globe.onFrame(null); Globe.nudge(0); globeOn = false; if (layers) layers.remove(); layers = null; canvas = null; return; }
     if (layers) { layers.remove(); layers = null; }
     if (canvas) { canvas.remove(); canvas = null; map.off('resize', sizeCanvas); map.off('move zoom', draw); }
   }
@@ -276,7 +333,25 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const col = { eu: css('--eu'), as: css('--as'), oth: '#8a9ea6', red: css('--disagree') };
-    const pt = ll => map.latLngToContainerPoint(ll);
+    const pt = globeOn ? ll => Globe.project(ll[0], ll[1]) : ll => { const p = map.latLngToContainerPoint(ll); p.on = true; return p; };
+    if (globeOn) {
+      // the routes, as wide as their cargo flow (the flat map has Leaflet lines for this)
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      Object.entries(routes).forEach(([k, r]) => {
+        const path = () => {
+          ctx.beginPath(); let pen = false;
+          for (let j = 0; j <= 160; j++) {
+            const p = pt(along(r, j / 160));
+            if (!p.on) { pen = false; continue; }
+            if (pen) ctx.lineTo(p.x, p.y); else { ctx.moveTo(p.x, p.y); pen = true; }
+          }
+        };
+        const wd = layers.lines[k] ? layers.lines[k].w : 4;
+        path(); ctx.strokeStyle = '#05121a'; ctx.globalAlpha = 0.5; ctx.lineWidth = 3; ctx.stroke();
+        path(); ctx.strokeStyle = col[k]; ctx.globalAlpha = 0.45; ctx.lineWidth = wd; ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+    }
     dots.forEach(d => {
       const f = (t - d.t0) / d.dur;
       if (f < 0) return;
@@ -287,6 +362,7 @@
         if (d.pop && age < 0.35) {
           // the money it gave up floats up from where it landed
           const p = pt(d.k === 'eu' ? EU : AS), a = 1 - age / 0.35;
+          if (!p.on) return;
           ctx.globalAlpha = Math.min(1, a * 1.6); ctx.fillStyle = col.red;
           ctx.font = '700 18px "Barlow Condensed", "Arial Narrow", sans-serif'; ctx.textAlign = 'center';
           ctx.fillText(`−${bn(d.usd)}`, p.x + (d.k === 'eu' ? -1 : 1) * (34 + 58 * d.lane), p.y - 30 - 70 * (1 - a));   // Europe sits near the panel edge: float left
@@ -294,12 +370,14 @@
         }
         if (age > 0.12) return;
         const p = pt(d.k === 'eu' ? EU : d.k === 'oth' ? OTH : AS), a = 1 - age / 0.12;
+        if (!p.on) return;
         ctx.strokeStyle = c; ctx.globalAlpha = a * 0.8; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(p.x, p.y, 8 + 22 * (1 - a), 0, Math.PI * 2); ctx.stroke();
         ctx.globalAlpha = 1;
         return;
       }
       const head = pt(along(r, f)), tail = pt(along(r, Math.max(0, f - 0.06)));
+      if (!head.on || !tail.on) return;
       const g = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
       g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, c);
       ctx.strokeStyle = g; ctx.lineWidth = 3; ctx.lineCap = 'round';
