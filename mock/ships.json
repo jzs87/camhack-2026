@@ -10,6 +10,10 @@
     "best_dest": "Europe",
     "disagrees": true,
     "divert_gain_usd": 1994400,
+    "cargo_mmbtu": 3600000.0,
+    "cargo_m3": 174000,
+    "cargo_estimated": true,
+    "contract": null,
     "likely_lng": true,
     "updated": "2026-11-28T11:30:00+00:00",
     "trail": [
@@ -63,6 +67,19 @@
       ]
     ],
     "position": "reported",
+    "satellite": null,
+    "info": {
+      "imo": null,
+      "flag": null,
+      "length_m": 295,
+      "length_estimated": false,
+      "beam_m": 46,
+      "gt": null,
+      "draught_m": 11.5,
+      "speed_kn": 16.5,
+      "eta": null,
+      "sources": "AIS"
+    },
     "last_seen": null,
     "est_track": null,
     "region": "us_gulf"
@@ -77,7 +94,11 @@
     "guessed_dest": "Asia",
     "best_dest": "Europe",
     "disagrees": true,
-    "divert_gain_usd": 1450800,
+    "divert_gain_usd": 1602000,
+    "cargo_mmbtu": 3600000.0,
+    "cargo_m3": 174000,
+    "cargo_estimated": true,
+    "contract": null,
     "likely_lng": true,
     "updated": "2026-11-28T11:30:00+00:00",
     "trail": [
@@ -131,6 +152,19 @@
       ]
     ],
     "position": "reported",
+    "satellite": null,
+    "info": {
+      "imo": null,
+      "flag": null,
+      "length_m": 295,
+      "length_estimated": false,
+      "beam_m": 46,
+      "gt": null,
+      "draught_m": 11.5,
+      "speed_kn": 8.0,
+      "eta": null,
+      "sources": "AIS"
+    },
     "last_seen": null,
     "est_track": null,
     "region": "panama"
@@ -146,6 +180,10 @@
     "best_dest": "Europe",
     "disagrees": false,
     "divert_gain_usd": null,
+    "cargo_mmbtu": 3600000.0,
+    "cargo_m3": 174000,
+    "cargo_estimated": true,
+    "contract": null,
     "likely_lng": true,
     "updated": "2026-11-28T11:30:00+00:00",
     "trail": [
@@ -199,6 +237,19 @@
       ]
     ],
     "position": "reported",
+    "satellite": null,
+    "info": {
+      "imo": null,
+      "flag": null,
+      "length_m": 295,
+      "length_estimated": false,
+      "beam_m": 46,
+      "gt": null,
+      "draught_m": 11.5,
+      "speed_kn": 17.0,
+      "eta": null,
+      "sources": "AIS"
+    },
     "last_seen": null,
     "est_track": null,
     "region": "us_gulf"
@@ -214,6 +265,10 @@
     "best_dest": "Europe",
     "disagrees": false,
     "divert_gain_usd": null,
+    "cargo_mmbtu": 3600000.0,
+    "cargo_m3": 174000,
+    "cargo_estimated": true,
+    "contract": null,
     "likely_lng": true,
     "updated": "2026-11-28T11:30:00+00:00",
     "trail": [
@@ -267,6 +322,19 @@
       ]
     ],
     "position": "reported",
+    "satellite": null,
+    "info": {
+      "imo": null,
+      "flag": null,
+      "length_m": 295,
+      "length_estimated": false,
+      "beam_m": 46,
+      "gt": null,
+      "draught_m": 11.5,
+      "speed_kn": 0.1,
+      "eta": null,
+      "sources": "AIS"
+    },
     "last_seen": null,
     "est_track": null,
     "region": "us_gulf"
@@ -282,6 +350,10 @@
     "best_dest": "Europe",
     "disagrees": false,
     "divert_gain_usd": null,
+    "cargo_mmbtu": 3600000.0,
+    "cargo_m3": 174000,
+    "cargo_estimated": true,
+    "contract": null,
     "likely_lng": true,
     "updated": "2026-11-28T11:30:00+00:00",
     "trail": [
@@ -335,6 +407,19 @@
       ]
     ],
     "position": "reported",
+    "satellite": null,
+    "info": {
+      "imo": null,
+      "flag": null,
+      "length_m": 295,
+      "length_estimated": false,
+      "beam_m": 46,
+      "gt": null,
+      "draught_m": 11.5,
+      "speed_kn": 15.0,
+      "eta": null,
+      "sources": "AIS"
+    },
     "last_seen": null,
     "est_track": null,
     "region": "us_gulf"
@@ -350,6 +435,10 @@
     "best_dest": "Europe",
     "disagrees": false,
     "divert_gain_usd": null,
+    "cargo_mmbtu": 3600000.0,
+    "cargo_m3": 174000,
+    "cargo_estimated": true,
+    "contract": null,
     "likely_lng": true,
     "updated": "2026-11-28T11:30:00+00:00",
     "trail": [
@@ -403,6 +492,19 @@
       ]
     ],
     "position": "reported",
+    "satellite": null,
+    "info": {
+      "imo": null,
+      "flag": null,
+      "length_m": 295,
+      "length_estimated": false,
+      "beam_m": 46,
+      "gt": null,
+      "draught_m": 11.5,
+      "speed_kn": 16.0,
+      "eta": null,
+      "sources": "AIS"
+    },
     "last_seen": null,
     "est_track": null,
     "region": "us_gulf"
@@ -418,6 +520,10 @@
     "best_dest": "Europe",
     "disagrees": false,
     "divert_gain_usd": null,
+    "cargo_mmbtu": 3600000.0,
+    "cargo_m3": 174000,
+    "cargo_estimated": true,
+    "contract": null,
     "likely_lng": true,
     "updated": "2026-11-28T11:30:00+00:00",
     "trail": [
@@ -471,6 +577,19 @@
       ]
     ],
     "position": "reported",
+    "satellite": null,
+    "info": {
+      "imo": null,
+      "flag": null,
+      "length_m": 295,
+      "length_estimated": false,
+      "beam_m": 46,
+      "gt": null,
+      "draught_m": 11.5,
+      "speed_kn": 0.0,
+      "eta": null,
+      "sources": "AIS"
+    },
     "last_seen": null,
     "est_track": null,
     "region": "us_gulf"
@@ -480,12 +599,16 @@
     "name": "EXAMPLE IRIS",
     "lat": 29.9338,
     "lon": -77.0662,
-    "heading": 45.0,
+    "heading": 40.8,
     "declared_dest": "FR MTX",
     "guessed_dest": "Europe",
     "best_dest": "Europe",
     "disagrees": false,
     "divert_gain_usd": null,
+    "cargo_mmbtu": 3600000.0,
+    "cargo_m3": 174000,
+    "cargo_estimated": true,
+    "contract": null,
     "likely_lng": true,
     "updated": "2026-11-28T05:30:00+00:00",
     "trail": [
@@ -539,6 +662,19 @@
       ]
     ],
     "position": "estimated",
+    "satellite": null,
+    "info": {
+      "imo": null,
+      "flag": null,
+      "length_m": 295,
+      "length_estimated": false,
+      "beam_m": 46,
+      "gt": null,
+      "draught_m": 11.5,
+      "speed_kn": 17.0,
+      "eta": null,
+      "sources": "AIS"
+    },
     "last_seen": {
       "lat": 28.6,
       "lon": -78.4,
@@ -567,6 +703,10 @@
     "best_dest": "Europe",
     "disagrees": false,
     "divert_gain_usd": null,
+    "cargo_mmbtu": 3600000.0,
+    "cargo_m3": 174000,
+    "cargo_estimated": true,
+    "contract": null,
     "likely_lng": true,
     "updated": "2026-11-28T11:30:00+00:00",
     "trail": [
@@ -620,6 +760,19 @@
       ]
     ],
     "position": "reported",
+    "satellite": null,
+    "info": {
+      "imo": null,
+      "flag": null,
+      "length_m": 295,
+      "length_estimated": false,
+      "beam_m": 46,
+      "gt": null,
+      "draught_m": 11.5,
+      "speed_kn": 16.0,
+      "eta": null,
+      "sources": "AIS"
+    },
     "last_seen": null,
     "est_track": null,
     "region": "gibraltar"

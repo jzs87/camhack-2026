@@ -30,31 +30,41 @@
     {
       "dest": "Asia",
       "route": "Panama",
-      "netback": 26.143,
-      "days": 23.9,
-      "arrival": "2026-12-22",
-      "profit": 22.384,
-      "profit_usd": 80582400,
+      "netback": 26.101,
+      "days": 31.9,
+      "arrival": "2026-12-30",
+      "profit": 22.342,
+      "profit_usd": 80431200,
       "us_gas_cost": 3.759,
-      "voyage_cost_usd": 5387573,
-      "financing_usd": 294115,
+      "voyage_cost_usd": 4626473,
+      "financing_usd": 389327,
       "speed_kn": 17.5
     },
     {
       "dest": "Asia",
       "route": "Suez",
-      "netback": 25.33,
+      "netback": 24.171,
       "days": 35.5,
       "arrival": "2027-01-03",
-      "profit": 21.571,
-      "profit_usd": 77655600,
+      "profit": 20.412,
+      "profit_usd": 73483200,
       "us_gas_cost": 3.759,
-      "voyage_cost_usd": 6989913,
+      "voyage_cost_usd": 11159913,
       "financing_usd": 431869,
       "speed_kn": 17.5
     }
   ],
-  "flip_risk": null,
+  "flip_risk": {
+    "best": "Europe",
+    "other": "Asia",
+    "gap": 0.553,
+    "gap_usd": 1990800,
+    "days": 38.1,
+    "spread_vol_month": 1.496,
+    "probability": 0.371,
+    "estimated": true,
+    "method": "Monthly changes in the JKM-TTF spread over the last 3 years, scaled to the voyage length; chance the spread moves more than today's profit gap"
+  },
   "diversion": {
     "heading_to": "Europe",
     "best_dest": "Europe",
@@ -87,10 +97,10 @@
         "dest": "Asia",
         "route": "Panama",
         "remaining_nm": 12310,
-        "days": 31.3,
-        "arrival": "2026-12-29",
+        "days": 39.3,
+        "arrival": "2027-01-06",
         "price": 28.4,
-        "netback": 25.844,
+        "netback": 25.803,
         "chokepoints_ahead": [
           "panama"
         ]
@@ -102,7 +112,7 @@
         "days": 24.5,
         "arrival": "2026-12-22",
         "price": 28.4,
-        "netback": 25.775,
+        "netback": 24.617,
         "chokepoints_ahead": [
           "suez"
         ]
@@ -110,5 +120,15 @@
     ],
     "estimated": true,
     "method": "Remaining voyage only (sunk costs ignored), from the ship's latest AIS position"
-  }
+  },
+  "cargo": {
+    "mmbtu": 3600000.0,
+    "m3": 174000,
+    "class": "modern standard carrier",
+    "estimated": true,
+    "length_m": 295.0,
+    "beam_m": 46.0,
+    "note": "Estimated from ship size (295 m long): modern standard carrier"
+  },
+  "contract": null
 }
