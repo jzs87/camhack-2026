@@ -28,10 +28,10 @@ const Flat = (() => {
     turnLabels(taken);
   }
 
-  // Ships that would sit on top of each other are nudged apart on screen (up to ~1.6 icon
+  // Ships that would sit on top of each other are nudged apart on screen (a light touch: up to ~0.6 icon
   // widths), so a busy route reads as a line of ships, not a blob. The open ship stays put.
   function spreadShips(items, k) {
-    const minD = 25 * k, maxShift = 36 * k;
+    const minD = 16 * k, maxShift = 18 * k;
     items.forEach(s => { s.dx = 0; s.dy = 0; });
     for (let it = 0; it < 10; it++) {
       let moved = false;
