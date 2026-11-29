@@ -561,10 +561,49 @@
 
   /* ---------- selected ship: the box beside it on the map ---------- */
   // The ship panel (#shipSec) floats over the map next to the open ship, joined to it by a line, and
-  // follows it as the globe turns or the map pans. It sits on the side the ship is NOT heading, so
-  // its best and current routes stay in view; the side is chosen once per ship so the box doesn't
-  // jump about, and swaps only if there's no room. On a narrow screen it docks at the bottom.
+  // follows it as the globe turns or the map pans. Each frame it tries the four sides of the ship
+  // (right, left, below, above), sliding along each to dodge things, and takes the spot that:
+  //   1. stays on the map and clear of the map's own controls (the "What if…" bar and its card,
+  //      zoom buttons, key, data-source badge) and of the ship itself;
+  //   2. is away from where the ship is heading, so its routes stay in view;
+  //   3. is close to the ship, and on the same side as last frame, so it doesn't jump about.
+  // On a narrow screen it docks at the bottom of the map instead.
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const AVOID = '.crisis, .crisis-card, .gzoom, .leaflet-control-zoom, #mapkey, .stage > .source';
+  const overlap = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+  function obstacles(st) {
+    return [...stage.querySelectorAll(AVOID)].filter(el => !el.hidden && el.offsetWidth && getComputedStyle(el).visibility !== 'hidden')
+      .map(el => { const r = el.getBoundingClientRect(), m = 8;
+        return { l: r.left - st.left - m, t: r.top - st.top - m, r: r.right - st.left + m, b: r.bottom - st.top + m }; });
+  }
+  function placeBox(x, y, W, H, st, obs, heading) {
+    const pad = 12, SW = st.width, SH = st.height;
+    const hd = ((heading ?? 90) % 360 + 360) % 360 * Math.PI / 180;
+    const dx = Math.sin(hd), dy = -Math.cos(hd);              // screen direction the ship is heading
+    // spots along the free axis: centred on the ship, and just past each obstacle
+    const along = (c, size, lo, hi, edges) => [c - size / 2, c - size * 0.25, c - size * 0.75, ...edges.flatMap(([a, b]) => [b, a - size])]
+      .map(v => clamp(v, lo, hi - size));
+    const cands = [];
+    const ys = along(y, H, pad, SH - pad, obs.map(o => [o.t, o.b]));
+    const xs = along(x, W, pad, SW - pad, obs.map(o => [o.l, o.r]));
+    [60, 32].forEach(gap => {                       // a little closer to the ship when space is tight
+      ys.forEach(t => { cands.push({ side: 'right', l: x + gap, t }); cands.push({ side: 'left', l: x - gap - W, t }); });
+      xs.forEach(l => { cands.push({ side: 'below', l, t: y + gap + 18 }); cands.push({ side: 'above', l, t: y - gap - H }); });   // below: clear of its name
+    });
+    let best = null;
+    for (const c of cands) {
+      c.l = clamp(c.l, pad, SW - W - pad); c.t = clamp(c.t, pad, SH - H - pad);      // always fully on the map
+      const r = { l: c.l, t: c.t, r: c.l + W, b: c.t + H };
+      const hit = obs.reduce((a, o) => a + overlap(r, o), 0);                          // area over controls
+      const onShip = x > r.l - 24 && x < r.r + 24 && y > r.t - 24 && y < r.b + 40;   // the ship and its name
+      const toward = { right: dx, left: -dx, below: dy, above: -dy }[c.side];       // 1 = right where it's going
+      const cx = clamp(x, r.l, r.r), cy = clamp(y, r.t, r.b);
+      const score = hit * 50 + (onShip ? 1e8 : 0) + Math.max(0, toward) * 4000
+        + Math.max(0, Math.hypot(x - cx, y - cy) - 80) * 3 - (c.side === pinSide ? 3000 : 0);
+      if (!best || score < best.score) best = { ...c, score };
+    }
+    return best;
+  }
   function pinBox() {
     const box = document.getElementById('shipSec');
     const s = ships.find(x => x.mmsi === selected);
@@ -576,15 +615,15 @@
     const view = active(), host = document.getElementById(view === Flat ? 'map' : 'globe');
     const hr = host.getBoundingClientRect(), p = view.project(s.lat, s.lon);
     const x = p.x + hr.left - st.left, y = p.y + hr.top - st.top;
-    const W = box.offsetWidth, H = box.offsetHeight, gap = 70, pad = 16, padBottom = 48;   // clear of the data-source badge
-    if (pinSide == null) pinSide = ((s.heading ?? 90) % 360 + 360) % 360 < 180 ? 'left' : 'right';
-    const fitsR = x + gap + W <= st.width - pad, fitsL = x - gap - W >= pad;
-    const right = pinSide === 'right' ? (fitsR || !fitsL) : (!fitsL && fitsR);
-    const bx = clamp(right ? x + gap : x - gap - W, pad, st.width - W - pad);
-    const by = clamp(y - H * 0.35, pad, st.height - H - padBottom);
-    box.style.left = bx + 'px'; box.style.top = by + 'px';
-    // the line: from the ship to the box's near edge; hidden when the ship is off screen or under the box
-    const ex = right ? bx : bx + W, ey = clamp(y, by + 18, by + H - 18);
+    const W = box.offsetWidth, H = box.offsetHeight;
+    if (p.on) {                                    // ship behind the globe or off the map: the box stays put
+      const c = placeBox(x, y, W, H, st, obstacles(st), s.heading);
+      pinSide = c.side;
+      box.style.left = c.l + 'px'; box.style.top = c.t + 'px';
+    }
+    // the line: from the ship to the nearest point of the box; hidden when the ship is off screen or under the box
+    const bx = box.offsetLeft, by = box.offsetTop;
+    const ex = clamp(x, bx + 10, bx + W - 10), ey = clamp(y, by + 10, by + H - 10);
     const under = x > bx - 6 && x < bx + W + 6 && y > by - 6 && y < by + H + 6;
     leader.style.display = p.on && !under ? '' : 'none';
     leader.style.color = C[verdict(s).key];
@@ -618,8 +657,14 @@
     if (s) {
       // Other ships close by (a canal queue): zoom in further so they separate on screen.
       const near = ships.some(o => o.mmsi !== s.mmsi && Math.abs(o.lat - s.lat) < 1 && Math.abs(o.lon - s.lon) < 1);
-      if (active() === Flat) Flat.flyTo(s.lat, s.lon, near);
-      else Globe.flyTo(s.lat, s.lon, near ? 0.18 : undefined);
+      // Land the ship off-centre, on the side it's heading, so its box fits on the other side
+      // without covering the start of its routes (pinBox then places the box).
+      const hx = s.heading == null ? 0 : Math.sin(s.heading * Math.PI / 180);   // +1 heading east (right)
+      const room = Math.max(0, Math.min(320, stage.clientWidth / 2 - 80));
+      const shift = Math.abs(hx) > 0.3 && stage.clientWidth >= 760 ? Math.sign(hx) * room : 0;
+      if (shift) pinSide = shift > 0 ? 'left' : 'right';
+      if (active() === Flat) Flat.flyTo(s.lat, s.lon, near, shift);
+      else Globe.flyTo(s.lat, s.lon, near ? 0.18 : undefined, shift);
       await loadRecs();
       renderShipPanel();
     }

@@ -281,10 +281,13 @@ const Flat = (() => {
       const c = map.getCenter().lng, p = map.latLngToContainerPoint([lat, lon + 360 * Math.round((c - lon) / 360)]), sz = map.getSize();
       return { x: p.x, y: p.y, on: p.x >= 0 && p.y >= 0 && p.x <= sz.x && p.y <= sz.y };
     },
-    flyTo(lat, lon, close) {
+    // shiftPx: land with the point that many pixels right of centre (negative: left), as Globe.flyTo
+    flyTo(lat, lon, close, shiftPx = 0) {
       const z = Math.max(map.getZoom(), close ? 6.5 : 4);
       const cur = map.getCenter().lng;
-      map.flyTo([lat, lon + 360 * Math.round((cur - lon) / 360)], z, { duration: 0.8 });
+      let at = L.latLng(lat, lon + 360 * Math.round((cur - lon) / 360));
+      if (shiftPx) at = map.unproject(map.project(at, z).subtract([shiftPx, 0]), z);
+      map.flyTo(at, z, { duration: 0.8 });
     },
     setPlaces(list, onClick) {
       placeLayer.clearLayers();
