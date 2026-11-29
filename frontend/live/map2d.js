@@ -6,7 +6,7 @@ const Flat = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let map, routeLayer, placeLayer, shipLayer, labelLayer, focusLayer;
   let routeLabels = [];
-  const HULL = '<svg class="hull" viewBox="0 0 10 40" aria-hidden="true"><path class="h" d="M5 0.2C7.4 5 8.6 11 8.6 17V36.4Q8.6 39.4 5.9 39.6H4.1Q1.4 39.4 1.4 36.4V17C1.4 11 2.6 5 5 0.2Z"/><path class="cl" d="M5 4V34"/><rect class="b" x="2.8" y="35.4" width="4.4" height="2.6" rx=".8"/></svg>';
+  const HULL = '<svg class="hull" viewBox="0 0 48 22" aria-hidden="true"><path class="dm" d="M16.2 14.4 A3.3 3.3 0 0 1 22.8 14.4Z"/><path class="dm" d="M23.2 14.4 A3.3 3.3 0 0 1 29.8 14.4Z"/><path class="dm" d="M30.2 14.4 A3.3 3.3 0 0 1 36.8 14.4Z"/><path class="h" d="M1 12 H11 Q13 12 14.5 13.6 Q15.6 14.8 17.5 14.8 H37.5 Q38.8 14.8 39.6 13.6 Q40.4 12.4 41.8 12.4 H47 L45.2 20.6 H5.2 Z"/><path class="tw" d="M37.4 13.6V6.2H43.6V12Z"/><rect class="tw" x="39.6" y="3.4" width="1" height="2.8"/><rect class="tw" x="41.4" y="2.2" width="1.1" height="4"/><rect class="wn" x="38.4" y="7.3" width="1.6" height="1.4"/><rect class="wn" x="41" y="7.3" width="1.6" height="1.4"/><rect class="wn" x="38.4" y="10" width="1.1" height="1"/><rect class="wn" x="40" y="10" width="1.1" height="1"/><rect class="wn" x="41.6" y="10" width="1.1" height="1"/></svg>';
   const lines = {};            // id -> {pls: [polyline], style}
   let hovered = null, emphasized = null;
 
@@ -63,7 +63,7 @@ const Flat = (() => {
   function placeNames(items, obstacles) {
     const placed = obstacles.slice();
     const k = parseFloat(getComputedStyle(map.getContainer()).getPropertyValue('--shipscale')) || 1;   // ships grow with zoom
-    const g = 16 * k, gs = 10 + 6 * k;
+    const g = 13 * k, gs = 3 + 15 * k;   // side-view icon: 30 x 14 px at scale 1
     items.slice().sort((a, b) => (b.selected ? 1 : 0) - (a.selected ? 1 : 0)).forEach(s => {
       const w = s.nameW, hw = w / 2, x = s.x, y = s.y;
       const hh = s.nameH || 16;
@@ -230,7 +230,7 @@ const Flat = (() => {
         }
         const icon = L.divIcon({
           className: '', iconSize: [0, 0],
-          html: `<button type="button" class="g-ship${sh.selected ? ' sel' : ''}${sh.estimated ? ' est' : ''}" style="--c:${sh.color};--hd:${sh.heading || 0}deg" aria-label="${esc(sh.title || sh.name)}" title="${esc(sh.title || sh.name)}">${HULL}</button><span class="ship-name${sh.selected ? ' sel' : ''}${sh.quiet ? ' quiet' : ''}">${esc(sh.name)}${sh.sub ? '<small>' + esc(sh.sub) + '</small>' : ''}</span>`,
+          html: `<button type="button" class="g-ship${sh.selected ? ' sel' : ''}${sh.estimated ? ' est' : ''}" style="--c:${sh.color};--hd:${sh.heading || 0}deg;--fx:${Math.sin((sh.heading || 0) * Math.PI / 180) > 0 ? -1 : 1}" aria-label="${esc(sh.title || sh.name)}" title="${esc(sh.title || sh.name)}">${HULL}</button><span class="ship-name${sh.selected ? ' sel' : ''}${sh.quiet ? ' quiet' : ''}">${esc(sh.name)}${sh.sub ? '<small>' + esc(sh.sub) + '</small>' : ''}</span>`,
         });
         const m = L.marker([sh.lat, sh.lon + off], { icon, keyboard: false, zIndexOffset: sh.selected ? 1000 : 0,
                                                      ...(sh.selected ? { pane: 'selship' } : {}) }).addTo(shipLayer);

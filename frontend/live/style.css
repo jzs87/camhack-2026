@@ -111,17 +111,18 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
 /* ship markers (globe and map) */
 .g-ship { --s: var(--shipscale, 1); position: absolute; left: 0; top: 0; width: calc(30px * var(--s)); height: calc(30px * var(--s)); transform: translate(-50%, -50%); padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
 /* LNG carrier icon: hull in the verdict colour, tank domes and bridge darker */
-.g-ship .hull { position: absolute; left: 50%; top: 50%; width: calc(7.5px * var(--s)); height: calc(30px * var(--s)); transform: translate(-50%, -50%) rotate(var(--hd, 0deg)); overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.7)) drop-shadow(0 0 3px color-mix(in srgb, var(--c) 70%, transparent)); transition: width .15s, height .15s; }
-/* sleek top-down hull: solid colour, a faint centre line, dark bridge at the stern */
+.g-ship .hull { position: absolute; left: 50%; top: 50%; width: calc(30px * var(--s)); height: calc(14px * var(--s)); transform: translate(-50%, -62%) scaleX(var(--fx, 1)); overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.7)) drop-shadow(0 0 3px color-mix(in srgb, var(--c) 70%, transparent)); transition: width .15s, height .15s; }
+/* side-view LNG carrier: hull, three tank domes and the bridge tower, all in the status colour;
+   it faces east or west (--fx), it doesn't turn with the exact heading */
 .g-ship .hull .h { fill: var(--c); stroke: #06121a; stroke-width: .6; }
-.g-ship .hull .cl { stroke: #fff; stroke-opacity: .3; stroke-width: .7; stroke-linecap: round; fill: none; }
-.g-ship .hull .b { fill: #06121a; opacity: .8; }
+.g-ship .hull .dm, .g-ship .hull .tw { fill: var(--c); }
+.g-ship .hull .wn { fill: #0a1821; }
 .g-ship.sel::after { content: ""; position: absolute; inset: calc(-4px - 3px * var(--s)); border: 2.5px solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 3px rgba(10,24,33,.7), 0 0 14px var(--c); }
 .g-ship.sel::before { content: ""; position: absolute; inset: calc(-4px - 3px * var(--s)); border: 2px solid var(--c); border-radius: 50%; animation: selpulse 1.6s ease-out infinite; pointer-events: none; }
 @keyframes selpulse { from { transform: scale(1); opacity: .9; } to { transform: scale(2.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .g-ship.sel::before { animation: none; } }
 .g-ship.sel.est { opacity: 1; }
-.g-ship:hover .hull { width: calc(9px * var(--s)); height: calc(36px * var(--s)); }
+.g-ship:hover .hull { width: calc(35px * var(--s)); height: calc(16.5px * var(--s)); }
 .g-ship:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 50%; }
 .g-ships { z-index: 2; }
 /* each ship's name, small, under its marker */
@@ -161,8 +162,8 @@ ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .tag-est { color: var(--ink); border: 1px dashed var(--muted); }
 .tag-div { color: var(--bg); background: var(--agree); }
 /* estimated position: hollow, faded hull and a second label line */
-.g-ship.est .hull .h { fill-opacity: .55; stroke: var(--c); stroke-width: .7; }
-.g-ship.est .hull .cl, .g-ship.est .hull .b { opacity: .5; }
+.g-ship.est .hull .h, .g-ship.est .hull .dm, .g-ship.est .hull .tw { fill-opacity: .55; }
+.g-ship.est .hull .h { stroke: var(--c); stroke-width: .8; }
 .g-ship.est { opacity: .75; transform-origin: center; }
 .g-ship.est:hover, .g-ship.est.sel { opacity: 1; }
 /* estimated and predicted ships stay unlabelled until hovered or opened (app.js drawShips: quiet) */
