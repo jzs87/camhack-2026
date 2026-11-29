@@ -111,7 +111,7 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
 /* ship markers (globe and map) */
 .g-ship { --s: var(--shipscale, 1); position: absolute; left: 0; top: 0; width: calc(30px * var(--s)); height: calc(30px * var(--s)); transform: translate(-50%, -50%); padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
 /* LNG carrier icon: hull in the verdict colour, tank domes and bridge darker */
-.g-ship .hull { position: absolute; left: 50%; top: 50%; width: calc(10px * var(--s)); height: calc(29px * var(--s)); transform: translate(-50%, -50%) rotate(var(--hd, 0deg)); overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.7)) drop-shadow(0 0 4px color-mix(in srgb, var(--c) 55%, transparent)); transition: width .15s, height .15s; }
+.g-ship .hull { position: absolute; left: 50%; top: 50%; width: calc(10px * var(--s)); height: calc(29px * var(--s)); transform: translate(-50%, -50%) rotate(var(--hd, 0deg)); overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.7)) drop-shadow(0 0 4px color-mix(in srgb, var(--c) 55%, transparent)); transition: width .25s ease-out, height .25s ease-out; }
 /* top-down LNG carrier: coloured hull, lighter deck, four white tank domes, dark bridge at the stern, a faint wake */
 .g-ship .hull .h { fill: var(--c); stroke: #06121a; stroke-width: .8; }
 .g-ship .hull .d { fill: #fff; opacity: .16; }
@@ -119,8 +119,8 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
 .g-ship .hull .b { fill: #0b1c25; }
 .g-ship .hull .g { fill: #9fd6e8; opacity: .8; }
 .g-ship .hull .w { fill: var(--c); opacity: .25; }
-.g-ship.sel::after { content: ""; position: absolute; inset: -7px; border: 2.5px solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 3px rgba(10,24,33,.7), 0 0 14px var(--c); }
-.g-ship.sel::before { content: ""; position: absolute; inset: -7px; border: 2px solid var(--c); border-radius: 50%; animation: selpulse 1.6s ease-out infinite; pointer-events: none; }
+.g-ship.sel::after { content: ""; position: absolute; inset: calc(-4px - 3px * var(--s)); border: 2.5px solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 3px rgba(10,24,33,.7), 0 0 14px var(--c); }
+.g-ship.sel::before { content: ""; position: absolute; inset: calc(-4px - 3px * var(--s)); border: 2px solid var(--c); border-radius: 50%; animation: selpulse 1.6s ease-out infinite; pointer-events: none; }
 @keyframes selpulse { from { transform: scale(1); opacity: .9; } to { transform: scale(2.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .g-ship.sel::before { animation: none; } }
 .g-ship.sel.est { opacity: 1; }

@@ -316,7 +316,7 @@ const Globe = (() => {
     }
     placeCamera();
     // ships grow as you zoom in (alt = camera height in Earth radii; 1.05 is the opening view)
-    const sc = Math.max(0.6, Math.min(2.4, Math.pow(1.05 / view.alt, 0.6))).toFixed(2);
+    const sc = Math.max(0.45, Math.min(4, 0.95 * Math.pow(1.05 / view.alt, 0.95))).toFixed(2);
     if (sc !== shipScale) { shipScale = sc; host.style.setProperty('--shipscale', sc); }
     renderer.render(scene, camera);
     if (!liveOn) hideLive();

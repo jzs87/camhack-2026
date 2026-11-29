@@ -144,9 +144,11 @@ const Flat = (() => {
     map.createPane('selship').style.zIndex = 700;
     map.on('zoomend moveend', declutter);
     // ships grow as you zoom in (zoom 2 = whole world)
-    const scaleShips = () => map.getContainer().style.setProperty('--shipscale',
-      Math.max(0.6, Math.min(2.4, 0.75 * Math.pow(1.35, map.getZoom() - 2))).toFixed(2));
-    map.on('zoom', scaleShips); scaleShips();
+    // ~1.6x per zoom step: small dots at world view, big carriers close in (0.45x to 4x)
+    const scaleShips = z => map.getContainer().style.setProperty('--shipscale',
+      Math.max(0.45, Math.min(4, 0.55 * Math.pow(1.6, (z == null ? map.getZoom() : z) - 2))).toFixed(2));
+    map.on('zoomanim', e => scaleShips(e.zoom));      // resize with the zoom animation, not after it
+    map.on('zoomend', () => scaleShips()); scaleShips();
 
   }
 
