@@ -604,25 +604,69 @@
     }
     return best;
   }
+  /* Resizable ship box: drag the grip at its bottom-right corner (double-click it for the default size).
+     The text grows and shrinks with the width, and below ~460px the Why card drops under the rest.
+     The size is kept per browser, so every ship opens at it and it survives a reload. The grip lives
+     on the stage, not in the box, because the box re-renders and scrolls; pinBox keeps it on the corner. */
+  const BOX_KEY = 'shipBoxSize', BOX_W = 580, BOX_MIN_W = 340, BOX_MIN_H = 200;
+  let boxSize = null;
+  try { boxSize = JSON.parse(localStorage.getItem(BOX_KEY)); } catch {}
+  const boxGrip = document.createElement('div');
+  boxGrip.className = 'ship-grip';
+  boxGrip.title = 'Drag to resize · double-click to reset';
+  boxGrip.hidden = true;
+  stage.appendChild(boxGrip);
+  function sizeBox(box) {
+    if (box.classList.contains('docked') || !boxSize) {
+      box.style.width = box.style.height = '';
+    } else {
+      box.style.width = `${clamp(boxSize.w, BOX_MIN_W, stage.clientWidth - 24)}px`;
+      box.style.height = boxSize.h ? `${clamp(boxSize.h, BOX_MIN_H, stage.clientHeight - 24)}px` : '';
+    }
+    box.style.setProperty('--s', clamp(box.offsetWidth / BOX_W, 0.85, 1.6).toFixed(3));
+  }
+  boxGrip.addEventListener('pointerdown', e => {
+    const box = document.getElementById('shipSec');
+    e.preventDefault();
+    boxGrip.setPointerCapture(e.pointerId);
+    const w0 = box.offsetWidth, h0 = box.offsetHeight, x0 = e.clientX, y0 = e.clientY;
+    box.classList.add('resizing');                 // pinBox holds the box still while it's resized
+    const move = ev => { boxSize = { w: w0 + ev.clientX - x0, h: h0 + ev.clientY - y0 }; sizeBox(box); };
+    const up = () => {
+      boxGrip.removeEventListener('pointermove', move);
+      box.classList.remove('resizing');
+      if (boxSize) { boxSize = { w: box.offsetWidth, h: box.offsetHeight }; try { localStorage.setItem(BOX_KEY, JSON.stringify(boxSize)); } catch {} }
+    };
+    boxGrip.addEventListener('pointermove', move);
+    boxGrip.addEventListener('pointerup', up, { once: true });
+    boxGrip.addEventListener('pointercancel', up, { once: true });
+  });
+  boxGrip.addEventListener('dblclick', () => {
+    boxSize = null; sizeBox(document.getElementById('shipSec'));
+    try { localStorage.removeItem(BOX_KEY); } catch {}
+  });
   function pinBox() {
     const box = document.getElementById('shipSec');
     const s = ships.find(x => x.mmsi === selected);
-    if (!s || box.hidden) { leader.style.display = 'none'; return; }
+    if (!s || box.hidden) { leader.style.display = 'none'; boxGrip.hidden = true; return; }
     const st = stage.getBoundingClientRect();
     const docked = st.width < 760;
     box.classList.toggle('docked', docked);
+    sizeBox(box);
+    boxGrip.hidden = docked;
     if (docked) { box.style.left = box.style.top = ''; leader.style.display = 'none'; return; }
     const view = active(), host = document.getElementById(view === Flat ? 'map' : 'globe');
     const hr = host.getBoundingClientRect(), p = view.project(s.lat, s.lon);
     const x = p.x + hr.left - st.left, y = p.y + hr.top - st.top;
     const W = box.offsetWidth, H = box.offsetHeight;
-    if (p.on) {                                    // ship behind the globe or off the map: the box stays put
+    if (p.on && !box.classList.contains('resizing')) {   // ship behind the globe or off the map: the box stays put
       const c = placeBox(x, y, W, H, st, obstacles(st), s.heading);
       pinSide = c.side;
       box.style.left = c.l + 'px'; box.style.top = c.t + 'px';
     }
     // the line: from the ship to the nearest point of the box; hidden when the ship is off screen or under the box
     const bx = box.offsetLeft, by = box.offsetTop;
+    boxGrip.style.left = `${bx + W - 20}px`; boxGrip.style.top = `${by + H - 20}px`;
     const ex = clamp(x, bx + 10, bx + W - 10), ey = clamp(y, by + 10, by + H - 10);
     const under = x > bx - 6 && x < bx + W + 6 && y > by - 6 && y < by + H + 6;
     leader.style.display = p.on && !under ? '' : 'none';
