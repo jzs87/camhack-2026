@@ -15,7 +15,7 @@
         <li><b>The stakes.</b> The US is the world's biggest exporter of liquefied natural gas (LNG): <b>26% of all LNG shipped worldwide in 2025</b>, about 15 billion cubic feet a day.<a class="src" href="https://www.eia.gov/todayinenergy/detail.php?id=67864" target="_blank" rel="noopener">EIA</a></li>
         <li><b>The problem.</b> Each cargo should go wherever pays most. Many don't: they're sold months ahead, or the ship's charterer sends them home. Prices and ships fall out of sync.</li>
         <li><b>What we built.</b> We track real LNG tankers live, price every route for each one (gas, shipping, canals, war-risk insurance), and show which ships are heading the wrong way and what it costs.</li>
-        <li><b>Why it matters.</b> In the 2022 energy crisis Europe paid far more, yet about a quarter of US cargoes still went elsewhere. Our estimate: <b>$9.3bn of profit missed</b>.</li>
+        <li><b>Why it matters.</b> In the 2022 energy crisis Europe paid far more, yet about a quarter of US cargoes still went elsewhere. Our estimate: <b class="std-only">$9.3bn of profit missed</b><b class="adv-only">about $8.4bn of profit missed</b><span class="adv-only">, using only the futures prices traders could see when each cargo loaded</span>.</li>
       </ol>
       <div class="intro-go">
         <button type="button" class="intro-btn" data-go="live">See the live ships</button>
@@ -40,7 +40,8 @@
               <li>Cargo size is estimated from each ship's length and width.</li>
               <li>Contract terms are private. We name a charterer only where a public article does.</li>
               <li>Only Europe (TTF) and Asia (JKM) have public prices. Cargoes to other places are shown but not counted.</li>
-              <li>The 2022 replay uses each month's actual average prices, which no trader knew in advance.</li>
+              <li class="std-only">The 2022 replay uses each month's actual average prices, which no trader knew in advance.</li>
+              <li class="adv-only">The replays use the futures prices known when each cargo loaded, so no hindsight, but monthly averages, not each cargo's real price.</li>
               <li>Every money figure is an estimate.</li>
             </ul>
           </div>

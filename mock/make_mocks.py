@@ -93,7 +93,7 @@ def main() -> None:
         data = Path(tmp) / "data"
         shutil.copytree(ROOT / "data", data)
         (data / "lng_carriers.txt").write_text("\n".join(name for name, *_ in SHIPS) + "\n", encoding="utf-8")
-        svc = Service(db, data_dir=data, today=TODAY)
+        svc = Service(db, data_dir=data, today=TODAY, pricing="advanced")   # same mode as the live API
         # Pin the clock: ships last heard from at 11:30 are current; EXAMPLE IRIS went quiet six
         # hours earlier, so the backend dead-reckons it (position "estimated", est_track).
         if hasattr(svc, "_now"):

@@ -16,7 +16,7 @@
    },
    "model_best": "Asia",
    "cargoes": 81,
-   "gap_eu_asia": -6.956,
+   "gap_eu_asia": -2.551,
    "left_usd": 0
   },
   {
@@ -33,7 +33,7 @@
    },
    "model_best": "Asia",
    "cargoes": 90,
-   "gap_eu_asia": -16.966,
+   "gap_eu_asia": -1.994,
    "left_usd": 0
   },
   {
@@ -50,7 +50,7 @@
    },
    "model_best": "Asia",
    "cargoes": 90,
-   "gap_eu_asia": -15.05,
+   "gap_eu_asia": -2.459,
    "left_usd": 0
   },
   {
@@ -67,7 +67,7 @@
    },
    "model_best": "Asia",
    "cargoes": 85,
-   "gap_eu_asia": -11.365,
+   "gap_eu_asia": -7.468,
    "left_usd": 0
   },
   {
@@ -82,9 +82,9 @@
     "Egypt": 0.0,
     "Other": 0.2108
    },
-   "model_best": "Asia",
+   "model_best": "Europe",
    "cargoes": 88,
-   "gap_eu_asia": -4.353,
+   "gap_eu_asia": 1.497,
    "left_usd": 0
   },
   {
@@ -101,7 +101,7 @@
    },
    "model_best": "Asia",
    "cargoes": 95,
-   "gap_eu_asia": -2.433,
+   "gap_eu_asia": -7.84,
    "left_usd": 0
   },
   {
@@ -118,8 +118,8 @@
    },
    "model_best": "Europe",
    "cargoes": 102,
-   "gap_eu_asia": 11.188,
-   "left_usd": 0
+   "gap_eu_asia": 7.972,
+   "left_usd": 814672711
   },
   {
    "month": "2022-01",
@@ -133,10 +133,10 @@
     "Egypt": 0.0,
     "Other": 0.0873
    },
-   "model_best": "Asia",
+   "model_best": "Europe",
    "cargoes": 102,
-   "gap_eu_asia": -5.533,
-   "left_usd": 0
+   "gap_eu_asia": 4.036,
+   "left_usd": 251202254
   },
   {
    "month": "2022-02",
@@ -150,10 +150,10 @@
     "Egypt": 0.0,
     "Other": 0.0601
    },
-   "model_best": "Europe",
+   "model_best": "Asia",
    "cargoes": 90,
-   "gap_eu_asia": 7.221,
-   "left_usd": 487105553
+   "gap_eu_asia": -0.129,
+   "left_usd": 0
   },
   {
    "month": "2022-03",
@@ -169,8 +169,8 @@
    },
    "model_best": "Europe",
    "cargoes": 106,
-   "gap_eu_asia": 17.944,
-   "left_usd": 1454394217
+   "gap_eu_asia": 7.42,
+   "left_usd": 601404653
   },
   {
    "month": "2022-04",
@@ -184,10 +184,10 @@
     "Egypt": 0.0,
     "Other": 0.089
    },
-   "model_best": "Asia",
+   "model_best": "Europe",
    "cargoes": 103,
-   "gap_eu_asia": -4.698,
-   "left_usd": 0
+   "gap_eu_asia": 7.927,
+   "left_usd": 570818197
   },
   {
    "month": "2022-05",
@@ -201,10 +201,10 @@
     "Egypt": 0.0,
     "Other": 0.1872
    },
-   "model_best": "Asia",
+   "model_best": "Europe",
    "cargoes": 102,
-   "gap_eu_asia": -11.066,
-   "left_usd": 0
+   "gap_eu_asia": 5.495,
+   "left_usd": 410614974
   },
   {
    "month": "2022-06",
@@ -220,7 +220,7 @@
    },
    "model_best": "Asia",
    "cargoes": 87,
-   "gap_eu_asia": -17.838,
+   "gap_eu_asia": -4.67,
    "left_usd": 0
   },
   {
@@ -235,10 +235,10 @@
     "Egypt": 0.0,
     "Other": 0.1115
    },
-   "model_best": "Asia",
+   "model_best": "Europe",
    "cargoes": 93,
-   "gap_eu_asia": -1.871,
-   "left_usd": 0
+   "gap_eu_asia": 9.722,
+   "left_usd": 898359466
   },
   {
    "month": "2022-08",
@@ -254,8 +254,8 @@
    },
    "model_best": "Europe",
    "cargoes": 90,
-   "gap_eu_asia": 31.415,
-   "left_usd": 3060662922
+   "gap_eu_asia": 16.603,
+   "left_usd": 1617577160
   },
   {
    "month": "2022-09",
@@ -271,8 +271,8 @@
    },
    "model_best": "Europe",
    "cargoes": 88,
-   "gap_eu_asia": 26.91,
-   "left_usd": 1775775830
+   "gap_eu_asia": 20.077,
+   "left_usd": 1324869987
   },
   {
    "month": "2022-10",
@@ -288,8 +288,8 @@
    },
    "model_best": "Europe",
    "cargoes": 88,
-   "gap_eu_asia": 6.076,
-   "left_usd": 593632005
+   "gap_eu_asia": 11.804,
+   "left_usd": 1153264020
   },
   {
    "month": "2022-11",
@@ -305,8 +305,8 @@
    },
    "model_best": "Europe",
    "cargoes": 88,
-   "gap_eu_asia": 6.511,
-   "left_usd": 477717800
+   "gap_eu_asia": 2.78,
+   "left_usd": 203971046
   },
   {
    "month": "2022-12",
@@ -322,8 +322,8 @@
    },
    "model_best": "Europe",
    "cargoes": 101,
-   "gap_eu_asia": 17.04,
-   "left_usd": 1438032182
+   "gap_eu_asia": 6.878,
+   "left_usd": 580445150
   }
  ],
  "routes_by_date": [
@@ -334,52 +334,57 @@
    "hormuz": "open"
   }
  ],
- "gap_opened": "2022-02",
- "flows_shifted": "2022-02",
+ "gap_opened": "2021-12",
+ "flows_shifted": "2021-12",
  "lag_months": 0,
  "target": "Europe",
- "flow_midpoint": 0.5298,
+ "flow_midpoint": 0.479,
  "tracks": null,
  "why": {
   "lag_months": 0,
-  "gap": 1.6,
-  "gap_total_usd": 518400000,
+  "gap": 2.471,
+  "gap_total_usd": 907351200,
   "estimated": true,
   "reasons": [],
-  "summary": "Possible reasons: the model switched to Europe in 2022-02, and US cargoes followed the same month. Meanwhile cargoes earned about $1.60/MMBtu less than the model's pick. From 2022-02 to 2022-12, about 24% of US cargoes still went elsewhere while Europe paid $16.16/MMBtu more: roughly $9.3 billion left on the table.",
+  "summary": "Possible reasons: the model switched to Europe in 2021-12, and US cargoes followed the same month. Meanwhile cargoes earned about $2.47/MMBtu less than the model's pick. From 2021-12 to 2022-12, about 24% of US cargoes still went elsewhere while Europe paid $9.16/MMBtu more: roughly $8.4 billion left on the table.",
   "left_on_table": {
-   "from": "2022-02",
+   "from": "2021-12",
    "to": "2022-12",
-   "months": 7,
-   "usd": 9287320509,
-   "cargoes_elsewhere": 158,
-   "avg_gap": 16.16,
-   "avg_share_elsewhere": 0.243,
+   "months": 11,
+   "usd": 8427199618,
+   "cargoes_elsewhere": 251,
+   "avg_gap": 9.156,
+   "avg_share_elsewhere": 0.238,
    "by_month": {
-    "2022-02": 487105553,
-    "2022-03": 1454394217,
-    "2022-08": 3060662922,
-    "2022-09": 1775775830,
-    "2022-10": 593632005,
-    "2022-11": 477717800,
-    "2022-12": 1438032182
+    "2021-12": 814672711,
+    "2022-01": 251202254,
+    "2022-03": 601404653,
+    "2022-04": 570818197,
+    "2022-05": 410614974,
+    "2022-07": 898359466,
+    "2022-08": 1617577160,
+    "2022-09": 1324869987,
+    "2022-10": 1153264020,
+    "2022-11": 203971046,
+    "2022-12": 580445150
    },
    "estimated": true,
    "no_hindsight": {
-    "from": "2022-02",
+    "from": "2021-12",
     "to": "2022-12",
-    "months": 11,
-    "usd": 8926359112,
-    "gains_usd": 11976345776,
-    "losses_usd": -3049986664,
+    "months": 13,
+    "usd": 9289294865,
+    "gains_usd": 9289294865,
+    "losses_usd": 0,
     "estimated": true,
     "basis": "futures",
     "method": "Follow the better market on the futures prices known at loading; scored on realised arrival prices.",
-    "strict_usd": 8016015813
+    "strict_usd": 3990290449
    }
   }
  },
- "method": "Model run monthly on average prices; arrival prices are realised averages (perfect foresight). Lag split by a stated rule; all figures are estimates.",
+ "basis": "futures",
+ "method": "Model run monthly on the futures prices known when each cargo loaded (no hindsight). Lag split by a stated rule; all figures are estimates.",
  "sources": [
   "https://www.eia.gov/todayinenergy/detail.php?id=55920"
  ]

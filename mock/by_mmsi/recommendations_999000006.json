@@ -128,5 +128,41 @@
     "beam_m": 46.0,
     "note": "Estimated from ship size (295 m long): modern standard carrier"
   },
-  "contract": null
+  "contract": null,
+  "value_of_waiting": {
+    "best": "Europe",
+    "other": "Asia",
+    "gap": 0.553,
+    "flip_probability": 0.278,
+    "wait_cost_per_day": 0.0401,
+    "horizons": [
+      {
+        "days": 7,
+        "information_value": 0.082,
+        "wait_cost": 0.281,
+        "net_value": -0.199,
+        "net_value_usd": -718001
+      },
+      {
+        "days": 14,
+        "information_value": 0.151,
+        "wait_cost": 0.562,
+        "net_value": -0.411,
+        "net_value_usd": -1479135
+      },
+      {
+        "days": 30,
+        "information_value": 0.244,
+        "wait_cost": 1.204,
+        "net_value": -0.96,
+        "net_value_usd": -3456984
+      }
+    ],
+    "verdict": "Choose now: the Europe lead of $0.55/MMBtu is big enough that waiting costs more than the information is worth.",
+    "samples": 5000,
+    "history_months": 37,
+    "spread_vol_month": 1.496,
+    "estimated": true,
+    "method": "Monte Carlo: 5,000 paths of the JKM-TTF spread built from its real month-on-month changes over the last 3 years (trend removed). Waiting costs charter, boil-off and interest at the model's settings."
+  }
 }
