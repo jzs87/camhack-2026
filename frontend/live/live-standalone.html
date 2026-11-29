@@ -2041,8 +2041,12 @@ const API = (() => {
   // A ship seen heading for Gibraltar: the US Gulf to Mediterranean route, which follows the Suez
   // line into the Med and ends at 28°E, where the model stops these voyages (engine/predict.py).
   const MED_END_LON = 28;
+  // Med-bound: seen by satellite on the Mediterranean route, or seen by AIS at Gibraltar sailing east
+  // (into the Med) towards Europe.
+  const medBound = s => !!s && ((s.satellite && String(s.satellite.route || '').startsWith('Mediterranean'))
+    || (s.region === 'gibraltar' && s.guessed_dest === 'Europe' && s.heading != null && s.heading > 20 && s.heading < 160));
   function medRoute(s) {
-    if (!(s && s.satellite && String(s.satellite.route || '').startsWith('Mediterranean'))) return null;
+    if (!medBound(s)) return null;
     const suez = lines.find(r => r.origin === 'us_gulf' && r.route === 'Suez');
     if (!suez || !suez.waypoints) return null;
     const wp = suez.waypoints, out = [];
@@ -2460,18 +2464,23 @@ const API = (() => {
       curId = 'med';
       if (bestOpt && bestOpt.dest === 'Europe') bestId = 'med';
     }
-    // At sea and told to switch: the green line starts at the ship and joins the best route at its
-    // nearest point, then follows it on (as the model prices it: the rest of the voyage only). The red
-    // current route stays whole, so you can see where the ship came from.
-    const bl = lineFor(bestOpt);
-    if (dv && dv.divert && bl && bl.waypoints && bestId !== 'med' && s.lat != null) {
-      const { i } = nearestWp(bl.waypoints, [s.lat, s.lon]);
-      const join = bl.waypoints[i];
+    // Any ship already at sea: the green line starts at the ship and joins the best route at its
+    // nearest point, then follows it on (as the model prices it: the rest of the voyage only). When the
+    // model says switch, the red current route stays whole, so you can see where the ship came from.
+    // When it agrees, there's just the green line on from the ship (its trail shows where it's been).
+    const bwp = bestId === 'med' ? custom.med : (lineFor(bestOpt) || {}).waypoints;
+    if (dv && bwp && bwp.length && s.lat != null) {
+      const { i } = nearestWp(bwp, [s.lat, s.lon]);
+      // join at the next waypoint if the nearest one is behind the ship
+      const j = i + 1 < bwp.length && nm([s.lat, s.lon], bwp[i + 1]) < nm(bwp[i], bwp[i + 1]) ? i + 1 : i;
+      const join = bwp[j];
       let lon = s.lon;
       while (join[1] - lon > 180) lon += 360;       // keep the first leg short across the -180 seam
       while (lon - join[1] > 180) lon -= 360;
-      custom = { ...(custom || {}), here: [[s.lat, lon], ...bl.waypoints.slice(i)] };
+      const agrees = bestId === curId;
+      custom = { ...(custom || {}), here: [[s.lat, lon], ...bwp.slice(j)] };
       bestId = 'here';
+      if (agrees) curId = null;
     }
     views().forEach(x => x.focus(bestId, curId, { best: C.bestRoute, current: C.disagree }, custom));
   }
