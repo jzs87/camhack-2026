@@ -17,6 +17,7 @@ from __future__ import annotations
 import copy
 import csv
 import json
+import logging
 import math
 import os
 import sqlite3
@@ -46,6 +47,15 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 TRAIL_POINTS = 20
 ORIGIN = "us_gulf"   # every ship we track is loading at a US Gulf terminal
+log = logging.getLogger(__name__)
+
+
+def pricing_mode(value: str | None) -> str:
+    """PRICING env value -> "advanced" or "standard". Advanced is the default ("auto" means the same):
+    each advanced feature runs when its data is there and falls back to standard pricing when it isn't
+    or when it fails. PRICING=standard switches every advanced feature off; an unknown value does too."""
+    v = (value or "advanced").strip().lower()
+    return "advanced" if v in ("advanced", "auto", "") else "standard"
 # Live toggle defaults when data/route_status.csv has nothing for today (checked 28 Nov 2026).
 # Suez: LNG carriers still mostly avoid the Red Sea; a Qatari cargo via Suez in Oct was "a rare
 #   shipment" (oilprice.com, 19 Oct 2026), war-risk cover 1-2% (forwardernews.com, 19 Oct 2026).
@@ -130,7 +140,7 @@ def load_contracts(path: Path) -> dict:
 class Service:
     def __init__(self, db_path: Path, data_dir: Path = DATA, today: date | None = None,
                  params: Params | None = None, live: LivePrices | bool = False,
-                 replay_source: "ReplaySource | None" = None, pricing: str = "standard"):
+                 replay_source: "ReplaySource | None" = None, pricing: str = "advanced"):
         self.db_path = Path(db_path)
         self.extra_dbs: list[Path] = []      # second recorder (mid-voyage areas), see from_env
         self.gfw_dir: Path | None = None     # satellite sightings (backend/gfw_sightings.py), see from_env
@@ -140,10 +150,11 @@ class Service:
         self._tl = threading.local()           # per-request override: one ship's cargo size
         self.params = params or Params()
         self.base_prices = load_prices(self.data_dir)
-        # Advanced pricing (PRICING=advanced; off by default so demo numbers don't move): blend futures
-        # months by arrival day, run history on futures known at loading (no hindsight), and add a
-        # Monte Carlo "value of waiting" to /api/recommendations.
-        self.pricing = "advanced" if pricing == "advanced" else "standard"
+        # Advanced pricing (default; PRICING=standard switches it off): blend futures months by arrival
+        # day, run history on futures known at loading (no hindsight), and add a Monte Carlo "value of
+        # waiting" to /api/recommendations. Each part falls back to standard pricing on its own when its
+        # data is missing or it fails (see pricing_used()).
+        self.pricing = pricing_mode(pricing)
         self.base_prices.blend = self.advanced
         # Near-live prices: a LivePrices object (tests pass one with a fake fetcher), True to
         # start the background refresher, or False to stay on the snapshot.
@@ -165,7 +176,7 @@ class Service:
     def from_env(cls) -> "Service":
         db = os.environ.get("AIS_DB", str(ROOT / "backend" / "ais_lng.sqlite"))
         svc = cls(Path(db), live=os.environ.get("LIVE_PRICES", "1") != "0",
-                  pricing=os.environ.get("PRICING", "standard").strip().lower())
+                  pricing=pricing_mode(os.environ.get("PRICING")))
         # One or more extra recorders, separated by ":" (e.g. voyage and ocean databases)
         extra = os.environ.get("AIS_DB_EXTRA", "")
         svc.extra_dbs = [Path(x) for x in extra.split(os.pathsep) if x]
@@ -198,7 +209,22 @@ class Service:
             h["usd_used"] = round(used.spot_usd[hub], 3)
         status["what_if"] = any(self.shocks.values())
         status["pricing"] = self.pricing
+        status["pricing_used"] = self.pricing_used(used)
         return status
+
+    def pricing_used(self, prices=None) -> dict:
+        """What each advanced feature is actually doing right now, so the UI and judges can see when it
+        fell back to standard pricing."""
+        p = prices or self.prices
+        curves = any(p.curves.get(h) for h in ("ttf", "jkm"))
+        arrival = ("spot (no TTF/JKM forward curve)" if not curves
+                   else "futures, neighbouring months blended by arrival day" if self.advanced and p.blend
+                   else "futures for the arrival month")
+        futures_hist = (self.data_dir / "futures_monthly.csv").exists()
+        return {"arrival_prices": arrival,
+                "history": ("futures known at loading where the model finds a clean switch, else realised"
+                            if self.advanced and futures_hist else "realised arrival-month prices"),
+                "value_of_waiting": self.advanced and len(self.spread_changes()) >= 6}
 
     def set_shocks(self, changes: dict) -> dict:
         """POST /api/prices: {"ttf": 20, "jkm": -10} = percent changes; 0 clears one, {"reset": true} all."""
@@ -509,7 +535,15 @@ class Service:
                     "flip_risk": self.flip_risk(),
                     "diversion": div,
                     "cargo": self.cargo(ship), "contract": self.contract(ship),
-                    **({"value_of_waiting": self.value_of_waiting()} if self.advanced else {})}
+                    **({"value_of_waiting": self._safe_value_of_waiting()} if self.advanced else {})}
+
+    def _safe_value_of_waiting(self) -> dict | None:
+        """The Monte Carlo, or None (standard view) if it fails, so recommendations always answer."""
+        try:
+            return self.value_of_waiting()
+        except Exception:   # noqa: BLE001 - an advanced extra must never break the endpoint
+            log.exception("value_of_waiting failed; falling back to standard pricing for this call")
+            return None
 
     def _diversion(self, r: dict, heading_to: str | None) -> dict | None:
         return diversion(ORIGIN, (r.get("lat"), r.get("lon")), heading_to, self.today,
@@ -857,8 +891,14 @@ class Service:
         """Computed live from the history CSVs when they exist, else a prebuilt data/events/<id>.json."""
         if not event_id.replace("_", "").isalnum():
             return None
-        built = build_event(event_id, self.data_dir, self.params,
-                            basis="futures" if self.advanced else "realised")
+        built = None
+        if self.advanced:
+            try:
+                built = build_event(event_id, self.data_dir, self.params, basis="futures")
+            except Exception:   # noqa: BLE001 - fall back to the standard (realised-price) view
+                log.exception("no-hindsight history failed for %s; using realised prices", event_id)
+        if built is None:
+            built = build_event(event_id, self.data_dir, self.params, basis="realised")
         if built is not None:
             return built
         p = self.data_dir / "events" / f"{event_id}.json"

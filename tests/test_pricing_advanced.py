@@ -1,10 +1,10 @@
-"""Advanced pricing (PRICING=advanced): off by default, so the standard numbers must not move."""
+"""Advanced pricing: on by default, each part falling back to standard pricing; PRICING=standard turns it off."""
 import random
 from datetime import date
 
 import pytest
 
-from backend.service import DATA, Service
+from backend.service import DATA, Service, pricing_mode
 from engine.events import build_event
 from engine.netback import Params, evaluate
 from engine.prices import SnapshotPrices
@@ -90,19 +90,65 @@ def test_wait_cost_uses_model_settings():
                               + 28.0 * p.cost_of_capital / 365)
 
 
-def test_service_default_is_standard(tmp_path):
+def test_service_default_is_advanced(tmp_path):
     s = Service(tmp_path / "none.sqlite", today=DAY)
-    assert s.pricing == "standard" and s.base_prices.blend is False
+    assert s.pricing == "advanced" and s.base_prices.blend is True
+    assert "value_of_waiting" in s.recommendations(1)
+    status = s.price_status()
+    assert status["pricing"] == "advanced"
+    assert set(status["pricing_used"]) == {"arrival_prices", "history", "value_of_waiting"}
+
+
+def test_pricing_mode_values():
+    assert pricing_mode(None) == pricing_mode("") == pricing_mode("auto") == "advanced"
+    assert pricing_mode(" Advanced ") == "advanced"
+    assert pricing_mode("standard") == pricing_mode("nonsense") == "standard"
+
+
+def test_service_standard_switch(tmp_path):
+    s = Service(tmp_path / "none.sqlite", today=DAY, pricing="standard")
+    assert not s.advanced and s.base_prices.blend is False
     assert "value_of_waiting" not in s.recommendations(1)
-    assert s.price_status()["pricing"] == "standard"
-
-
-def test_service_advanced_switch(tmp_path):
-    s = Service(tmp_path / "none.sqlite", today=DAY, pricing="advanced")
-    assert s.advanced and s.base_prices.blend is True
-    rec = s.recommendations(1)
-    assert "value_of_waiting" in rec
+    used = s.price_status()["pricing_used"]
+    assert used["value_of_waiting"] is False and used["history"].startswith("realised")
     assert Service(tmp_path / "none.sqlite", today=DAY, pricing="nonsense").pricing == "standard"
+
+
+def test_no_curves_falls_back_to_spot_with_advanced_on(tmp_path):
+    """Advanced pricing with no forward curve gives exactly the standard numbers."""
+    flat = SnapshotPrices({"hh": 3.0, "ttf": 28.0, "jkm": 28.4})
+    blended = SnapshotPrices({"hh": 3.0, "ttf": 28.0, "jkm": 28.4}, blend=True)
+    states = {"panama": "restricted", "suez": "restricted", "hormuz": "restricted"}
+    a = [o.netback for o in evaluate("us_gulf", DAY, states, flat)]
+    b = [o.netback for o in evaluate("us_gulf", DAY, states, blended)]
+    assert a == b
+
+
+def test_malformed_curve_falls_back_to_plain_month():
+    p = SnapshotPrices({"hh": 3.0, "ttf": 10.0, "jkm": 10.0},
+                       {"ttf": {"2026-12": 10.0, "2027-01": "bad"}}, blend=True)
+    assert p.arrival("ttf", date(2026, 12, 30), DAY).price == 10.0
+
+
+def test_value_of_waiting_failure_falls_back(tmp_path, monkeypatch):
+    s = Service(tmp_path / "none.sqlite", today=DAY)
+    monkeypatch.setattr(s, "value_of_waiting", lambda: 1 / 0)
+    rec = s.recommendations(1)
+    assert rec["value_of_waiting"] is None and rec["netbacks"]
+
+
+def test_history_failure_falls_back_to_realised(tmp_path, monkeypatch):
+    import backend.service as svc_mod
+    real = svc_mod.build_event
+
+    def flaky(event_id, data_dir, params=None, basis="realised"):
+        if basis == "futures":
+            raise RuntimeError("futures data broken")
+        return real(event_id, data_dir, params, basis=basis)
+
+    monkeypatch.setattr(svc_mod, "build_event", flaky)
+    ev = Service(tmp_path / "none.sqlite", today=DAY).event("2022")
+    assert ev is not None and ev.get("basis", "realised") == "realised"
 
 
 @pytest.mark.skipif(not (DATA / "futures_monthly.csv").exists(), reason="needs real futures history")

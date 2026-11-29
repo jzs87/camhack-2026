@@ -71,7 +71,10 @@ class SnapshotPrices:
             return _derived(hub, lambda b: self.arrival(b, arrival_day, load_day))
         curve = self.curves.get(hub, {})
         if self.blend:
-            q = self._blended(hub, curve, arrival_day)
+            try:
+                q = self._blended(hub, curve, arrival_day)
+            except (KeyError, ValueError, TypeError, ZeroDivisionError):
+                q = None          # a malformed curve: fall back to the plain month below
             if q is not None:
                 return q
         key = month_key(arrival_day)
