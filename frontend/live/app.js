@@ -338,6 +338,10 @@
     const out = [];
     const choices = threeChoices(s);
     if (choices) out.push(choices);
+    const sc = recs.switch_clause;
+    if (sc) out.push(`<div class="xclause"><h3>Switch clause on this cargo <small>what the freedom to switch is worth</small></h3>
+      <p>If this cargo's contract let it switch from <b class="${destCls(sc.fixed)}">${esc(sc.fixed)}</b> to <b class="${destCls(sc.switch_to)}">${esc(sc.switch_to)}</b>, that right is worth about <b>${money(sc.calm_usd)}</b> today${sc.with_crises_usd > sc.calm_usd * 1.05 ? `, or <b>${money(sc.with_crises_usd)}</b> if prices swing like 2022` : ''}.</p>
+      <p class="fine">${sc.use_now_usd > 0 ? `Using it now would add ${money(sc.use_now_usd)}; the rest` : `Switching now wouldn't pay; the value`} is the chance the price gap moves its way in the ${Math.round(sc.days_left)} days before it arrives. Priced on this ship's own cargo and position, from real past moves in the gap. Estimate.</p></div>`);
     const d = recs.diversion;
     if (!choices && d && d.divert && d.gain_usd != null)
       out.push(`<p class="xline"><b>Turn now?</b> Switching to <b class="${destCls(d.best_dest)}">${esc(d.best_dest)}</b>${d.best_route && d.best_route !== 'Direct' ? ' via ' + esc(d.best_route) : ''} from here: <b class="pos">+${money(d.gain_usd)}</b> <span class="muted">(remaining voyage only; estimate)</span></p>`);
