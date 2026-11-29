@@ -722,6 +722,8 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
 .howprice ol { margin: 8px 0 6px; padding-left: 20px; font-size: 13px; line-height: 1.45; }
 .howprice li { margin: 0 0 6px; }
 .howprice p { margin: 4px 0 0; font-size: 12px; }
+body:not([data-pricing="advanced"]) .adv-only { display: none; }
+body[data-pricing="advanced"] .std-only { display: none; }
 </style>
 </head>
 <body>
@@ -780,14 +782,16 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
         <ul class="ships" id="shipsUs"></ul>
       </section>
       <details class="sec moresec howprice">
-        <summary>How we price a cargo and pick the route</summary>
+        <summary>How we price a cargo and pick the route<span class="adv-only"> (advanced pricing)</span></summary>
         <ol>
           <li><b>Buy.</b> US gas costs 1.15 &times; Henry Hub, the usual US export contract price.</li>
           <li><b>Sell.</b> Europe at TTF minus $0.58 (the ex-ship discount); Asia at JKM, already a delivered price. Egypt (TTF + $1.50) and South Asia (JKM &minus; $0.38) are estimates, and count only for ships already heading there, because they buy by tender.</li>
-          <li><b>When it lands.</b> We use futures for the month the cargo arrives, not today's price, because that is when it is sold.</li>
+          <li><b>When it lands.</b> <span class="std-only">We use futures for the month the cargo arrives, not today's price, because that is when it is sold.</span><span class="adv-only">We use futures for the day the cargo arrives, not today's price, because that is when it is sold. Each monthly contract counts as the price in mid-month, and days in between blend the two nearest months, so a ship landing on 30 December is priced mostly on January.</span></li>
           <li><b>Ship it.</b> For every route (direct, Panama, Suez, Cape) and every speed from 14 to 19.5 knots we add up: ship hire ($31k a day, there and back), fuel for the empty trip home, gas that boils off on the way (0.1% a day), port fees, canal tolls, queues or auction slots at restricted chokepoints, war-risk insurance, and interest on the money tied up.</li>
           <li><b>Pick.</b> Profit = sale &minus; gas cost &minus; shipping, for this ship's cargo (sized from its length and width). The best route is the one with the most profit; closed routes are left out. Change a chokepoint above and every ship is re-priced.</li>
           <li><b>Ships already at sea</b> are re-priced from where they are now, for the rest of the voyage only.</li>
+          <li class="adv-only"><b>Price risk.</b> The Europe&ndash;Asia gap keeps moving after a cargo loads. We replay real month-to-month moves in the JKM&ndash;TTF gap from the last three years (5,000 random paths) to estimate the chance the other destination pays more by arrival, and whether waiting 7, 14 or 30 days before choosing would pay once ship hire, boil-off and interest are counted.</li>
+          <li class="adv-only"><b>No hindsight in the replays.</b> The 2022 and 2026 views use only the futures prices known when each cargo loaded. If on those prices the model never switches destination cleanly (as in 2026), the view falls back to actual monthly prices, with hindsight, and says so.</li>
         </ol>
         <p class="muted">All figures are estimates from public prices and sources.</p>
       </details>
@@ -2019,6 +2023,8 @@ const API = (() => {
   /* ---------- ships ---------- */
   // What the model thinks of where a ship is heading.
   function verdict(s) {
+    if (s.origin_unknown)
+      return { key: 'outside', label: 'Origin unknown', note: `Near an Asian LNG import hub${s.declared_dest ? ` (AIS: "${s.declared_dest}")` : ''}. We can't tell where this cargo loaded, so the model doesn't judge it` };
     if (s.region === 'hormuz' || s.best_dest == null)
       return { key: 'outside', label: 'Outside the US model', note: s.region === 'hormuz' ? 'Qatari cargo near Hormuz: the model prices US cargoes only' : 'The model has no pick for this ship' };
     if (!s.guessed_dest)
@@ -2032,7 +2038,9 @@ const API = (() => {
   // Where a ship is: the backend's region (the AIS watch areas in backend/ais_lng_test.py REGIONS).
   const REGION_NAMES = { us_gulf: 'US Gulf', panama: 'Panama Canal', hormuz: 'Strait of Hormuz',
     florida: 'Florida Strait', yucatan: 'Yucatán Channel', gibraltar: 'Strait of Gibraltar',
-    channel: 'English Channel', cape: 'Cape of Good Hope' };
+    channel: 'English Channel', cape: 'Cape of Good Hope',
+    singapore: 'Singapore Strait', tokyo_bay: 'Tokyo Bay', osaka_bay: 'Osaka Bay', korea_south: 'South Korea',
+    korea_west: 'Pyeongtaek / Incheon', taiwan: 'Taiwan', shanghai: 'Shanghai / Zhoushan' };
   const where = s => s.position === 'predicted' ? 'Seen by satellite' : s.position === 'estimated' ? 'Out of AIS range'
     : REGION_NAMES[s.region] || (s.region ? String(s.region).replace(/_/g, ' ') : 'At sea');
   // "predicted": out at sea, seen by satellite ~4 days ago (Global Fishing Watch) and moved on along its route
@@ -2269,7 +2277,7 @@ const API = (() => {
     const v = verdict(s);
     // Qatari cargoes near Hormuz are outside the US model: the backend's netbacks for them are
     // US Gulf numbers, so they aren't shown.
-    const nb = s.region === 'hormuz' ? [] : recs && recs.mmsi === s.mmsi ? (recs.netbacks || []) : null;
+    const nb = s.region === 'hormuz' || s.origin_unknown ? [] : recs && recs.mmsi === s.mmsi ? (recs.netbacks || []) : null;
     const best = nb && nb[0];
     // Profit per cargo in $ (profit_usd from the backend) is the headline number: simpler for an
     // audience than $/MMBtu. Older backends without it fall back to netback in $/MMBtu.
@@ -2282,7 +2290,7 @@ const API = (() => {
                             return (d > 0 ? '+' : '') + (hasProfit ? money(d) : d.toFixed(2)); };
     let table;
     if (nb === null) table = '<p class="muted">Loading…</p>';
-    else if (!nb.length) table = `<p class="muted">${s.region === 'hormuz' ? 'No profit figures: this is a Qatari cargo, and the model covers US cargoes only.' : 'No open route to a market the model prices.'}</p>`;
+    else if (!nb.length) table = `<p class="muted">${s.region === 'hormuz' ? 'No profit figures: this is a Qatari cargo, and the model covers US cargoes only.' : s.origin_unknown ? 'No profit figures: we can\'t tell where this cargo loaded, and the model covers US cargoes only.' : 'No open route to a market the model prices.'}</p>`;
     else {
       // one plain sentence first: what the ship is doing costs (or not) against the model's pick
       const mine = s.guessed_dest && nb.find(n => n.dest === s.guessed_dest);
@@ -2450,6 +2458,8 @@ const API = (() => {
   const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
 
   function renderPrices(p) {
+    // which pricing the API runs (PRICING=advanced or standard): the "How we price" section follows it
+    document.body.dataset.pricing = p && p.pricing === 'advanced' ? 'advanced' : 'standard';
     const el = document.getElementById('prices');
     const items = HUBS.map(([k, name, cls]) => {
       const h = p.hubs && p.hubs[k];

@@ -554,6 +554,8 @@
   const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
 
   function renderPrices(p) {
+    // which pricing the API runs (PRICING=advanced or standard): the "How we price" section follows it
+    document.body.dataset.pricing = p && p.pricing === 'advanced' ? 'advanced' : 'standard';
     const el = document.getElementById('prices');
     const items = HUBS.map(([k, name, cls]) => {
       const h = p.hubs && p.hubs[k];
