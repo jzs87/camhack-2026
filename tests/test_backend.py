@@ -477,5 +477,7 @@ def test_futures_known_prices_use_loading_month_futures(tmp_path):
     load, arr = date(2022, 3, 15), date(2022, 4, 20)
     assert p.arrival("hh", arr, load).price == 4.5
     assert round(p.arrival("ttf", arr, load).price, 6) == 10.0      # 34.12 EUR/MWh at 1.0 = $10/MMBtu
-    assert p.arrival("jkm", arr, load).price == 25.0                 # close before loading, not 40
+    assert p.arrival("jkm", arr, load).price == 40.0                 # loading-month close
+    strict = FuturesKnownPrices(rows, FuturesKnownPrices.load_futures(f), strict=True)
+    assert strict.arrival("jkm", arr, load).price == 25.0            # close before loading
     assert p.spot("hh", load).price == 4.0

@@ -328,8 +328,9 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
         return None
 
     fut_path = data_dir / "futures_monthly.csv"
-    fprices = (FuturesKnownPrices(prices.rows, FuturesKnownPrices.load_futures(fut_path))
-               if fut_path.exists() else None)
+    futs = FuturesKnownPrices.load_futures(fut_path) if fut_path.exists() else None
+    fprices = FuturesKnownPrices(prices.rows, futs) if futs else None
+    sprices = FuturesKnownPrices(prices.rows, futs, strict=True) if futs else None
     rows = []
     for m in months:
         mm = model_month(m, prices, status, params)
@@ -339,7 +340,8 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
                      "jkm": round(q["jkm"].price, 3), "jkm_estimated": q["jkm"].estimate,
                      "flows": shares(fl), "model_best": mm["best"], "netback": mm["netback"],
                      "netback_spot": mm["netback_spot"],
-                     **({"netback_fut": model_month(m, fprices, status, params)["netback"]} if fprices else {}),
+                     **({"netback_fut": model_month(m, fprices, status, params)["netback"],
+                         "netback_fut_strict": model_month(m, sprices, status, params)["netback"]} if fprices else {}),
                      "states": mm["states"], "cargoes": fl["cargoes"] if fl else None,
                      "spot_share": fl["spot_share"] if fl else None})
 
@@ -359,6 +361,10 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
     if lot:
         lot["no_hindsight"] = (fprices and no_hindsight(arows, gap_opened, lot["to"], params, "netback_fut")) \
             or no_hindsight(arows, gap_opened, lot["to"], params)
+        strict = fprices and no_hindsight(arows, gap_opened, lot["to"], params, "netback_fut_strict")
+        if lot["no_hindsight"] and strict:
+            # same rule with JKM from the month before loading: nothing seen after loading began
+            lot["no_hindsight"]["strict_usd"] = strict["usd"]
     if lot and lot["usd"] > 0:
         why["summary"] += (f" From {lot['from']} to {lot['to']}, about {lot['avg_share_elsewhere']:.0%} of US cargoes "
                            f"still went elsewhere while {target} paid ${lot['avg_gap']:.2f}/MMBtu more: roughly "
