@@ -42,3 +42,10 @@ def test_range_brackets_the_mean_and_ex_2022():
     lo, hi = r["range_90_usd"]
     assert lo <= r["fair_premium_usd"] <= hi
     assert r["ex_2022_usd"] == 0          # only 2023-01 left, where the rule doesn't switch
+
+
+def test_forward_uses_real_moves():
+    from engine.contract import _forward
+    gaps = [0.0, 1.0] * 10 + [0.0]              # gap flips between 0 and 1 each month
+    assert _forward(gaps, 0.0, 1) == 0.5         # half the 1-month moves are +1, half -1
+    assert _forward(gaps, 0.0, 2) == 0.0         # every 2-month move is zero

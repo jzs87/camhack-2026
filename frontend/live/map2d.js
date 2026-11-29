@@ -234,7 +234,7 @@ const Flat = (() => {
         }
         const icon = L.divIcon({
           className: '', iconSize: [0, 0],
-          html: `<button type="button" class="g-ship${sh.selected ? ' sel' : ''}${sh.estimated ? ' est' : ''}" style="--c:${sh.color};--hd:${sh.heading || 0}deg;--fx:${Math.sin((sh.heading || 0) * Math.PI / 180) > 0 ? -1 : 1}" aria-label="${esc(sh.title || sh.name)}" title="${esc(sh.title || sh.name)}">${HULL}</button><span class="ship-name${sh.selected ? ' sel' : ''}${sh.quiet ? ' quiet' : ''}">${esc(sh.name)}${sh.sub ? '<small>' + esc(sh.sub) + '</small>' : ''}</span>`,
+          html: `<button type="button" class="g-ship${sh.selected ? ' sel' : ''}${sh.estimated ? ' est' : ''}" style="--c:${sh.color};--sz:${sh.size || 1};--hd:${sh.heading || 0}deg;--fx:${Math.sin((sh.heading || 0) * Math.PI / 180) > 0 ? -1 : 1}" aria-label="${esc(sh.title || sh.name)}" title="${esc(sh.title || sh.name)}">${HULL}</button><span class="ship-name${sh.selected ? ' sel' : ''}${sh.quiet ? ' quiet' : ''}">${esc(sh.name)}${sh.sub ? '<small>' + esc(sh.sub) + '</small>' : ''}</span>`,
         });
         const m = L.marker([sh.lat, sh.lon + off], { icon, keyboard: false, zIndexOffset: sh.selected ? 1000 : 0,
                                                      ...(sh.selected ? { pane: 'selship' } : {}) }).addTo(shipLayer);
