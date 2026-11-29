@@ -169,7 +169,7 @@ class Service:
     def from_env(cls) -> "Service":
         db = os.environ.get("AIS_DB", str(ROOT / "backend" / "ais_lng.sqlite"))
         svc = cls(Path(db), live=os.environ.get("LIVE_PRICES", "1") != "0",
-                  pricing=os.environ.get("PRICING", "standard").strip().lower())
+                  pricing=os.environ.get("PRICING", "advanced").strip().lower())   # PRICING=standard turns it off
         # One or more extra recorders, separated by ":" (e.g. voyage and ocean databases)
         extra = os.environ.get("AIS_DB_EXTRA", "")
         svc.extra_dbs = [Path(x) for x in extra.split(os.pathsep) if x]

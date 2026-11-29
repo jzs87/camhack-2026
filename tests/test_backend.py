@@ -590,7 +590,8 @@ def test_offline_2022_replay_is_real_not_placeholder():
     ev = json.loads((Path(__file__).resolve().parent.parent / "mock" / "event_2022.json").read_text())
     assert ev.get("sources"), "mock/event_2022.json lost its sources: was it overwritten with placeholders?"
     total = sum(m.get("left_usd") or 0 for m in ev["months"]) / 1e9
-    assert 8.5 < total < 10.0, f"2022 profit missed is {total:.2f}bn, expected about 9.3bn"
+    # about 8.4bn on futures known at loading (advanced pricing, the default), 9.3bn with hindsight
+    assert 8.0 < total < 10.0, f"2022 profit missed is {total:.2f}bn, expected about 8.4bn (or 9.3bn standard)"
     src = (Path(__file__).resolve().parent.parent / "mock" / "make_mocks.py").read_text()
     assert "event_2022.json" not in src.split('"""', 2)[-1], "make_mocks must not write the 2022 replay"
 

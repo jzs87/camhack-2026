@@ -122,3 +122,19 @@ def test_history_basis_never_leaves_an_empty_event():
         assert ev["gap_opened"] or ev.get("basis_note")
         if ev["basis"] == "realised":
             assert "hindsight" in ev["basis_note"]
+
+
+def test_api_runs_advanced_unless_told_otherwise(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIS_DB", str(tmp_path / "none.sqlite"))
+    monkeypatch.setenv("LIVE_PRICES", "0")
+    monkeypatch.delenv("PRICING", raising=False)
+    assert Service.from_env().pricing == "advanced"          # the default since 29 Nov
+    monkeypatch.setenv("PRICING", "standard")
+    assert Service.from_env().pricing == "standard"
+
+
+def test_offline_history_files_match_the_live_default():
+    import json
+    for eid in ("2022", "2026"):
+        f = json.loads((DATA.parent / "mock" / f"event_{eid}.json").read_text())
+        assert f == json.loads(json.dumps(build_event(eid, DATA, basis="futures")))

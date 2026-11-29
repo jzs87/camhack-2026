@@ -16,7 +16,7 @@
    },
    "model_best": "Asia",
    "cargoes": 164,
-   "gap_eu_asia": -1.874,
+   "gap_eu_asia": -1.814,
    "left_usd": 0
   },
   {
@@ -50,7 +50,7 @@
    },
    "model_best": "Asia",
    "cargoes": 149,
-   "gap_eu_asia": -1.969,
+   "gap_eu_asia": -1.91,
    "left_usd": 0
   },
   {
@@ -169,8 +169,8 @@
    },
    "model_best": "Asia",
    "cargoes": 160,
-   "gap_eu_asia": -6.361,
-   "left_usd": 2015164800
+   "gap_eu_asia": -6.294,
+   "left_usd": 1993939200
   },
   {
    "month": "2026-10",
@@ -229,14 +229,14 @@
   "gap_total_usd": 816004800,
   "estimated": true,
   "reasons": [],
-  "summary": "Possible reasons: the model switched to Asia in 2026-04, and US cargoes followed the same month. Meanwhile cargoes earned about $1.45/MMBtu less than the model's pick. From 2026-04 to 2026-09, about 47% of US cargoes still went elsewhere while Asia paid $5.93/MMBtu more: roughly $9.4 billion left on the table.",
+  "summary": "Possible reasons: the model switched to Asia in 2026-04, and US cargoes followed the same month. Meanwhile cargoes earned about $1.45/MMBtu less than the model's pick. From 2026-04 to 2026-09, about 47% of US cargoes still went elsewhere while Asia paid $5.92/MMBtu more: roughly $9.3 billion left on the table.",
   "left_on_table": {
    "from": "2026-04",
    "to": "2026-09",
    "months": 6,
-   "usd": 9365080150,
+   "usd": 9343854550,
    "cargoes_elsewhere": 440,
-   "avg_gap": 5.933,
+   "avg_gap": 5.922,
    "avg_share_elsewhere": 0.471,
    "by_month": {
     "2026-04": 692991936,
@@ -244,27 +244,29 @@
     "2026-06": 1324139387,
     "2026-07": 1341917785,
     "2026-08": 2959123550,
-    "2026-09": 2015164800
+    "2026-09": 1993939200
    },
    "estimated": true,
    "no_hindsight": {
     "from": "2026-04",
     "to": "2026-09",
     "months": 6,
-    "usd": 6266123081,
+    "usd": 6277538595,
     "gains_usd": 7349915350,
-    "losses_usd": -1083792269,
+    "losses_usd": -1072376755,
     "estimated": true,
     "basis": "futures",
     "method": "Follow the better market on the futures prices known at loading; scored on realised arrival prices.",
-    "strict_usd": -1100348433
+    "strict_usd": -1088932919
    }
   }
  },
+ "basis": "realised",
  "method": "Model run monthly on average prices; arrival prices are realised averages (perfect foresight). Lag split by a stated rule; all figures are estimates.",
  "sources": [
   "https://www.lloydslist.com/LL1156506/LNG-shipping-spot-rates-post-record-rise-as-war-fallout-mounts",
   "https://www.energy.gov/node/4861022",
   "https://en.wikipedia.org/wiki/2026_Strait_of_Hormuz_campaign"
- ]
+ ],
+ "basis_note": "On the futures prices known when cargoes loaded, the model never switches destination cleanly in this period, so this view uses realised prices (with hindsight)."
 }

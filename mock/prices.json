@@ -63,5 +63,6 @@
   },
   "curves_note": null,
   "what_if": false,
-  "pricing": "standard"
+  "pricing": "advanced",
+  "routes_what_if": false
 }
