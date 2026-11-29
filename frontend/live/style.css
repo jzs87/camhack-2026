@@ -115,12 +115,13 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
 /* top-down LNG carrier: shaded coloured hull, deck with pipe runs, four glossy tank domes, white
    superstructure with bridge windows and funnel at the stern, a foam wake */
 .g-ship .hull .h { fill: var(--c); stroke: rgba(4,16,26,.85); stroke-width: .55; }
-.g-ship .hull .d { fill: #fff; opacity: .12; stroke: #fff; stroke-width: .3; stroke-opacity: .5; }
-.g-ship .hull .p { fill: #04101a; opacity: .35; }
-.g-ship .hull .t { fill: url(#lngDome); stroke: rgba(4,16,26,.45); stroke-width: .35; }
-.g-ship .hull .s { fill: #f3f7f8; stroke: rgba(4,16,26,.6); stroke-width: .4; }
-.g-ship .hull .g { fill: #f3f7f8; stroke: rgba(4,16,26,.5); stroke-width: .3; }
-.g-ship .hull .f { fill: var(--c); stroke: #04101a; stroke-width: .35; }
+.g-ship .hull .d { fill: #000; opacity: .14; }
+.g-ship .hull .p { fill: #04101a; opacity: .4; }
+.g-ship .hull .t { fill: color-mix(in srgb, var(--c) 35%, #6b7d84); stroke: color-mix(in srgb, var(--c) 60%, #04101a); stroke-width: .4; }
+.g-ship .hull .hl { fill: #fff; opacity: .14; }
+.g-ship .hull .s { fill: color-mix(in srgb, var(--c) 25%, #9fb0b7); stroke: rgba(4,16,26,.6); stroke-width: .35; }
+.g-ship .hull .g { fill: color-mix(in srgb, var(--c) 25%, #9fb0b7); stroke: rgba(4,16,26,.5); stroke-width: .3; }
+.g-ship .hull .f { fill: #0b1a22; }
 .g-ship.sel::after { content: ""; position: absolute; inset: calc(-4px - 3px * var(--s)); border: 2.5px solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 3px rgba(10,24,33,.7), 0 0 14px var(--c); }
 .g-ship.sel::before { content: ""; position: absolute; inset: calc(-4px - 3px * var(--s)); border: 2px solid var(--c); border-radius: 50%; animation: selpulse 1.6s ease-out infinite; pointer-events: none; }
 @keyframes selpulse { from { transform: scale(1); opacity: .9; } to { transform: scale(2.4); opacity: 0; } }
@@ -167,8 +168,8 @@ ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .tag-div { color: var(--bg); background: var(--agree); }
 /* estimated position: hollow, faded hull and a second label line */
 .g-ship.est .hull { filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)); }
-.g-ship.est .hull .h { fill: color-mix(in srgb, var(--c) 70%, #0a1821); stroke: var(--c); stroke-width: .6; stroke-dasharray: 1.6 1; }
-.g-ship.est .hull .t { opacity: .8; }
+.g-ship.est .hull .h { fill: color-mix(in srgb, var(--c) 70%, #0a1821); stroke: var(--c); stroke-width: .5; }
+.g-ship.est .hull .t, .g-ship.est .hull .hl { opacity: .75; }
 .g-ship.est .hull .w { opacity: .4; }
 .g-ship.est { opacity: .8; transform-origin: center; }
 .g-ship.est:hover, .g-ship.est.sel { opacity: 1; }
