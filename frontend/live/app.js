@@ -67,6 +67,25 @@
 
   // The route line for a netback row: US Gulf routes, matched by destination and route.
   const lineFor = n => n && lines.find(r => r.origin === 'us_gulf' && r.dest === n.dest && r.route === n.route);
+  // A ship seen heading for Gibraltar: the US Gulf to Mediterranean route, which follows the Suez
+  // line into the Med and ends at 28°E, where the model stops these voyages (engine/predict.py).
+  const MED_END_LON = 28;
+  function medRoute(s) {
+    if (!(s && s.satellite && String(s.satellite.route || '').startsWith('Mediterranean'))) return null;
+    const suez = lines.find(r => r.origin === 'us_gulf' && r.route === 'Suez');
+    if (!suez || !suez.waypoints) return null;
+    const wp = suez.waypoints, out = [];
+    for (let i = 0; i < wp.length; i++) {
+      const [la, lo] = wp[i];
+      if (i && lo >= MED_END_LON && wp[i - 1][1] < MED_END_LON && wp[i - 1][1] > -10) {
+        const [la0, lo0] = wp[i - 1], t = (MED_END_LON - lo0) / (lo - lo0);
+        out.push([la0 + t * (la - la0), MED_END_LON]);
+        return out;
+      }
+      out.push([la, lo]);
+    }
+    return null;
+  }
 
   /* ---------- places ---------- */
   function drawPlaces() {
@@ -396,7 +415,7 @@
           ? `about ${Math.round(recs.cargo.m3 / 1000)},000 m³ <span class="muted">(${esc(recs.cargo.estimated ? 'estimated from ship size: ' + recs.cargo.class : 'standard size: ship size not known')})</span>`
           : s.cargo_m3 ? `about ${Math.round(s.cargo_m3 / 1000)},000 m³` : '—'}</dd></div>
         <div class="wide"><dt>Charter</dt><dd>${s.contract ? `<b>${esc(s.contract.charterer)}</b>. ${esc(s.contract.about)}. <a href="${esc(s.contract.source)}" target="_blank" rel="noopener">source</a>` : '<span class="muted">No public source names a charterer for this ship.</span>'}</dd></div>
-        <div class="wide"><dt>Position</dt><dd>${isPredicted(s) ? `<span class="tag-est">predicted</span> ${esc(lastSeen(s).replace('last seen', 'Seen by satellite'))} (Global Fishing Watch, satellite and shore AIS). It was on the US route to ${esc(s.guessed_dest)}${s.satellite && s.satellite.route ? ` (${esc(s.satellite.route === 'Direct' ? 'direct' : 'via ' + s.satellite.route)})` : ''}, so we moved it on at ${s.satellite ? esc(s.satellite.speed_kn) : '?'} kn to where it should be now, give or take ${s.satellite ? esc(s.satellite.uncertainty_nm) : '?'} nm. Its destination comes from that route${s.satellite && s.satellite.route && s.satellite.route.startsWith('Mediterranean') ? ': heading for Gibraltar, so most likely Mediterranean Europe, since US cargoes to Asia avoid the restricted Suez route' : ''}. Its cargo is the standard size, because the satellite data only estimates ship length` : isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}. Since then we think it has moved ${esc(movedText(s))} along its route: the dotted line runs from its last real position (hollow circle) to the ship` : 'Reported by AIS'}</dd></div>
+        <div class="wide"><dt>Position</dt><dd>${isPredicted(s) ? `<span class="tag-est">predicted</span> ${esc(lastSeen(s).replace('last seen', 'Seen by satellite'))} (Global Fishing Watch, satellite and shore AIS). It was on the US route to ${esc(s.guessed_dest)}${s.satellite && s.satellite.route ? ` (${esc(s.satellite.route === 'Direct' ? 'direct' : 'via ' + s.satellite.route)})` : ''}, so we moved it on at ${s.satellite ? esc(s.satellite.speed_kn) : '?'} kn to where it should be now, give or take ${s.satellite ? esc(s.satellite.uncertainty_nm) : '?'} nm. Its destination comes from that route${s.satellite && s.satellite.route && s.satellite.route.startsWith('Mediterranean') ? ': heading for Gibraltar, so most likely Mediterranean Europe, since US cargoes to Asia avoid the restricted Suez route. The map shows that Mediterranean route; the model prices it at the Europe (TTF) hub, like every Europe cargo' : ''}. Its cargo is the standard size, because the satellite data only estimates ship length` : isEstimated(s) ? `<span class="tag-est">estimated</span> ${esc(lastSeen(s))}. Since then we think it has moved ${esc(movedText(s))} along its route: the dotted line runs from its last real position (hollow circle) to the ship` : 'Reported by AIS'}</dd></div>
       </dl>
       ${flipLine(s)}
       <p class="aisdest"><span>Destination typed by the crew (AIS)</span> ${isPredicted(s) ? 'not in the satellite data' : esc(s.declared_dest || 'blank')}
@@ -415,8 +434,17 @@
       const r = d && d.options ? (d.options.find(o => o.dest === s.guessed_dest) || {}).route : null;
       return nb.find(n => n.dest === s.guessed_dest && n.route === r) || nb.find(n => n.dest === s.guessed_dest);
     })();
-    const bestLine = lineFor(best), curLine = lineFor(curOpt);
-    views().forEach(x => x.focus(bestLine ? bestLine.id : null, curLine ? curLine.id : null, { best: C.bestRoute, current: C.disagree }));
+    let bestId = (lineFor(best) || {}).id || null, curId = (lineFor(curOpt) || {}).id || null, custom = null;
+    // Seen heading for Gibraltar: its route is the Mediterranean one, not the line to Rotterdam.
+    // When the model's pick is Europe too, that route is the best one (the model prices every
+    // Europe cargo at TTF); when the model says Asia, it's the current route against the best.
+    const medWp = medRoute(s);
+    if (medWp) {
+      custom = { med: medWp };
+      curId = 'med';
+      if (best && best.dest === 'Europe') bestId = 'med';
+    }
+    views().forEach(x => x.focus(bestId, curId, { best: C.bestRoute, current: C.disagree }, custom));
   }
 
   // The open ship's profit table (GET /api/recommendations) and "why" card (GET /api/explain).
