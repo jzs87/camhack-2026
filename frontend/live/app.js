@@ -450,7 +450,12 @@
       const r = d && d.options ? (d.options.find(o => o.dest === s.guessed_dest) || {}).route : null;
       return nb.find(n => n.dest === s.guessed_dest && n.route === r) || nb.find(n => n.dest === s.guessed_dest);
     })();
-    let bestId = (lineFor(best) || {}).id || null, curId = (lineFor(curOpt) || {}).id || null, custom = null;
+    // A ship already at sea is judged from where it is now (the backend's diversion, money already
+    // spent ignored), so its green "best route" is the from-here best, matching its verdict. Still at
+    // the terminal (no diversion), it's the best at loading. Same route as it's on: one green line.
+    const dv = recs && recs.diversion;
+    const bestOpt = dv && dv.best_dest ? { dest: dv.best_dest, route: dv.best_route } : best;
+    let bestId = (lineFor(bestOpt) || {}).id || null, curId = (lineFor(curOpt) || {}).id || null, custom = null;
     // Seen heading for Gibraltar: its route is the Mediterranean one, not the line to Rotterdam.
     // When the model's pick is Europe too, that route is the best one (the model prices every
     // Europe cargo at TTF); when the model says Asia, it's the current route against the best.
@@ -458,7 +463,7 @@
     if (medWp) {
       custom = { med: medWp };
       curId = 'med';
-      if (best && best.dest === 'Europe') bestId = 'med';
+      if (bestOpt && bestOpt.dest === 'Europe') bestId = 'med';
     }
     views().forEach(x => x.focus(bestId, curId, { best: C.bestRoute, current: C.disagree }, custom));
     startPin();

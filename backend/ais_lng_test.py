@@ -248,6 +248,15 @@ def heading_to_lng_port(dest):
     return any(w.replace(" ", "") in d for w in US_LNG_PORT_WORDS)
 
 
+SUEZMAX_LENGTH_M = (270, 278)   # standard Suezmax crude tanker: 274-277 m long ...
+SUEZMAX_MIN_BEAM_M = 47         # ... and 48-50 m wide
+
+
+def suezmax_size(length, beam):
+    return bool(length and beam and SUEZMAX_LENGTH_M[0] <= length <= SUEZMAX_LENGTH_M[1]
+                and beam >= SUEZMAX_MIN_BEAM_M)
+
+
 def classify(row, names):
     """row: dict with static + last position fields. Returns (label, reasons).
 
@@ -268,12 +277,19 @@ def classify(row, names):
     unknown_type = t is None or t == 0
     tanker_or_unknown_type = unknown_type or 80 <= t <= 89
     big = L is not None and L >= 250 and tanker_or_unknown_type
+    # A Suezmax crude tanker (about 274 x 48 m) is LNG-carrier sized. Found on 29 Nov: NORDIC FREEDOM,
+    # MINERVA SYMPHONY and ZENITH SPIRIT (all crude) counted as LNG at Singapore. Modern LNG carriers
+    # are longer and narrower (FLEX AURORA 297 x 46, HARMONIC BREEZE 295 x 46). Only the names list
+    # can override this.
+    suezmax = suezmax_size(L, B)
+    if suezmax:
+        reasons.append("Suezmax crude-tanker size ({:.0f}x{:.0f} m): not counted as LNG".format(L, B))
     moored = row.get("sog") is not None and row["sog"] < 1.0
     at_terminal = row.get("term_km") is not None and row["term_km"] <= TERMINAL_RADIUS_KM
-    if at_terminal and big and moored:
+    if at_terminal and big and moored and not suezmax:
         reasons.append("moored at {} ({:.1f} km)".format(row["terminal"], row["term_km"]))
     lng_shape = (tanker_or_unknown_type and L and 270 <= L <= 350 and B and 40 <= B <= 56
-                 and (d is None or d <= 13))
+                 and (d is None or d <= 13) and not suezmax)
     if lng_shape:
         reasons.append("tanker with LNG-carrier size ({:.0f}x{:.0f} m)".format(L, B))
     arriving = bool(lng_shape) and heading_to_lng_port(row.get("destination"))
@@ -282,9 +298,9 @@ def classify(row, names):
     delivering = bool(lng_shape) and heading_to_import_region(row.get("destination"))
     if delivering:
         reasons.append("LNG-carrier size, heading to {} ({})".format(delivering, row.get("destination")))
-    if on_list or (at_terminal and big and moored) or arriving or delivering:
+    if on_list or (at_terminal and big and moored and not suezmax) or arriving or delivering:
         return "LIKELY", reasons
-    if reasons:
+    if reasons and not suezmax:      # a Suezmax isn't even a possible LNG carrier (reason kept for diagnose)
         return "POSSIBLE", reasons
     return None, reasons
 
