@@ -77,9 +77,9 @@ def options_from(origin: str, pos: tuple[float, float], today: date, states, pri
         ahead = chokepoints_ahead(route, joined)
         spot = prices.spot(hub, today).price
         laden_day = p.charter_per_day + p.boiloff_per_day * p.cargo_mmbtu * spot
-        wait, ahead_fees, _ = R.passage(ahead, states, laden_day, route_id=route.id)
+        wait, ahead_fees, _ = R.passage(ahead, states, laden_day, route_id=route.id, canal_only=route.canal_only)
         home_wait, home_fees, _ = R.passage(route.chokepoints, states, p.charter_per_day, home=True,
-                                            route_id=route.id)
+                                            route_id=route.id, canal_only=route.canal_only)
         sea = nm / (p.speed_kn * 24)
         days = sea + wait
         arrival = today + timedelta(days=round(days))

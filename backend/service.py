@@ -623,6 +623,11 @@ class Service:
                            f"{div['best_dest']} pays about ${div['gain_usd'] / 1e6:.1f}m more: worth diverting."}
 
         gap = self._gap(opts, actual)
+        if gap is None:   # every route to its destination is closed (e.g. Ain Sokhna with Suez closed)
+            shut = [R.CHOKEPOINTS[c].name for c, st in self.route_states.items() if st == R.CLOSED]
+            return {**base, "gap": None,
+                    "summary": f"Heading to {actual}, which can't be reached with "
+                               f"{' and '.join(shut) or 'the current routes'} closed: it will have to wait or go elsewhere."}
         median = load_freight_median(self.data_dir / "freight_points.csv", self.today)
         effects, rest = self._split_gap(gap, actual, median)
         signals = {}
@@ -720,7 +725,7 @@ class Service:
                 for c in combinations(factors, k):
                     memo[frozenset(c)] = gap if k == 0 else self._gap_without(frozenset(c), actual, median)
             bad = [f for f in factors if memo[frozenset([f])] is None]
-            if not bad and all(v is not None for v in memo.values()):
+            if not factors or (not bad and all(v is not None for v in memo.values())):
                 break
             factors.remove(bad[0] if bad else factors[-1])
         n = len(factors)
