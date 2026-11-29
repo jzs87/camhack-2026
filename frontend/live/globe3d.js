@@ -5,8 +5,9 @@
 
    three.js (WebGL) is imported from its full CDN address. Route lines use three's Line2 add-ons
    (constant-width, dashed lines), which need the import map in index.html. Where the import map
-   doesn't work (some embedded previews), the page falls back to its own simpler ribbon lines. The Earth's surface is painted
-   in the page's own dark style from the land outline in land.js (Natural Earth, public domain).
+   doesn't work (some embedded previews), the page falls back to its own simpler ribbon lines. The Earth's surface is drawn
+   as shapes (not a picture, so it stays sharp zoomed in) in the page's own dark style from the land outline in land.js
+   (Natural Earth, public domain).
 
    app.js uses:  await Globe.ready;  Globe.setRoutes([...]);  Globe.setPlaces([...]);  Globe.setShips([...], onClick);
                  Globe.emphasize(routeId | null);
@@ -17,6 +18,7 @@ const Globe = (() => {
   const view = { lat: 18, lon: -76, alt: 1.05 };   // alt: camera height in Earth radii
   const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
   let THREE, pxScale = 0.001, Line2 = null, LineMaterial = null, LineGeometry = null;
+  let LineSegments2 = null, LineSegmentsGeometry = null, surfaceLines = [];
   let renderer, scene, camera, host, labelLayer, routeLabelLayer, shipLayer, w = 1, h = 1;
   let ships = [], trails = [], routeLabels = [], emphasized = null, hovered = null, focusLines = [], marks = [];
   let shipScale = null;
@@ -43,30 +45,113 @@ const Globe = (() => {
     camera.lookAt(P);
   }
 
-  // The Earth's surface: the page's dark sea and land, coastlines and a 10° grid, painted onto an
-  // equirectangular canvas and wrapped round the sphere.
-  function surface() {
-    const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-    const W = Math.min(8192, renderer.capabilities.maxTextureSize), H = W / 2;
-    const c = document.createElement('canvas'); c.width = W; c.height = H;
-    const g = c.getContext('2d');
-    const x = lon => (lon + 180) / 360 * W, y = lat => (90 - lat) / 180 * H;
-    g.fillStyle = css('--globe-sea'); g.fillRect(0, 0, W, H);
-    g.strokeStyle = css('--line'); g.lineWidth = W / 4096; g.globalAlpha = 0.7;
-    for (let lon = -180; lon <= 180; lon += 10) { g.beginPath(); g.moveTo(x(lon), 0); g.lineTo(x(lon), H); g.stroke(); }
-    for (let lat = -80; lat <= 80; lat += 10) { g.beginPath(); g.moveTo(0, y(lat)); g.lineTo(W, y(lat)); g.stroke(); }
-    g.globalAlpha = 1;
-    g.beginPath();
-    (window.GLOBE_LAND || []).forEach(poly => poly.forEach(ring => {
-      ring.forEach(([lon, lat], i) => i ? g.lineTo(x(lon), y(lat)) : g.moveTo(x(lon), y(lat)));
-      g.closePath();
-    }));
-    g.fillStyle = css('--globe-land'); g.fill('evenodd');
-    g.strokeStyle = css('--globe-coast'); g.lineWidth = W / 3000; g.stroke();
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    return tex;
+  // The Earth's surface, drawn as shapes rather than a picture so it stays sharp at any zoom (like
+  // the flat map): a plain sea sphere, a 10° grid, the land filled from land.js, and coastlines
+  // a constant 1px wide. The sea sphere sits a hair below the land and is the only thing that
+  // writes depth, so it hides the far side; the rest draw in a fixed order on top of it.
+  const SEG = 0.02;                       // longest edge on the sphere (~1.1°), so flat triangles hug the curve
+  const SEG2 = SEG * SEG;
+  // squared straight-line distance between two [lon, lat] points on the unit sphere
+  const chord2 = (p, q) => {
+    const a = p[1] * D2R, b = q[1] * D2R;
+    return 2 - 2 * (Math.cos(a) * Math.cos(b) * Math.cos((p[0] - q[0]) * D2R) + Math.sin(a) * Math.sin(b));
+  };
+  // An edge is split by its two end points alone (same answer from either side), so neighbouring
+  // triangles always split a shared edge at the same point and the land has no cracks.
+  const split = (p, q) => {
+    if (p[0] > q[0] || (p[0] === q[0] && p[1] > q[1])) [p, q] = [q, p];
+    return chord2(p, q) > SEG2 ? [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] : null;
+  };
+  function subdivide(a, b, c, out, depth = 0) {
+    const ab = split(a, b), bc = split(b, c), ca = split(c, a);
+    const n = !!ab + !!bc + !!ca;
+    if (!n || depth > 24) { out.push(a, b, c); return; }
+    const go = (x, y, z) => subdivide(x, y, z, out, depth + 1);
+    if (n === 3) { go(a, ab, ca); go(ab, b, bc); go(ca, bc, c); go(ab, bc, ca); return; }
+    // turn the triangle so its split edges come first, then cut into 2 or 3 pieces
+    const [p, q, r, pq, qr] = ab && (bc || !ca) ? [a, b, c, ab, bc] : bc ? [b, c, a, bc, ca] : [c, a, b, ca, ab];
+    if (n === 1) { go(p, pq, r); go(pq, q, r); return; }
+    go(pq, q, qr); go(p, pq, qr); go(p, qr, r);
+  }
+  // Make a ring's longitudes continuous where it crosses the date line (Chukotka, Fiji); a ring
+  // that goes all the way round (Antarctica) is closed over the pole.
+  function unwrap(ring) {
+    let prev = ring[0][0], shift = 0;
+    const out = ring.map(([lon, lat]) => {
+      if (lon - prev > 180) shift -= 360; else if (prev - lon > 180) shift += 360;
+      prev = lon; return [lon + shift, lat];
+    });
+    const first = out[0], last = out[out.length - 1];
+    if (Math.abs(last[0] - first[0]) > 180) {
+      const pole = out.reduce((s, c) => s + c[1], 0) < 0 ? -90 : 90;
+      out.push([last[0], pole], [first[0], pole]);
+    }
+    return out;
+  }
+  // Coastline segments, with long ones broken up so they follow the curve; none along the date
+  // line or the pole, where the data cuts the land rather than meets the sea.
+  function coastSegments(ring, out) {
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i], q = ring[(i + 1) % ring.length];
+      if (Math.abs(p[1]) >= 89.99 && Math.abs(q[1]) >= 89.99) continue;
+      if (p[0] === q[0] && Math.abs(Math.abs(p[0]) - 180) < 1e-6) continue;
+      const n = Math.max(1, Math.ceil(Math.sqrt(chord2(p, q)) / SEG));
+      for (let k = 0; k < n; k++) out.push(
+        [p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n],
+        [p[0] + (q[0] - p[0]) * (k + 1) / n, p[1] + (q[1] - p[1]) * (k + 1) / n]);
+    }
+  }
+  // [[lon, lat], ...] point pairs -> 1px lines (Line2's version when loaded, else plain GL lines)
+  function earthLines(pairs, color, order) {
+    const pos = new Float32Array(pairs.length * 3);
+    pairs.forEach((c, i) => { const v = toVec(c[1], c[0]); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z; });
+    let line;
+    if (LineSegments2) {
+      const g = new LineSegmentsGeometry(); g.setPositions(pos);
+      const m = new LineMaterial({ color, linewidth: 1, depthWrite: false });
+      m.resolution.set(w, h);
+      line = new LineSegments2(g, m);
+    } else {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      line = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthWrite: false }));
+    }
+    line.renderOrder = order; line.frustumCulled = false;
+    scene.add(line);
+    surfaceLines.push(line);
+  }
+  function earth() {
+    const css = n => new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue(n).trim());
+    const lin = c => c.clone().convertSRGBToLinear();
+    const sea = css('--globe-sea');
+    const ocean = new THREE.Mesh(new THREE.SphereGeometry(0.9995, 192, 128), new THREE.MeshBasicMaterial({ color: lin(sea) }));
+    ocean.renderOrder = -10;
+    scene.add(ocean);
+
+    // 10° grid, faint (the grid colour 70% over the sea), under the land
+    const grid = [];
+    for (let lon = -180; lon < 180; lon += 10) for (let lat = -90; lat < 90; lat++) grid.push([lon, lat], [lon, lat + 1]);
+    for (let lat = -80; lat <= 80; lat += 10) for (let lon = -180; lon < 180; lon++) grid.push([lon, lat], [lon + 1, lat]);
+    earthLines(grid, lin(sea.clone().lerp(css('--line'), 0.7)), -9);
+
+    // land: each outline cut into triangles flat (lon, lat), then the triangles split until small
+    // enough to sit on the curve
+    const tri = [], coast = [];
+    (window.GLOBE_LAND || []).forEach(poly => {
+      const rings = poly.map(unwrap);
+      rings.forEach(r => coastSegments(r, coast));
+      const v2 = rings.map(r => r.map(([x, y]) => new THREE.Vector2(x, y)));
+      const idx = THREE.ShapeUtils.triangulateShape(v2[0], v2.slice(1));
+      const pts = v2.flat();          // triangulateShape drops repeated end points from v2 first
+      idx.forEach(([i, j, k]) => subdivide([pts[i].x, pts[i].y], [pts[j].x, pts[j].y], [pts[k].x, pts[k].y], tri));
+    });
+    const pos = new Float32Array(tri.length * 3);
+    tri.forEach((c, i) => { const v = toVec(c[1], c[0]); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z; });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const land = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: lin(css('--globe-land')), side: THREE.DoubleSide, depthWrite: false }));
+    land.renderOrder = -8; land.frustumCulled = false;
+    scene.add(land);
+
+    earthLines(coast, lin(css('--globe-coast')), -7);
   }
 
   // The route files are drawn as straight lines on a flat map; follow the same path on the globe
@@ -191,6 +276,7 @@ const Globe = (() => {
     // world units per screen pixel, per unit of distance from the camera
     pxScale = 2 * Math.tan(camera.fov * D2R / 2) / h;
     Object.values(routes).forEach(o => { setScreen(o.line); setScreen(o.under); });
+    surfaceLines.forEach(l => l.material.resolution && l.material.resolution.set(w, h));
   }
 
   const tmp = () => new THREE.Vector3();
@@ -396,8 +482,10 @@ const Globe = (() => {
       ({ Line2 } = await import('three/addons/lines/Line2.js'));
       ({ LineMaterial } = await import('three/addons/lines/LineMaterial.js'));
       ({ LineGeometry } = await import('three/addons/lines/LineGeometry.js'));
+      ({ LineSegments2 } = await import('three/addons/lines/LineSegments2.js'));
+      ({ LineSegmentsGeometry } = await import('three/addons/lines/LineSegmentsGeometry.js'));
     } catch (e) {
-      Line2 = null;
+      Line2 = null; LineSegments2 = null;
       console.info('Line2 add-ons unavailable here; using simple route lines.', e.message);
     }
     // Colours go to our own shaders as written in style.css (no colour-space conversion).
@@ -420,7 +508,7 @@ const Globe = (() => {
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(42, 1, 0.005, 200);
 
-    scene.add(new THREE.Mesh(new THREE.SphereGeometry(1, 160, 160), new THREE.MeshBasicMaterial({ map: surface() })));
+    earth();
     atmosphere();
 
     controls();

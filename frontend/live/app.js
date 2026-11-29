@@ -3,7 +3,7 @@
 
    - Ships (GET /api/ships) are coloured by what the model thinks of where each one is heading.
      Only likely LNG carriers are shown, as small LNG-carrier icons pointing the way they're heading.
-     Routes are light grey with a label in a gap every so often (EUROPE/USA, JKM/USA · PANAMA);
+     Routes are light grey with a label in a gap every so often (EUROPE/USA, ASIA/USA · PANAMA);
      chokepoint labels are boxed in their state's colour. Panama and Hormuz ships are the
      "chokepoint watch".
    - Chokepoint buttons cycle open -> restricted -> closed (POST /api/routes); everything redraws.
@@ -83,8 +83,8 @@
     if (st === 'partial') return { ...base, color: C.routeOpen, dashed: 'long' };   // lighter dash than restricted
     return { ...base, color: C.routeOpen };         // open: a lighter shade
   }
-  // "EUROPE/USA", "JKM/USA · PANAMA": where the route goes / where it starts, plus the way if there's a choice.
-  const routeLabel = r => `${r.dest === 'Europe' ? 'EUROPE' : r.dest === 'Asia' ? 'JKM' : r.dest === 'South Asia' ? 'S.ASIA' : String(r.dest).toUpperCase()}/${r.origin === 'us_gulf' ? 'USA' : 'QATAR'}`
+  // "EUROPE/USA", "ASIA/USA · PANAMA": where the route goes / where it starts, plus the way if there's a choice.
+  const routeLabel = r => `${r.dest === 'Europe' ? 'EUROPE' : r.dest === 'Asia' ? 'ASIA' : r.dest === 'South Asia' ? 'S.ASIA' : String(r.dest).toUpperCase()}/${r.origin === 'us_gulf' ? 'USA' : 'QATAR'}`
     + (r.route !== 'Direct' && lines.filter(x => x.origin === r.origin && x.dest === r.dest).length > 1 ? ' · ' + String(r.route).toUpperCase() : '');
 
   function drawRoutes() {
@@ -728,7 +728,8 @@
   });
 
   /* ---------- price strip: GET /api/prices ---------- */
-  const HUBS = [['hh', 'Henry Hub', 'us'], ['ttf', 'TTF', 'eu'], ['jkm', 'JKM', 'as'], ['egypt', 'Egypt', 'eg'], ['wim', 'S. Asia', 'sa']];
+  // say where each price is from: judges won't know the hub names
+  const HUBS = [['hh', 'US gas · Henry Hub', 'us'], ['ttf', 'Europe · TTF', 'eu'], ['jkm', 'Asia · JKM', 'as'], ['egypt', 'Egypt', 'eg'], ['wim', 'S. Asia', 'sa']];
   const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
 
   function renderPrices(p) {
