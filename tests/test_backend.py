@@ -481,3 +481,40 @@ def test_futures_known_prices_use_loading_month_futures(tmp_path):
     strict = FuturesKnownPrices(rows, FuturesKnownPrices.load_futures(f), strict=True)
     assert strict.arrival("jkm", arr, load).price == 25.0            # close before loading
     assert p.spot("hh", load).price == 4.0
+
+
+def test_predict_moves_satellite_sightings_along_the_route_and_drops_ballast():
+    from datetime import datetime, timezone
+    from engine.predict import predict
+    def row(v, tile, e, x):
+        return {"vesselId": v, "mmsi": "1" if v == "a" else "2", "shipName": v, "tile": tile,
+                "entryTimestamp": e, "exitTimestamp": x, "speed": 17}
+    rows = [row("a", [30, -80], "2026-11-23T00:00:00Z", "2026-11-23T10:00:00Z"),
+            row("a", [30, -70], "2026-11-23T10:00:00Z", "2026-11-24T00:00:00Z"),
+            row("a", [30, -60], "2026-11-24T00:00:00Z", "2026-11-25T23:00:00Z"),
+            # same squares in the opposite order: sailing back to the US, empty
+            row("b", [30, -60], "2026-11-22T00:00:00Z", "2026-11-23T00:00:00Z"),
+            row("b", [30, -70], "2026-11-23T00:00:00Z", "2026-11-24T00:00:00Z")]
+    out = predict({"tile_deg": 10, "rows": rows, "vessels": {}}, datetime(2026, 11, 29, 2, tzinfo=timezone.utc))
+    assert [p["name"] for p in out] == ["a"]
+    p = out[0]
+    assert p["dest"] == "Europe" and p["position"] == "predicted"
+    assert p["lon"] > p["last_sighting"]["lon"]          # moved on east since the sighting
+    assert 10 <= p["speed_kn"] <= 20
+    # our own AIS has this ship: no prediction
+    assert predict({"tile_deg": 10, "rows": rows, "vessels": {}}, datetime(2026, 11, 29, 2, tzinfo=timezone.utc),
+                   exclude_mmsi={1}) == []
+    # a Suezmax-sized tanker (80k GT) is not an LNG carrier, unless its name says LNG
+    t = datetime(2026, 11, 29, 2, tzinfo=timezone.utc)
+    assert predict({"tile_deg": 10, "rows": rows, "vessels": {"a": {"gt": 80000, "why": "tanker"}}}, t) == []
+    assert len(predict({"tile_deg": 10, "rows": rows, "vessels": {"a": {"gt": 80000, "why": "name"}}}, t)) == 1
+
+
+def test_gfw_is_lng_uses_size_speed_and_tonnage():
+    from backend.gfw_sightings import is_lng
+    ident = lambda l, v, g: {"combinedSourcesInfo": [{"bestLengthM": [{"value": l}], "maxSpeedKn": [{"value": v}],
+                                                      "bestTonnageGt": [{"value": g}]}]}
+    assert is_lng(ident(295, 19.5, 113000), "X", set())[0]
+    assert not is_lng(ident(274, 19.0, 81000), "X", set())[0]       # Suezmax
+    assert not is_lng(ident(295, 15.5, 113000), "X", set())[0]      # too slow
+    assert is_lng(ident(274, 15.0, 81000), "GOLAR LNG", set())[0]

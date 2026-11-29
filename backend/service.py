@@ -26,6 +26,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from engine.predict import predict
 from engine import cargo as CG
 from engine import routes as R
 from engine.deadreckon import estimate
@@ -392,6 +393,24 @@ class Service:
             })
         out.sort(key=lambda s: (not s["likely_lng"], not s["disagrees"], s["name"] or ""))
         return out
+
+    # ---------- /api/predicted: satellite sightings moved on to now (Global Fishing Watch) ----------
+
+    def predicted(self) -> list[dict]:
+        """LNG carriers last sighted at sea ~4 days ago (GFW), with a predicted position now. Not priced:
+        kept out of every count and number. Empty when backend/gfw_sightings.py fetch hasn't been run."""
+        path = Path(os.environ.get("GFW_DIR") or Path.home() / "Documents" / "CamHack 2026" / "gfw") / "sightings.json"
+        if not path.exists():
+            return []
+        try:
+            mtime = path.stat().st_mtime
+            if getattr(self, "_gfw_cache", (None, None))[0] != mtime:
+                self._gfw_cache = (mtime, json.loads(path.read_text(encoding="utf-8")))
+            data = self._gfw_cache[1]
+        except (OSError, ValueError):
+            return []
+        known = {r["mmsi"] for r in self._ship_rows()}
+        return predict(data, self.now(), exclude_mmsi=known)
 
     def _ship(self, mmsi: int) -> dict | None:
         return next((r for r in self._ship_rows() if r["mmsi"] == mmsi), None)

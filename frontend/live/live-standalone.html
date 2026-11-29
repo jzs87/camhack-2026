@@ -696,6 +696,11 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
 .h-nh b { color: var(--ink); }
 .h-nhside { font-size: 14px; line-height: 1.45; color: var(--muted); margin: 0 0 10px; }
 .h-nhside b { color: var(--ink); }
+
+/* predicted.js: LNG carriers predicted from satellite sightings */
+.pred-note { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink); }
+.pred-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0;
+  background: transparent; border: 2px dashed var(--outside); }
 </style>
 </head>
 <body>
@@ -1753,6 +1758,9 @@ const API = (() => {
     routeNotes: () => base ? getJson(`${base}/api/route_notes`)
       : mockStateful('route_notes.json', () => getJson(`${MOCK}route_notes.json`)),
 
+    // satellite sightings moved on to now (backend/gfw_sightings.py); none in the example files
+    predicted: () => base ? getJson(`${base}/api/predicted`).catch(() => []) : Promise.resolve([]),
+
     routeLines: () => base ? getJson(`${base}/api/route_lines`) : getJson(`${MOCK}route_lines.json`),
 
     async routes() {
@@ -1933,7 +1941,9 @@ const API = (() => {
                estimated: est, estTrack: est ? s.est_track : null, sub: est ? `estimated · ${movedText(s)} since ${lastSeen(s).replace('last seen ', 'seen ')}` : '',
                title: `${s.name} · ${v.label}${est ? ' · estimated position, ' + lastSeen(s) : ''}` };
     });
-    views().forEach(v => v.setShips(list, select));
+    // add-ons (predicted.js) can add extra ships: negative ids, drawn but not clickable
+    const extra = window.EXTRA_SHIPS ? window.EXTRA_SHIPS() : [];
+    views().forEach(v => v.setShips(list.concat(extra), id => { if (!(id < 0)) select(id); }));
   }
 
   // Only ships the backend counts as likely LNG carriers. The rest ("possible": right size and shape,
@@ -2389,6 +2399,7 @@ const API = (() => {
 
   // for add-ons (crisis.js): re-read everything after the backend's prices or routes changed
   window.LiveApp = {
+    drawShips: () => drawShips(),
     async refresh() {
       busy = true;
       try {
@@ -3170,6 +3181,45 @@ const API = (() => {
   setTimeout(() => clearInterval(wait), 30000);
 })();
 </script>
+<script>
+/* Predicted positions of LNG carriers out at sea, from satellite sightings (Global Fishing Watch, about
+   4 days delayed) moved on along their US route to now: GET /api/predicted (engine/predict.py).
+   Faded grey ships with a dotted line back to the last sighting, not clickable, and kept out of every
+   count and number. Remove by deleting this file's script tag in index.html. */
+(() => {
+  const C_GREY = getComputedStyle(document.documentElement).getPropertyValue('--outside').trim() || '#8a9ea6';
+  let list = [];
+  window.EXTRA_SHIPS = () => list.map((p, i) => ({
+    mmsi: -(i + 1), name: p.name, lat: p.lat, lon: p.lon, heading: p.heading, trail: null,
+    color: C_GREY, estimated: true, estTrack: p.track,
+    sub: `predicted · seen by satellite ${Math.round(p.hours_since / 24)}d ago`,
+    title: `${p.name} · LNG carrier, likely US cargo to ${p.dest} (${p.route === 'Direct' ? 'direct' : 'via ' + p.route}). `
+      + `Last seen by satellite ${p.last_sighting.at.slice(0, 16).replace('T', ' ')} UTC; position now predicted at `
+      + `${p.speed_kn} kn along the route, give or take ${p.uncertainty_nm} nm. Data: Global Fishing Watch.` }));
+
+  function note() {
+    let el = document.getElementById('predNote');
+    const host = document.getElementById('shipsUs');
+    if (!host) return;
+    if (!el) { el = document.createElement('p'); el.id = 'predNote'; el.className = 'pred-note'; host.after(el); }
+    const eu = list.filter(p => p.dest === 'Europe').length;
+    el.hidden = !list.length;
+    el.innerHTML = list.length ? `<i class="pred-dot"></i><b>${list.length} more LNG carriers at sea</b>, predicted from satellite sightings `
+      + `about 4 days old (${eu} to Europe, ${list.length - eu} to Asia). Grey and faded on the map; not counted above. `
+      + `<span class="muted">Data: Global Fishing Watch.</span>` : '';
+  }
+
+  async function load() {
+    if (document.body.classList.contains('mode-2022')) return;
+    try { list = await API.predicted(); } catch { list = []; }
+    if (!Array.isArray(list)) list = [];
+    note();
+    if (window.LiveApp) window.LiveApp.drawShips();
+  }
+  // after the app has loaded its own data
+  window.addEventListener('load', () => { setTimeout(load, 2500); setInterval(load, 5 * 60000); });
+})();
+</script><!-- satellite sightings moved on to now (GFW); remove to hide -->
 <script>
 /* "Out of Sync": a 60-second game on real 2021-22 prices.
    Time races (one second = about a week), Oct 2021 to Dec 2022. Cargoes pop out of Texas every 1.5 seconds: send each

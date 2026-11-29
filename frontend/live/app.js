@@ -144,7 +144,9 @@
                estimated: est, estTrack: est ? s.est_track : null, sub: est ? `estimated · ${movedText(s)} since ${lastSeen(s).replace('last seen ', 'seen ')}` : '',
                title: `${s.name} · ${v.label}${est ? ' · estimated position, ' + lastSeen(s) : ''}` };
     });
-    views().forEach(v => v.setShips(list, select));
+    // add-ons (predicted.js) can add extra ships: negative ids, drawn but not clickable
+    const extra = window.EXTRA_SHIPS ? window.EXTRA_SHIPS() : [];
+    views().forEach(v => v.setShips(list.concat(extra), id => { if (!(id < 0)) select(id); }));
   }
 
   // Only ships the backend counts as likely LNG carriers. The rest ("possible": right size and shape,
@@ -600,6 +602,7 @@
 
   // for add-ons (crisis.js): re-read everything after the backend's prices or routes changed
   window.LiveApp = {
+    drawShips: () => drawShips(),
     async refresh() {
       busy = true;
       try {

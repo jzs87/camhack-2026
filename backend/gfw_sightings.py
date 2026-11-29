@@ -134,6 +134,9 @@ ROUTE_IDS = ("usg_eu_atlantic", "usg_asia_panama", "usg_asia_cape", "usg_asia_su
 # (oil tankers that size, Suezmaxes, top out around 15-16 knots), or "LNG" in the name.
 LNG_LEN_M = (255, 305)
 LNG_MIN_MAX_SPEED_KN = 18.0
+# LNG carriers are bulky for their length: ~90-120k GT at 275-300 m. Suezmax oil tankers of the same
+# length are ~80-85k GT, so a GT figure below this rules a ship out (no figure: length and speed decide).
+LNG_MIN_GT = 90000.0
 MIN_MEAN_SPEED_KN = 11.0     # in the tile data: slower ships are waiting or are not laden LNG carriers
 
 
@@ -176,7 +179,9 @@ def is_lng(ident: dict, name: str, known: set[str]) -> tuple[bool, str]:
         return True, "name"
     c = (ident.get("combinedSourcesInfo") or [{}])[0]
     first = lambda k: (c.get(k) or [{}])[0].get("value")
-    length, vmax = first("bestLengthM"), first("maxSpeedKn")
+    length, vmax, gt = first("bestLengthM"), first("maxSpeedKn"), first("bestTonnageGt")
+    if gt and gt < LNG_MIN_GT:
+        return False, ""
     if length and vmax and LNG_LEN_M[0] <= length <= LNG_LEN_M[1] and vmax >= LNG_MIN_MAX_SPEED_KN:
         return True, f"tanker {length:.0f} m, up to {vmax:.1f} kn"
     return False, ""
@@ -196,7 +201,17 @@ def fetch(g: GFW, out: Path, days: int) -> None:
     print(f"Fetching {len(tiles)} squares of {TILE_DEG} degrees along the US routes, {dr}. One at a time, so a few minutes.")
     seen: dict[str, dict] = {}
     raw = []
-    for i, (la, lo) in enumerate(tiles, 1):
+    out.mkdir(parents=True, exist_ok=True)
+    tcache, icache = out / "cache_tiles.json", out / "cache_identity.json"
+    if tcache.exists() and time.time() - tcache.stat().st_mtime < 6 * 3600:
+        c = json.loads(tcache.read_text())
+        raw, seen = c["rows"], c["seen"]
+        print(f"Reusing the squares fetched {int((time.time() - tcache.stat().st_mtime) / 60)} min ago "
+              f"(delete {tcache.name} to fetch them again).")
+        tiles_todo = []
+    else:
+        tiles_todo = tiles
+    for i, (la, lo) in enumerate(tiles_todo, 1):
         st, body = g.call("/4wings/report", [
             ("datasets[0]", PRESENCE), ("format", "JSON"), ("temporal-resolution", "ENTIRE"),
             ("spatial-aggregation", "true"), ("group-by", "VESSEL_ID"), ("date-range", dr)],
@@ -215,9 +230,15 @@ def fetch(g: GFW, out: Path, days: int) -> None:
                 "hours", "speed")}})
             seen.setdefault(r.get("vesselId"), {"mmsi": r.get("mmsi"), "name": r.get("shipName")})
         print(f"  [{i}/{len(tiles)}] {la:+d},{lo:+d}: HTTP {st}, {len(rows)} ships, {len(tankers)} moving tankers")
+    if tiles_todo:
+        tcache.write_text(json.dumps({"rows": raw, "seen": seen}))
     print(f"{len(seen)} moving tankers in all. Checking which are LNG carriers...")
-    ident_out = {}
+    ident_out = json.loads(icache.read_text()) if icache.exists() and time.time() - icache.stat().st_mtime < 24 * 3600 else {}
+    if ident_out:
+        print(f"  {len(ident_out)} already checked in an earlier run, skipping those.")
     for j, (vid, v) in enumerate(seen.items(), 1):
+        if vid in ident_out:
+            continue
         st, body = g.call("/vessels/search", [("query", str(v["mmsi"] or v["name"])), ("datasets[0]", IDENTITY),
                                                ("limit", "3")])
         ents = body.get("entries", []) if st == 200 and isinstance(body, dict) else []
@@ -230,6 +251,7 @@ def fetch(g: GFW, out: Path, days: int) -> None:
                           "max_speed_kn": (c.get("maxSpeedKn") or [{}])[0].get("value"),
                           "gt": (c.get("bestTonnageGt") or [{}])[0].get("value")}
         if j % 25 == 0:
+            icache.write_text(json.dumps(ident_out))
             print(f"  checked {j}/{len(seen)}, LNG so far: {sum(x['lng'] for x in ident_out.values())}")
     lng = {k for k, v in ident_out.items() if v["lng"]}
     result = {"fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "date_range": dr,
