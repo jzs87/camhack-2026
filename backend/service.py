@@ -889,6 +889,26 @@ class Service:
             self._backtest = run(self.data_dir, self.params)
         return self._backtest
 
+    # ---------- /api/contract ----------
+
+    def contract_pricing(self) -> dict | None:
+        """What the right to divert a cargo is worth (engine/contract.py), from the 2021-on monthly
+        netbacks (cached), plus today's value from the live model with the current chokepoints."""
+        if getattr(self, "_contract", None) is None:
+            from engine.contract import price_contracts
+            self._contract = price_contracts(self.data_dir, self.params) or {}
+        if not self._contract:
+            return None
+        out = dict(self._contract)
+        by = best_by_dest(self._options())
+        eu, asia = by.get("Europe"), by.get("Asia")
+        if eu and asia:
+            gap = eu.netback - asia.netback
+            out["today"] = {"gap_mmbtu": round(gap, 3),
+                            "fixed_asia_usd": round(max(0.0, gap) * self._params.cargo_mmbtu),
+                            "fixed_europe_usd": round(max(0.0, -gap) * self._params.cargo_mmbtu)}
+        return out
+
     # ---------- /api/events/{id} ----------
 
     def event(self, event_id: str) -> dict | None:

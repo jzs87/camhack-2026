@@ -546,7 +546,7 @@
         ${lot ? ` ${C.after(Math.round(lot.avg_share_elsewhere * 100))}` : ''}</p>
       <details class="h-more"><summary>What about other places, and how is it worked out?</summary>
       <div class="h-note2"><b>What about other places?</b> ${C.others}</div>
-      <p class="fine">How it's worked out: each month, for cargoes that went to ${C.other} while the model said ${C.target}, the profit gap per MMBtu × a standard cargo × the number of those cargoes. Unpriced destinations are left out. Prices are monthly averages in $/MMBtu. All figures are estimates.</p>
+      <p class="fine">How it's worked out: each month, for cargoes that went to ${C.other} while the model said ${C.target}, the profit gap per MMBtu × a standard cargo × the number of those cargoes. Unpriced destinations are left out. Prices are monthly, in $/MMBtu: averages for Henry Hub and TTF, the month-end futures price for JKM. All figures are estimates.</p>
       </details>
       ${(ev.sources || []).length ? `<p class="fine">Data: ${ev.sources.map(s => esc(s)).join(' · ')}</p>` : ''}`;
   }

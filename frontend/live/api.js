@@ -72,6 +72,7 @@ const API = (() => {
     get fellBack() { return fellBack; },
 
     prices: () => base ? getJson(`${base}/api/prices`) : getJson(`${MOCK}prices.json`),
+    contract: () => base ? getJson(`${base}/api/contract`) : getJson(`${MOCK}contract.json`),
 
     ships: () => base ? getJson(`${base}/api/ships`) : mockStateful('ships.json', () => getJson(`${MOCK}ships.json`)),
 
