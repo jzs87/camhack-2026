@@ -109,29 +109,33 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
 .chokes .choke.partial { --zc: var(--partial); } .chokes .choke.open { --zc: var(--open); } .chokes .choke.restricted { --zc: var(--restricted); } .chokes .choke.closed { --zc: var(--closed); }
 
 /* ship markers (globe and map) */
-.g-ship { position: absolute; left: 0; top: 0; width: 28px; height: 28px; transform: translate(-50%, -50%); padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
+.g-ship { --s: var(--shipscale, 1); position: absolute; left: 0; top: 0; width: calc(30px * var(--s)); height: calc(30px * var(--s)); transform: translate(-50%, -50%); padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
 /* LNG carrier icon: hull in the verdict colour, tank domes and bridge darker */
-.g-ship .hull { position: absolute; left: 50%; top: 50%; width: 10px; height: 28px; transform: translate(-50%, -50%) rotate(var(--hd, 0deg)); overflow: visible; filter: drop-shadow(0 0 3px var(--c)) drop-shadow(0 0 1px #000); transition: width .1s, height .1s; }
-.g-ship .hull .h { fill: var(--c); stroke: #06121a; stroke-width: .9; }
-.g-ship .hull .t { fill: rgba(6,18,26,.35); stroke: rgba(6,18,26,.75); stroke-width: .6; }
-.g-ship .hull .b { fill: #06121a; }
+.g-ship .hull { position: absolute; left: 50%; top: 50%; width: calc(10px * var(--s)); height: calc(29px * var(--s)); transform: translate(-50%, -50%) rotate(var(--hd, 0deg)); overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.7)) drop-shadow(0 0 4px color-mix(in srgb, var(--c) 55%, transparent)); transition: width .15s, height .15s; }
+/* top-down LNG carrier: coloured hull, lighter deck, four white tank domes, dark bridge at the stern, a faint wake */
+.g-ship .hull .h { fill: var(--c); stroke: #06121a; stroke-width: .8; }
+.g-ship .hull .d { fill: #fff; opacity: .16; }
+.g-ship .hull .t { fill: #f2f7f8; stroke: rgba(6,18,26,.55); stroke-width: .5; }
+.g-ship .hull .b { fill: #0b1c25; }
+.g-ship .hull .g { fill: #9fd6e8; opacity: .8; }
+.g-ship .hull .w { fill: var(--c); opacity: .25; }
 .g-ship.sel::after { content: ""; position: absolute; inset: -7px; border: 2.5px solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 3px rgba(10,24,33,.7), 0 0 14px var(--c); }
 .g-ship.sel::before { content: ""; position: absolute; inset: -7px; border: 2px solid var(--c); border-radius: 50%; animation: selpulse 1.6s ease-out infinite; pointer-events: none; }
 @keyframes selpulse { from { transform: scale(1); opacity: .9; } to { transform: scale(2.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .g-ship.sel::before { animation: none; } }
 .g-ship.sel.est { opacity: 1; }
-.g-ship:hover .hull { width: 12px; height: 34px; }
+.g-ship:hover .hull { width: calc(12px * var(--s)); height: calc(35px * var(--s)); }
 .g-ship:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 50%; }
 .g-ships { z-index: 2; }
 /* each ship's name, small, under its marker */
-.ship-name { position: absolute; left: 0; top: 15px; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+.ship-name { position: absolute; left: 0; top: calc(15px * var(--shipscale, 1)); transform: translateX(-50%); white-space: nowrap; pointer-events: none;
   font: 600 11px var(--f-display); letter-spacing: .04em; text-transform: uppercase; color: var(--muted);
   text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; }
-.ship-name.sel { color: var(--ink); font-size: 13px; top: 17px; }
+.ship-name.sel { color: var(--ink); font-size: 13px; top: calc(17px * var(--shipscale, 1)); }
 /* where the name goes when the spot below is taken (set by placeNames in globe3d.js / map2d.js) */
-.ship-name[data-spot="above"] { top: auto; bottom: 15px; }
-.ship-name[data-spot="right"] { left: 15px; top: 0; transform: translateY(-50%); }
-.ship-name[data-spot="left"] { left: auto; right: 15px; top: 0; transform: translateY(-50%); }
+.ship-name[data-spot="above"] { top: auto; bottom: calc(15px * var(--shipscale, 1)); }
+.ship-name[data-spot="right"] { left: calc(15px * var(--shipscale, 1)); top: 0; transform: translateY(-50%); }
+.ship-name[data-spot="left"] { left: auto; right: calc(15px * var(--shipscale, 1)); top: 0; transform: translateY(-50%); }
 /* route labels: sit in a gap in the line (their background is the sea), turned along the route */
 .route-lbl { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; }
 .route-lbl span { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%) rotate(var(--ang, 0deg)); padding: 1px 6px;
@@ -161,7 +165,8 @@ ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .tag-div { color: var(--bg); background: var(--agree); }
 /* estimated position: hollow, faded hull and a second label line */
 .g-ship.est .hull .h { fill: var(--c); fill-opacity: .35; stroke: var(--c); stroke-width: 1.2; }
-.g-ship.est .hull .t, .g-ship.est .hull .b { opacity: .35; }
+.g-ship.est .hull .t { fill: none; stroke: var(--c); stroke-width: .7; opacity: .8; }
+.g-ship.est .hull .b, .g-ship.est .hull .g, .g-ship.est .hull .w { opacity: .35; }
 .g-ship.est { opacity: .75; transform-origin: center; }
 .g-ship.est:hover, .g-ship.est.sel { opacity: 1; }
 /* estimated and predicted ships stay unlabelled until hovered or opened (app.js drawShips: quiet) */
