@@ -28,6 +28,7 @@ SPEED_RANGE = (10.0, 20.0)
 DEFAULT_SPEED = 16.0
 SPEED_ERR_KN = 2.0
 MIN_FROM_START_NM = 120.0     # still by the terminal at its last sighting: our own AIS covers the Gulf
+LNG_MIN_GT = 90000.0          # same rule as backend/gfw_sightings.py: Suezmax oil tankers are ~80-85k GT
 ROUTE_PREF = ("usg_eu_atlantic", "usg_asia_panama", "usg_asia_cape", "usg_asia_suez")
 
 
@@ -192,6 +193,9 @@ def predict(sightings: dict, now: datetime | None = None, exclude_mmsi: set | No
         mmsi = str(info.get("mmsi") or rows[0].get("mmsi") or "")
         if exclude_mmsi and mmsi and int(mmsi) in exclude_mmsi:
             continue                                   # our own AIS has a fresher position
+        gt = info.get("gt")
+        if info.get("why") != "name" and gt and gt < LNG_MIN_GT:
+            continue                                   # too small in tonnage for an LNG carrier that long
         p = predict_one(rows, routes, deg, now)
         if p is None:
             continue
