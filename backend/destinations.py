@@ -31,17 +31,21 @@ PORT_WORDS = {
         "HIMEJI", "OITA", "NIIGATA", "INCHEON", "PYEONGTAEK", "TONGYEONG", "BORYEONG",
         "SAMCHEOK", "DANGJIN", "DALIAN", "TIANJIN", "QINGDAO", "RUDONG", "SHANGHAI", "NINGBO",
         "ZHOUSHAN", "DAPENG", "SHENZHEN", "ZHUHAI", "BEIHAI", "FANGCHENG", "YUNG AN",
-        "TAICHUNG", "KAOHSIUNG", "DAHEJ", "HAZIRA", "DABHOL", "KOCHI", "ENNORE", "MUNDRA",
-        "PORT QASIM", "MAP TA PHUT", "SINGAPORE", "BATANGAS", "CAI MEP", "PANAMA",
+        "TAICHUNG", "KAOHSIUNG", "MAP TA PHUT", "SINGAPORE", "BATANGAS", "CAI MEP", "PANAMA",
     ),
     "Egypt": ("SOKHNA", "DAMIETTA", "EGYPT", "IDKU"),
+    # India, Pakistan, Bangladesh: priced separately (West India Marker) when the extra
+    # destinations are on; otherwise they count as Asia, as before.
+    "South Asia": ("DAHEJ", "HAZIRA", "DABHOL", "KOCHI", "ENNORE", "MUNDRA", "PORT QASIM",
+                   "MOHESHKHALI", "MATARBARI", "CHHARA", "DHAMRA", "JAFRABAD"),
 }
 
 COUNTRY_CODES = {
     "Europe": ("NL", "BE", "FR", "GB", "UK", "DE", "ES", "PT", "IT", "PL", "LT", "FI",
                "GR", "HR", "TR", "IE", "MT", "CY", "GI"),
-    "Asia": ("JP", "KR", "CN", "TW", "IN", "PK", "BD", "TH", "SG", "VN", "PH", "MY", "HK", "PA"),
+    "Asia": ("JP", "KR", "CN", "TW", "TH", "SG", "VN", "PH", "MY", "HK", "PA"),
     "Egypt": ("EG",),
+    "South Asia": ("IN", "PK", "BD"),
 }
 _CODE_TO_REGION = {c: r for r, codes in COUNTRY_CODES.items() for c in codes}
 _US = ("US",)
@@ -59,6 +63,18 @@ def _last_leg(text: str) -> str:
 
 def guess_dest(raw: str | None) -> str | None:
     """Region for an AIS destination string, or None if undecided/unknown."""
+    region = _guess_dest(raw)
+    if region == "South Asia":
+        try:
+            from engine.routes import EXTRA_DESTINATIONS
+        except ImportError:
+            EXTRA_DESTINATIONS = False
+        if not EXTRA_DESTINATIONS:
+            return "Asia"
+    return region
+
+
+def _guess_dest(raw: str | None) -> str | None:
     if not raw:
         return None
     text = re.sub(r"[^A-Z0-9 >\-=]", " ", raw.upper())

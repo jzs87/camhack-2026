@@ -1,6 +1,8 @@
 /* Fixed places on the map.
    Terminals are copied from TERMINALS in backend/ais_lng_test.py (approximate; keep the two in step).
-   Destinations match the hubs the model prices: Europe (TTF) and Asia (JKM). */
+   Destinations match the hubs the model prices: Europe (TTF) and Asia (JKM), plus the tender
+   markets Egypt and South Asia (priced as estimates; only the pick for ships already heading there).
+   app.js only draws a tender market if the backend's route lines include it (EXTRA_DESTINATIONS on). */
 const PLACES = {
   terminals: [
     { name: 'Sabine Pass LNG', at: [29.74, -93.87] },
@@ -17,6 +19,8 @@ const PLACES = {
     // app.js draws every place on three copies of the world, so Tokyo Bay also appears at -220.2°,
     // where the Panama route arrives across the Pacific.
     { dest: 'Asia', port: 'Tokyo Bay', hub: 'JKM', at: [35.30, 139.80] },
+    { dest: 'Egypt', port: 'Damietta', hub: 'tender', at: [31.47, 31.77], tender: true },
+    { dest: 'South Asia', port: 'Dahej', hub: 'WIM', at: [21.71, 72.56], tender: true },
   ],
   chokepoints: [
     // far: the label sits away from the canal on a short leader line, so ships in the canal stay visible

@@ -151,7 +151,9 @@ def evaluate(origin: str, load_day: date, route_states: dict[str, str] | None,
                 best_opt = opt
         opt = best_opt
         out.append(opt)
-    ranked = sorted((o for o in out if o.available), key=lambda o: o.netback, reverse=True)
+    # Best first; tender markets (Egypt, South Asia) after the others, since they're never the pick
+    # for a ship that isn't already heading there (see best()).
+    ranked = sorted((o for o in out if o.available), key=lambda o: (o.dest in R.TENDER_DESTS, -o.netback))
     for i, o in enumerate(ranked, 1):
         o.rank = i
     return ranked + [o for o in out if not o.available]
@@ -180,8 +182,14 @@ def _option(route, origin, hub, speed, load_day, states, prices, p: Params, fob:
     return opt
 
 
-def best(options: list[Option], on: str = "netback") -> Option | None:
-    avail = [o for o in options if o.available and getattr(o, on) is not None]
+def eligible(dest: str, heading_to: str | None = None) -> bool:
+    """Tender markets (Egypt, South Asia) only count as a ship's best option when it is already
+    heading there: their cargoes are bought by tender, so a ship can't just divert into one."""
+    return dest not in R.TENDER_DESTS or dest == heading_to
+
+
+def best(options: list[Option], on: str = "netback", heading_to: str | None = None) -> Option | None:
+    avail = [o for o in options if o.available and getattr(o, on) is not None and eligible(o.dest, heading_to)]
     return max(avail, key=lambda o: getattr(o, on)) if avail else None
 
 
@@ -205,14 +213,20 @@ def out_of_sync(options: list[Option]) -> dict | None:
             "extra_usd_mmbtu": round(b_arr.netback - by[b_spot.dest].netback, 3)}
 
 
-def recommendations(origin: str, load_day: date, route_states, prices, params=None) -> list[dict]:
-    """Shape for GET /api/recommendations: available options, best first."""
+def recommendations(origin: str, load_day: date, route_states, prices, params=None,
+                    heading_to: str | None = None) -> list[dict]:
+    """Shape for GET /api/recommendations: available options, best first. Tender markets the ship
+    isn't heading to come last, marked "tender": true (shown for comparison, never the pick)."""
     p = params or Params()
     fob = fob_cost(origin, prices, load_day, p)
+    opts = [o for o in evaluate(origin, load_day, route_states, prices, p) if o.available]
+    opts.sort(key=lambda o: (not eligible(o.dest, heading_to), -o.netback))   # eligible first, then best first
     # profit = netback - what the US gas costs (same for every route, so the ranking is the same).
     # profit_usd is for one standard cargo, the easiest number to read on screen.
     return [{"dest": o.dest, "route": o.route, "netback": o.netback, "days": o.days,
              "arrival": o.arrival, "profit": o.margin, "profit_usd": round(o.margin * p.cargo_mmbtu),
              "us_gas_cost": round(fob, 3), "voyage_cost_usd": o.voyage_cost_usd,
-             "financing_usd": o.financing_usd, "speed_kn": o.speed_kn}
-            for o in evaluate(origin, load_day, route_states, prices, p) if o.available]
+             "financing_usd": o.financing_usd, "speed_kn": o.speed_kn,
+             "tender": o.dest in R.TENDER_DESTS, "estimated_price": any(e.endswith("_estimate") for e in o.estimates)
+                                                                    or o.dest in R.TENDER_DESTS}
+            for o in opts]

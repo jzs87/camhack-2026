@@ -385,7 +385,7 @@ class Service:
         return True
 
     def ships(self) -> list[dict]:
-        best_dest = self.best_dest()
+        opts = self._options()
         out = []
         for r in self._ship_rows():
             guessed = self._guess(r)
@@ -400,7 +400,9 @@ class Service:
             with self._for_ship(r):
                 div = self._diversion(r, guessed) if in_model else None
             cg = self.cargo(r)
-            ship_best = div["best_dest"] if div else (best_dest if in_model else None)
+            # at the terminal: the loading decision; tender markets only count if it's heading there
+            b = best(opts, heading_to=guessed)
+            ship_best = div["best_dest"] if div else (b.dest if b and in_model else None)
             out.append({
                 "mmsi": r["mmsi"],
                 "name": r.get("name"),
@@ -410,8 +412,8 @@ class Service:
                 "declared_dest": r.get("destination"),
                 "guessed_dest": guessed,
                 "best_dest": ship_best,
-                # Only Europe/Asia are priced, so only those can disagree with the model.
-                "disagrees": in_model and guessed in ("Europe", "Asia") and guessed != ship_best,
+                # Only priced destinations (R.PRICED_DESTS) can disagree with the model.
+                "disagrees": in_model and guessed in R.PRICED_DESTS and guessed != ship_best,
                 "divert_gain_usd": div["gain_usd"] if div and div["divert"] else None,
                 "cargo_mmbtu": cg["mmbtu"], "cargo_m3": cg["m3"], "cargo_estimated": cg["estimated"],
                 "contract": self.contract(r),
@@ -487,10 +489,11 @@ class Service:
     def recommendations(self, mmsi: int) -> dict:
         ship = self._ship(mmsi)
         with self._for_ship(ship):
-            div = self._diversion(ship, self._guess(ship)) if ship and self._in_model(ship) else None
+            heading = self._guess(ship) if ship else None
+            div = self._diversion(ship, heading) if ship and self._in_model(ship) else None
             return {"mmsi": mmsi,
                     "netbacks": recommendations(ORIGIN, self.today, self.route_states,
-                                                self.prices, self.params),
+                                                self.prices, self.params, heading_to=heading),
                     "flip_risk": self.flip_risk(),
                     "diversion": div,
                     "cargo": self.cargo(ship), "contract": self.contract(ship)}
@@ -517,7 +520,7 @@ class Service:
         sigma = self.spread_volatility()
         opts = self._options()
         b, by = best(opts), best_by_dest(opts)
-        other = next((d for d in by if b and d != b.dest), None)
+        other = next((d for d in by if b and d != b.dest and d in R.CORE_DESTS), None)
         if sigma is None or not b or other is None:
             return None
         gap = b.netback - by[other].netback
@@ -554,7 +557,7 @@ class Service:
     # ---------- /api/explain ----------
 
     def _gap(self, opts, actual: str) -> float | None:
-        b, by = best(opts), best_by_dest(opts)
+        b, by = best(opts, heading_to=actual), best_by_dest(opts)
         if not b or actual not in by:
             return None
         return b.netback - by[actual].netback
@@ -568,7 +571,7 @@ class Service:
         declared = ship.get("destination") if ship else None
         actual = self._guess(ship) if ship else None
         opts = self._options()
-        best_opt = best(opts)
+        best_opt = best(opts, heading_to=actual)
         model_pick = best_opt.dest if best_opt else None
         base = {"mmsi": mmsi, "gap": 0.0, "reasons": [], "summary": None}
 
@@ -583,7 +586,7 @@ class Service:
             return {**base, "gap": None, "reasons": [
                 {"factor": "Keeping options open", "effect": None,
                  "signal": f"AIS destination: {declared or 'blank'}"}], "summary": note}
-        if actual not in ("Europe", "Asia"):
+        if actual not in R.PRICED_DESTS:
             return {**base, "gap": None, "summary": f"Heading to {actual}, which the live model doesn't price."}
         div = self._diversion(ship, actual)
         if div and div["best_dest"] == actual:
@@ -736,12 +739,12 @@ class Service:
         if old_gap is None:
             return reason
         reason["effect"] = round(gap - old_gap, 3)
-        then = best(opts).dest
+        then = best(opts, heading_to=actual).dest
         checks = []
         for d in DECISION_LAG_CHECKS:
             o = self._lagged(d)
             if o is not None:
-                checks.append(f"{d} days: {best(o).dest}")
+                checks.append(f"{d} days: {best(o, heading_to=actual).dest}")
         extra = f" ({', '.join(checks)})" if checks else ""
         verdict = "matches the ship" if then == actual else "still disagrees"
         reason["signal"] = (f"On prices {DECISION_LAG_DAYS} days before loading ({month}) the model picks "

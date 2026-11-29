@@ -12,7 +12,9 @@
       "us_gas_cost": 3.759,
       "voyage_cost_usd": 1518246,
       "financing_usd": 143511,
-      "speed_kn": 17.5
+      "speed_kn": 17.5,
+      "tender": false,
+      "estimated_price": true
     },
     {
       "dest": "Asia",
@@ -25,7 +27,9 @@
       "us_gas_cost": 3.759,
       "voyage_cost_usd": 3758387,
       "financing_usd": 461895,
-      "speed_kn": 17.5
+      "speed_kn": 17.5,
+      "tender": false,
+      "estimated_price": true
     },
     {
       "dest": "Asia",
@@ -38,7 +42,9 @@
       "us_gas_cost": 3.759,
       "voyage_cost_usd": 4626473,
       "financing_usd": 389327,
-      "speed_kn": 17.5
+      "speed_kn": 17.5,
+      "tender": false,
+      "estimated_price": true
     },
     {
       "dest": "Asia",
@@ -51,7 +57,54 @@
       "us_gas_cost": 3.759,
       "voyage_cost_usd": 11159913,
       "financing_usd": 431869,
-      "speed_kn": 17.5
+      "speed_kn": 17.5,
+      "tender": false,
+      "estimated_price": true
+    },
+    {
+      "dest": "Egypt",
+      "route": "Direct",
+      "netback": 28.55,
+      "days": 15.5,
+      "arrival": "2026-12-13",
+      "profit": 24.791,
+      "profit_usd": 89247600,
+      "us_gas_cost": 3.759,
+      "voyage_cost_usd": 1821683,
+      "financing_usd": 199653,
+      "speed_kn": 17.5,
+      "tender": true,
+      "estimated_price": true
+    },
+    {
+      "dest": "South Asia",
+      "route": "Cape",
+      "netback": 26.217,
+      "days": 30.3,
+      "arrival": "2026-12-28",
+      "profit": 22.458,
+      "profit_usd": 80848800,
+      "us_gas_cost": 3.759,
+      "voyage_cost_usd": 3088381,
+      "financing_usd": 365009,
+      "speed_kn": 17.5,
+      "tender": true,
+      "estimated_price": true
+    },
+    {
+      "dest": "South Asia",
+      "route": "Suez",
+      "netback": 24.141,
+      "days": 23.9,
+      "arrival": "2026-12-22",
+      "profit": 20.382,
+      "profit_usd": 73375200,
+      "us_gas_cost": 3.759,
+      "voyage_cost_usd": 11276105,
+      "financing_usd": 290221,
+      "speed_kn": 17.5,
+      "tender": true,
+      "estimated_price": true
     }
   ],
   "flip_risk": {

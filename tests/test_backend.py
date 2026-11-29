@@ -11,6 +11,7 @@ from backend import ais_lng_test as rec
 from backend import devserver
 from backend.destinations import guess_dest, guess_from_course, is_undecided
 from backend.service import DATA, Service
+from engine import routes as R
 
 DAY = date(2026, 11, 28)
 
@@ -143,7 +144,7 @@ def test_devserver_end_to_end(svc):
         req = urllib.request.Request(base + "/api/routes", data=json.dumps({"suez": "open"}).encode(),
                                      headers={"Content-Type": "application/json"}, method="POST")
         assert json.loads(urllib.request.urlopen(req).read())["suez"] == "open"
-        assert len(get("/api/route_lines")) == 4   # US routes only
+        assert len(get("/api/route_lines")) == len(R.routes_from("us_gulf"))   # US routes only
         assert "reasons" in get("/api/explain?mmsi=2")
         with pytest.raises(urllib.error.HTTPError):
             get("/api/events/2022")

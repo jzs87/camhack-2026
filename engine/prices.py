@@ -16,6 +16,28 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
+# Tender markets priced as a spread to a traded hub (USD/MMBtu), always flagged as estimates.
+#   egypt: TTF + $1.50. Reuters (Jul 2026): Egypt's recent LNG deals were priced at a premium of about
+#          $1.5 over TTF; its 2025 package for cargoes through end-2026 was TTF + $0.70-0.75 (with nine
+#          months' deferred payment, which the seller pays for and the model doesn't count).
+#   wim:   West India Marker = JKM - $0.376 (Platts, 10 Nov 2026: Dec WIM $27.563 vs Dec JKM $27.939).
+#          Earlier: -$0.20 (Apr 2026), -$0.175 (Feb 2026).
+# Both are delivered ex-ship prices (no regas fee, like JKM).
+DERIVED_HUBS = {
+    "egypt": ("ttf", 1.50, "Egypt tender: TTF + $1.50 (estimate)",
+              ("https://www.lngindustry.com/liquid-natural-gas/22072026/reuters-egypt-in-talks-with-energy-majors-for-multi-year-lng-supply-deal/",
+               "https://www.offshore-technology.com/news/egypt-secures-160-lng-cargoes/")),
+    "wim": ("jkm", -0.376, "South Asia (West India Marker): JKM - $0.38 (estimate)",
+            ("https://nukta.com/pakistan-lng-tender-december-january",)),
+}
+
+
+def _derived(hub: str, get) -> "Quote":
+    base, spread, note, _ = DERIVED_HUBS[hub]
+    q = get(base)
+    return Quote(q.price + spread, estimate=True, note=(q.note + "; " if q.note else "") + note)
+
+
 def ttf_eur_mwh_to_usd_mmbtu(eur_mwh: float, eurusd: float) -> float:
     return eur_mwh * eurusd / 3.412
 
@@ -39,9 +61,13 @@ class SnapshotPrices:
     as_of: str = ""
 
     def spot(self, hub: str, day: date) -> Quote:
+        if hub in DERIVED_HUBS:
+            return _derived(hub, lambda b: self.spot(b, day))
         return Quote(self.spot_usd[hub])
 
     def arrival(self, hub: str, arrival_day: date, load_day: date) -> Quote:
+        if hub in DERIVED_HUBS:
+            return _derived(hub, lambda b: self.arrival(b, arrival_day, load_day))
         curve = self.curves.get(hub, {})
         key = month_key(arrival_day)
         if key in curve:
@@ -73,9 +99,13 @@ class MonthlyPrices:
             raise KeyError(f"no {hub} price for {key}") from e
 
     def spot(self, hub: str, day: date) -> Quote:
+        if hub in DERIVED_HUBS:
+            return _derived(hub, lambda b: self.spot(b, day))
         return self._get(hub, month_key(day))
 
     def arrival(self, hub: str, arrival_day: date, load_day: date) -> Quote:
+        if hub in DERIVED_HUBS:
+            return _derived(hub, lambda b: self.arrival(b, arrival_day, load_day))
         try:
             q = self._get(hub, month_key(arrival_day))
             note = "realised arrival-month average (stand-in for the forward curve)"
@@ -122,6 +152,8 @@ class FuturesKnownPrices(MonthlyPrices):
     strict: bool = False
 
     def arrival(self, hub: str, arrival_day: date, load_day: date) -> Quote:
+        if hub in DERIVED_HUBS:
+            return _derived(hub, lambda b: self.arrival(b, arrival_day, load_day))
         lm = month_key(load_day)
         if hub in ("hh", "ttf") and hub in self.fut.get(lm, {}):
             return Quote(self.fut[lm][hub], estimate=True, note="front-month futures during the loading month")

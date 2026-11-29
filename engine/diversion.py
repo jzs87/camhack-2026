@@ -14,7 +14,7 @@ import math
 from datetime import date, timedelta
 
 from . import routes as R
-from .netback import Params, ballast_speed, financing_cost, _revenue
+from .netback import Params, ballast_speed, eligible, financing_cost, _revenue
 
 CHOKEPOINT_POS = {"panama": (9.1, -79.7), "suez": (30.5, 32.3), "hormuz": (26.5, 56.3)}
 MIN_NM_FROM_TERMINAL = 30      # closer than this, the ship is treated as still loading / just left
@@ -93,7 +93,8 @@ def options_from(origin: str, pos: tuple[float, float], today: date, states, pri
                 + p.port_fees_usd)
         fin = financing_cost(price, boiloff, days, p, hub)
         netback = (_revenue(price, boiloff, p, hub) - fin - cost) / p.cargo_mmbtu
-        out.append({"dest": route.dest_label, "route": route.label, "remaining_nm": round(nm),
+        out.append({"dest": route.dest_label, "route": route.label, "tender": route.dest_label in R.TENDER_DESTS,
+                    "remaining_nm": round(nm),
                     "days": round(days, 1), "arrival": arrival.isoformat(), "price": round(price, 3),
                     "netback": round(netback, 3), "chokepoints_ahead": ahead})
     return sorted(out, key=lambda o: o["netback"], reverse=True)
@@ -108,7 +109,10 @@ def diversion(origin: str, pos, heading_to: str | None, today: date, states, pri
     opts = options_from(origin, pos, today, states, prices, p)
     if not opts:
         return None
-    best = opts[0]
+    # tender markets (Egypt, South Asia) only if it's already heading there
+    best = next((o for o in opts if eligible(o["dest"], heading_to)), None)
+    if best is None:
+        return None
     current = next((o for o in opts if o["dest"] == heading_to), None) if heading_to else None
     gain = best["netback"] - current["netback"] if current else None
     return {"heading_to": heading_to, "best_dest": best["dest"], "best_route": best["route"],

@@ -134,7 +134,8 @@ def mid(month: str) -> date:
 def model_month(month: str, prices: MonthlyPrices, status_table: list[dict], params: Params,
                 all_open: bool = False) -> dict:
     states = R.default_states() if all_open else R.states_on(mid(month), status_table)
-    opts = evaluate(ORIGIN, mid(month), states, prices, params)
+    # History compares Europe and Asia only (as built), even when Egypt / South Asia are priced live.
+    opts = [o for o in evaluate(ORIGIN, mid(month), states, prices, params) if o.dest in R.CORE_DESTS]
     by = best_by_dest(opts)
     b = best(opts)
     return {"states": states, "best": b.dest if b else None,
