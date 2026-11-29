@@ -79,6 +79,8 @@ def price_right(rows: list[dict], fixed: str, cargo_mmbtu: float) -> dict | None
     if not vals:
         return None
     usd = lambda x: round(x * cargo_mmbtu)
+    lo, hi = _block_bootstrap(vals)
+    calm = [v for r, v in zip(rows, vals) if not r["month"].startswith("2022")]
     mean = sum(vals) / len(vals)
     used_mean = sum(used) / len(used) if used else 0.0
     return {
@@ -93,7 +95,30 @@ def price_right(rows: list[dict], fixed: str, cargo_mmbtu: float) -> dict | None
         "best_month_usd": usd(max(used)) if used else 0,
         "profit_share_50_usd": usd(mean / 2),
         "by_year_usd": {y: usd(sum(v) / len(v)) for y, v in sorted(by_year.items())},
+        "range_90_usd": [usd(lo), usd(hi)],
+        "ex_2022_usd": usd(sum(calm) / len(calm)) if calm else None,
     }
+
+
+def _block_bootstrap(vals: list[float], block: int = 6, n: int = 2000, seed: int = 1) -> tuple[float, float]:
+    """5th and 95th percentile of the mean, resampling runs of `block` months (prices move in
+    spells, so single months are not independent). Fixed seed: same answer every run."""
+    import random
+    if len(vals) < block * 2:
+        m = sum(vals) / len(vals) if vals else 0.0
+        return m, m
+    rng = random.Random(seed)
+    starts = range(len(vals) - block + 1)
+    means = []
+    for _ in range(n):
+        draw: list[float] = []
+        while len(draw) < len(vals):
+            i = rng.choice(starts)
+            draw.extend(vals[i:i + block])
+        draw = draw[:len(vals)]
+        means.append(sum(draw) / len(draw))
+    means.sort()
+    return means[int(0.05 * n)], means[int(0.95 * n) - 1]
 
 
 def price_contracts(data_dir: Path = DATA, params: Params | None = None, today_gap: float | None = None) -> dict | None:

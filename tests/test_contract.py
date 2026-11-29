@@ -35,3 +35,10 @@ def test_right_on_europe_contract_mirrors():
 
 def test_no_rows_gives_none():
     assert price_right([], "Asia", 1) is None
+
+
+def test_range_brackets_the_mean_and_ex_2022():
+    r = price_right(ROWS, "Asia", 1_000_000)
+    lo, hi = r["range_90_usd"]
+    assert lo <= r["fair_premium_usd"] <= hi
+    assert r["ex_2022_usd"] == 0          # only 2023-01 left, where the rule doesn't switch

@@ -7,7 +7,7 @@
   if (!after) return;
   const sec = document.createElement('details');
   sec.className = 'sec moresec contractsec';
-  sec.innerHTML = '<summary>Price a contract: what is flexibility worth?</summary><div class="ct-body"><p class="muted">Loading…</p></div>';
+  sec.innerHTML = '<summary>Price a contract: what is the freedom to switch markets worth?</summary><div class="ct-body"><p class="muted">Loading…</p></div>';
   after.after(sec);
   const body = sec.querySelector('.ct-body');
 
@@ -33,21 +33,34 @@
     const years = Object.entries(c.by_year_usd);
     const top = Math.max(...years.map(([, v]) => Math.abs(v)), 1);
     const span = `${data.from.slice(0, 4)}–${data.to.slice(0, 4)}`;
+    const [lo, hi] = c.range_90_usd || [null, null];
+    const bestYear = years.reduce((a, b) => (b[1] > a[1] ? b : a));
+    const steady = lo != null && lo > 0;
+    const verdict = steady
+      ? `Worth money in most periods, not just in a crisis: the 90% range stays above zero.`
+      : `Most of the value came in ${bestYear[0]}. In calm years it is worth little, so price it as insurance against the next shock.`;
     body.innerHTML = `
-      <p class="ct-intro">A cargo on a delivered (DES) contract must go to one named market. What is the right to send it to the other market instead worth, per ${(data.cargo_mmbtu / 1e6).toFixed(1)}m MMBtu cargo?</p>
+      <p class="ct-intro"><b>The idea.</b> Many LNG cargoes are sold on contracts that fix where they go. When prices fall out of sync, a cargo can be stuck going to the market that pays less. A clause that lets the seller switch the cargo to the better-paying market is worth money. This is what our model says it is worth.</p>
       <div class="ct-tabs">${['fixed_asia', 'fixed_europe'].map(k =>
         `<button type="button" data-k="${k}" class="${k === side ? 'on' : ''}">Contract to ${k === 'fixed_asia' ? 'Asia' : 'Europe'}</button>`).join('')}</div>
+      <p class="ct-eg"><b>Example.</b> A US cargo is contracted to ${name}. In ${bestYear[0]}, a switch clause would have let it go to ${other} instead and earn about <b>${m(bestYear[1])}</b> more per cargo on average.</p>
+      <div class="ct-head">
+        <div class="ct-big">${m(c.fair_premium_usd)}<small> per cargo</small></div>
+        <div class="ct-sub">fair price of the switch clause (${per(c.fair_premium_mmbtu)}), average ${span}${lo != null ? `<br>90% range ${m(lo)} to ${m(hi)}` : ''}${c.ex_2022_usd != null ? ` · without 2022: ${m(c.ex_2022_usd)}` : ''}</div>
+      </div>
+      <p class="ct-verdict">${verdict}</p>
       <dl class="ct-rows">
-        ${today == null ? '' : `<dt>Right now</dt><dd><b>${m(today)}</b> ${today > 0 ? `if a cargo loaded today: ${other} pays more on the live prices` : `today: ${name} already pays more, so the right isn't used`}</dd>`}
-        <dt>Fair price of the right</dt><dd><b>${m(c.fair_premium_usd)}</b> per cargo (${per(c.fair_premium_mmbtu)}), average ${span}, deciding only on prices known at loading</dd>
-        <dt>With perfect hindsight</dt><dd>${m(c.hindsight_usd)}, the most it could have been worth</dd>
-        <dt>How often it's used</dt><dd>${c.months_used} of ${c.months} months, wrong in ${c.months_used_wrong}. Best month ${m(c.best_month_usd)}, worst ${m(c.worst_month_usd)}</dd>
-        <dt>Fair fee to give it up</dt><dd><b>${m(c.break_fee_usd)}</b> (${per(c.break_fee_mmbtu)}), the average gain when it is used. Real US contracts charge a $2.25–$3.00/MMBtu fixed fee, paid even when a buyer cancels a cargo</dd>
-        <dt>Share the gain 50/50</dt><dd>Each side expects ${m(c.profit_share_50_usd)} per cargo. Allowed only in DES deals: regulators in Japan and the EU treat profit-sharing in FOB deals as anticompetitive</dd>
+        ${today == null ? '' : `<dt>Right now</dt><dd><b>${m(today)}</b> ${today > 0 ? `extra if a cargo loading today switched to ${other}, on live prices` : `today: ${name} already pays more, so there is nothing to switch`}</dd>`}
+        <dt class="wide">Three ways to write it into a deal</dt><dd class="wide">
+          <b>Pay for it:</b> whoever gets the right to switch pays the other side about ${m(c.fair_premium_usd)} per cargo.<br>
+          <b>Cancel it:</b> about ${m(c.break_fee_usd)} (${per(c.break_fee_mmbtu)}) to take the right away, the average gain when it is used. US contracts already charge a similar $2.25–$3.00/MMBtu fee when a buyer cancels a cargo.<br>
+          <b>Share it:</b> split each switch's gain 50/50, about ${m(c.profit_share_50_usd)} each per cargo. Allowed only for delivered (DES) contracts.</dd>
+        <dt>Track record</dt><dd>Switched in ${c.months_used} of ${c.months} months, wrong in ${c.months_used_wrong}. Best month ${m(c.best_month_usd)}, worst ${m(c.worst_month_usd)}. With perfect hindsight it would be worth ${m(c.hindsight_usd)}.</dd>
       </dl>
-      <p class="ct-cap">Fair price of the right per cargo, by year</p><div class="ct-years">${years.map(([y, v]) =>
+      <p class="ct-cap">Value of the switch clause per cargo, by year</p>
+      <div class="ct-years">${years.map(([y, v]) =>
         `<div class="ct-y"><span>${y}</span><i class="${v < 0 ? 'neg' : ''}" style="width:${Math.max(2, Math.abs(v) / top * 100)}%"></i><b>${m(v)}</b></div>`).join('')}</div>
-      <p class="muted">The value swings with how far prices and ships are out of sync: large in 2022, near zero in calm years, negative when the signal reverses late. Standard US FOB cargoes are already free to go anywhere; this prices the flexibility DES buyers and sellers trade.</p>
+      <p class="muted">This is the out-of-sync gap turned into a price: the further prices and ships drift apart, the more the freedom to switch is worth. We switch only when the prices known at loading (futures) favour the other market, and score each switch on what the cargo really earned, so wrong calls count as losses. The range comes from resampling 6-month runs of history. Standard US cargoes (FOB) can already go anywhere; this prices the clause for delivered (DES) contracts.</p>
       <details class="ct-src"><summary>Real-world context and sources</summary><ul>${SOURCES.map(([t, u]) =>
         `<li><a href="${u}" target="_blank" rel="noopener">${t}</a></li>`).join('')}</ul>
         <p class="muted">${data.method} Estimates.</p></details>`;
