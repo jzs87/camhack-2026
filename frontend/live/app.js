@@ -552,7 +552,7 @@
   });
 
   /* ---------- price strip: GET /api/prices ---------- */
-  const HUBS = [['hh', 'Henry Hub', 'us'], ['ttf', 'TTF', 'eu'], ['jkm', 'JKM', 'as']];
+  const HUBS = [['hh', 'Henry Hub', 'us'], ['ttf', 'TTF', 'eu'], ['jkm', 'JKM', 'as'], ['egypt', 'Egypt', 'eg'], ['wim', 'S. Asia', 'sa']];
   const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
 
   function renderPrices(p) {
@@ -565,7 +565,7 @@
       const where = h.source === 'live' ? `delayed quote${h.quoted_at ? ' at ' + h.quoted_at : ''}` : `from ${p.snapshot || 'the price snapshot'}`;
       const shock = h.shock_pct ? Math.round(h.shock_pct) : 0;
       const usd = shock && h.usd_used != null ? h.usd_used : h.usd;
-      const title = `${name}: $${usd.toFixed(2)}/MMBtu, ${shock ? `what-if: market $${h.usd.toFixed(2)} ${shock > 0 ? '+' : ''}${shock}%` : where}${h.estimate ? ' (estimate)' : ''}`;
+      const title = `${name}: $${usd.toFixed(2)}/MMBtu, ${h.note ? h.note + ', ' : ''}${shock ? `what-if: market $${h.usd.toFixed(2)} ${shock > 0 ? '+' : ''}${shock}%` : where}${h.estimate ? ' (estimate)' : ''}`;
       const inner = `<span class="k">${name}</span><span class="v">$${usd.toFixed(2)}</span>${shock ? `<span class="shock">${shock > 0 ? '+' : ''}${shock}%</span>` : ''}${h.estimate ? '<span class="est">est.</span>' : ''}`;
       return h.source_url
         ? `<a class="px ${cls}" href="${esc(h.source_url)}" target="_blank" rel="noopener" title="${esc(title)}">${inner}</a>`
