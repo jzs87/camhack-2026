@@ -37,18 +37,47 @@ class SnapshotPrices:
     curves: dict[str, dict[str, float]] = field(default_factory=dict)  # hub -> {YYYY-MM: USD/MMBtu}
     estimated_hubs: set[str] = field(default_factory=set)              # e.g. {"jkm"} if built from TTF + spread
     as_of: str = ""
+    blend: bool = False      # advanced pricing (PRICING=advanced): blend neighbouring months by arrival day
 
     def spot(self, hub: str, day: date) -> Quote:
         return Quote(self.spot_usd[hub])
 
     def arrival(self, hub: str, arrival_day: date, load_day: date) -> Quote:
         curve = self.curves.get(hub, {})
+        if self.blend:
+            q = self._blended(hub, curve, arrival_day)
+            if q is not None:
+                return q
         key = month_key(arrival_day)
         if key in curve:
             return Quote(curve[key], estimate=hub in self.estimated_hubs,
                          note="estimated curve" if hub in self.estimated_hubs else "")
         return Quote(self.spot_usd[hub], estimate=True,
                      note=f"no {hub.upper()} forward for {key}; using spot (flat curve)")
+
+    def _blended(self, hub: str, curve: dict[str, float], day: date) -> Quote | None:
+        """Each monthly contract is treated as the price in the middle of its month (the 15th). A day
+        between two mid-months gets a straight-line mix of the two contracts, so the price doesn't jump
+        at month-end (a ship arriving on 30 Dec is priced mostly on January). Returns None (use the plain
+        month) when the arrival month or its neighbour has no contract."""
+        key = month_key(day)
+        if key not in curve:
+            return None
+        mid = date(day.year, day.month, 15)
+        if day >= mid:
+            other = _next_month(key)
+            a_key, b_key, a_day, b_day = key, other, mid, date(int(other[:4]), int(other[5:]), 15)
+        else:
+            other = _prev_month(key)
+            a_key, b_key, a_day, b_day = other, key, date(int(other[:4]), int(other[5:]), 15), mid
+        if other not in curve:
+            return None
+        w = (day - a_day).days / (b_day - a_day).days
+        price = curve[a_key] * (1 - w) + curve[b_key] * w
+        est = hub in self.estimated_hubs
+        return Quote(price, estimate=est,
+                     note=f"{a_key}/{b_key} contracts blended by arrival day ({w:.0%} {b_key})"
+                          + ("; estimated curve" if est else ""))
 
     @classmethod
     def from_market_json(cls, path: str | Path) -> "SnapshotPrices":
@@ -106,6 +135,11 @@ class MonthlyPrices:
 def _prev_month(key: str) -> str:
     y, m = int(key[:4]), int(key[5:7])
     return f"{y - (m == 1):04d}-{(m - 2) % 12 + 1:02d}"
+
+
+def _next_month(key: str) -> str:
+    y, m = int(key[:4]), int(key[5:7])
+    return f"{y + (m == 12):04d}-{m % 12 + 1:02d}"
 
 
 @dataclass

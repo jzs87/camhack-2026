@@ -312,7 +312,24 @@ def no_hindsight(rows: list[dict], start: str, end: str, params: Params, key: st
                       + "; scored on realised arrival prices."}
 
 
-def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = None) -> dict | None:
+def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = None,
+                basis: str = "realised") -> dict | None:
+    """basis="realised" (default): the model sees the realised arrival-month average (perfect foresight).
+    basis="futures" (advanced pricing, PRICING=advanced): the model only sees the futures prices a trader
+    could see when the ship loaded, so the gap month, lag and dollar gap are free of hindsight.
+    Falls back to "realised" when data/futures_monthly.csv is missing."""
+    if basis == "futures":
+        ev = build_event(event_id, data_dir, params, basis="_futures")
+        if ev is None or ev.get("gap_opened"):
+            return ev
+        # On futures known at loading the model never switches cleanly, so there's no gap to replay.
+        # Show the standard (realised-price) view rather than an empty screen, and say why.
+        ev = build_event(event_id, data_dir, params)
+        if ev is not None:
+            ev["basis_note"] = ("On the futures prices known when cargoes loaded, the model never switches "
+                                "destination cleanly in this period, so this view uses realised prices "
+                                "(with hindsight).")
+        return ev
     spec = EVENTS.get(event_id)
     prices_path = data_dir / "prices_monthly.csv"
     if spec is None or not prices_path.exists():
@@ -331,6 +348,7 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
     futs = FuturesKnownPrices.load_futures(fut_path) if fut_path.exists() else None
     fprices = FuturesKnownPrices(prices.rows, futs) if futs else None
     sprices = FuturesKnownPrices(prices.rows, futs, strict=True) if futs else None
+    no_hindsight_basis = basis == "_futures" and fprices is not None
     rows = []
     for m in months:
         mm = model_month(m, prices, status, params)
@@ -344,6 +362,11 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
                          "netback_fut_strict": model_month(m, sprices, status, params)["netback"]} if fprices else {}),
                      "states": mm["states"], "cargoes": fl["cargoes"] if fl else None,
                      "spot_share": fl["spot_share"] if fl else None})
+        if no_hindsight_basis:
+            # the analysis below runs on what was knowable at loading; keep the realised view alongside
+            mf = model_month(m, fprices, status, params)
+            rows[-1]["netback_realised"], rows[-1]["model_best_realised"] = rows[-1]["netback"], rows[-1]["model_best"]
+            rows[-1]["netback"], rows[-1]["model_best"] = mf["netback"], mf["best"]
 
     arows = [r for r in rows if not spec.analysis_from or r["month"] >= spec.analysis_from]
     gap_opened, target = find_gap_opened(arows)
@@ -351,7 +374,8 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
     if gap_opened:
         flows_shifted, midpoint = find_flows_shifted(arows, gap_opened, target)
     lag = months_between(gap_opened, flows_shifted) if gap_opened and flows_shifted else None
-    why = (explain_lag(arows, gap_opened, flows_shifted, target, prices, status, params)
+    why = (explain_lag(arows, gap_opened, flows_shifted, target, fprices if no_hindsight_basis else prices,
+                       status, params)
            if lag is not None else
            {"lag_months": None, "gap": None, "gap_total_usd": None, "estimated": True, "reasons": [],
             "summary": "Not enough data yet to find when the gap opened and when flows followed."})
@@ -391,8 +415,11 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
         "target": target, "flow_midpoint": midpoint,
         "tracks": None,
         "why": why,
-        "method": "Model run monthly on average prices; arrival prices are realised averages (perfect foresight). "
-                  "Lag split by a stated rule; all figures are estimates.",
+        "basis": "futures" if no_hindsight_basis else "realised",
+        "method": ("Model run monthly on the futures prices known when each cargo loaded (no hindsight). "
+                   if no_hindsight_basis else
+                   "Model run monthly on average prices; arrival prices are realised averages (perfect foresight). ")
+                  + "Lag split by a stated rule; all figures are estimates.",
         "sources": list(spec.sources),
     }
 
