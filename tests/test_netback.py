@@ -30,12 +30,13 @@ def test_closing_a_chokepoint_removes_its_routes():
     assert not panama.available and panama.closed_by == ["panama"] and panama.netback is None
 
 
-def test_restricted_suez_adds_war_risk_cover_each_way():
+def test_restricted_suez_adds_war_risk_cover_and_avoidance_each_way():
     o_open = next(o for o in evaluate("us_gulf", DAY, {}, flat()) if o.route == "Suez")
     o_res = next(o for o in evaluate("us_gulf", DAY, {"suez": "restricted"}, flat()) if o.route == "Suez")
     assert o_res.days == o_open.days                    # still open to traffic: no queue
     extra = o_res.voyage_cost_usd - o_open.voyage_cost_usd
-    assert abs(extra - 2 * 0.005 * R.HULL_VALUE_USD) < 1   # laden and ballast crossings
+    per_crossing = 0.005 * R.HULL_VALUE_USD + R.SUEZ_AVOIDANCE_USD
+    assert abs(extra - 2 * per_crossing) < 1            # laden and ballast crossings
     assert o_res.netback < o_open.netback
 
 
@@ -52,8 +53,16 @@ def test_open_hormuz_has_peacetime_cover_once_per_round_trip():
     in_wait, in_fees, _ = R.passage(("hormuz",), {}, 31_000, home=True)
     assert abs(out_fees - 0.002 * R.HULL_VALUE_USD) < 1 and in_fees == 0
     assert out_wait == in_wait == 0.0
-    # open Panama and Suez are unchanged: toll and normal wait only
-    assert R.passage(("panama", "suez"), {}, 31_000) == (3.0, 1_100_000, [])
+    # open Panama and Suez: toll and normal wait only, laden and ballast tolls differ
+    assert R.passage(("panama", "suez"), {}, 31_000) == (3.0, 656_700 + 800_000, [])
+    assert R.passage(("panama", "suez"), {}, 31_000, home=True) == (3.0, 558_200 + 680_000, [])
+
+
+def test_suez_rebate_only_on_the_route_to_asia():
+    _, to_asia, _ = R.passage(("suez",), {}, 31_000, route_id="usg_asia_suez")
+    _, to_europe, _ = R.passage(("hormuz", "suez"), {}, 31_000, route_id="qat_eu_suez")
+    assert to_asia == 0.25 * 800_000
+    assert abs(to_europe - (0.002 * R.HULL_VALUE_USD + 800_000)) < 1
 
 
 def test_hormuz_states_get_dearer():
@@ -139,19 +148,22 @@ def test_regas_fee_only_comes_off_ttf_not_jkm():
     assert dear["Asia"] == base["Asia"]
 
 
-def test_restricted_panama_valuable_cargo_buys_a_slot_empty_ship_queues():
+def test_restricted_panama_queues_shorter_laden_than_empty():
     from engine import routes as R
     pan = R.ROUTES_BY_ID["usg_asia_panama"]["chokepoints"] if False else R.ROUTES_BY_ID["usg_asia_panama"].chokepoints
     st = {"panama": "restricted"}
     laden_day = 31_000 + 0.001 * 3_600_000 * 27.0        # charter + a $27 cargo boiling off
     wait, fees, how = R.passage(pan, st, laden_day)
-    assert how == ["panama: auction slot"] and wait == 2.0 and fees == 500_000 + 1_000_000
-    wait, fees, how = R.passage(pan, st, 31_000)          # empty: charter only
-    assert how == ["panama: queue"] and wait == 17.0 and fees == 500_000
-    cheap = evaluate("us_gulf", DAY, st, flat(ttf=3.0, jkm=3.5))
-    dear = evaluate("us_gulf", DAY, st, flat())
+    # laden heads south: +8 days (~$1.1m) beats a $2.5m Neopanamax slot
+    assert how == ["panama: queue"] and wait == 10.0 and fees == 656_700
+    wait, fees, how = R.passage(pan, st, 31_000, home=True)   # empty heads north: +11 days
+    assert how == ["panama: queue"] and wait == 13.0 and fees == 558_200
+    wait, fees, how = R.passage(pan, st, 400_000)          # a day worth $400k: buy the slot, cross in 2
+    assert how == ["panama: auction slot"] and wait == 2.0 and fees == 656_700 + 2_500_000
+    normal = evaluate("us_gulf", DAY, st, flat())
+    pricey = evaluate("us_gulf", DAY, st, flat(ttf=95.0, jkm=95.0))   # boil-off makes waiting dear
     days = lambda opts: next(o.days for o in opts if o.route == "Panama")
-    assert days(cheap) > days(dear)                       # cheap gas: worth queueing instead
+    assert days(pricey) < days(normal)                    # very valuable cargo: worth buying the slot
 
 
 def test_fuel_is_only_charged_on_the_ballast_leg():
