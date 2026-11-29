@@ -33,6 +33,7 @@ from engine import routes as R
 from engine.deadreckon import estimate
 from engine.diversion import at_sea, diversion
 from engine.events import build_event
+from engine.uncertainty import value_of_waiting
 from engine.netback import Params, best, best_by_dest, evaluate, out_of_sync, recommendations
 from engine.prices import MonthlyPrices, SnapshotPrices, month_key, ttf_eur_mwh_to_usd_mmbtu
 
@@ -129,7 +130,7 @@ def load_contracts(path: Path) -> dict:
 class Service:
     def __init__(self, db_path: Path, data_dir: Path = DATA, today: date | None = None,
                  params: Params | None = None, live: LivePrices | bool = False,
-                 replay_source: "ReplaySource | None" = None):
+                 replay_source: "ReplaySource | None" = None, pricing: str = "standard"):
         self.db_path = Path(db_path)
         self.extra_dbs: list[Path] = []      # second recorder (mid-voyage areas), see from_env
         self.gfw_dir: Path | None = None     # satellite sightings (backend/gfw_sightings.py), see from_env
@@ -139,6 +140,11 @@ class Service:
         self._tl = threading.local()           # per-request override: one ship's cargo size
         self.params = params or Params()
         self.base_prices = load_prices(self.data_dir)
+        # Advanced pricing (PRICING=advanced; off by default so demo numbers don't move): blend futures
+        # months by arrival day, run history on futures known at loading (no hindsight), and add a
+        # Monte Carlo "value of waiting" to /api/recommendations.
+        self.pricing = "advanced" if pricing == "advanced" else "standard"
+        self.base_prices.blend = self.advanced
         # Near-live prices: a LivePrices object (tests pass one with a fake fetcher), True to
         # start the background refresher, or False to stay on the snapshot.
         if live is True:
@@ -158,12 +164,17 @@ class Service:
     @classmethod
     def from_env(cls) -> "Service":
         db = os.environ.get("AIS_DB", str(ROOT / "backend" / "ais_lng.sqlite"))
-        svc = cls(Path(db), live=os.environ.get("LIVE_PRICES", "1") != "0")
+        svc = cls(Path(db), live=os.environ.get("LIVE_PRICES", "1") != "0",
+                  pricing=os.environ.get("PRICING", "standard").strip().lower())
         # One or more extra recorders, separated by ":" (e.g. voyage and ocean databases)
         extra = os.environ.get("AIS_DB_EXTRA", "")
         svc.extra_dbs = [Path(x) for x in extra.split(os.pathsep) if x]
         svc.gfw_dir = Path(os.environ.get("GFW_DIR") or Path.home() / "Documents" / "CamHack 2026" / "gfw")
         return svc
+
+    @property
+    def advanced(self) -> bool:
+        return self.pricing == "advanced"
 
     @property
     def market_prices(self):
@@ -186,6 +197,7 @@ class Service:
             h["shock_pct"] = self.shocks.get(hub, 0.0)
             h["usd_used"] = round(used.spot_usd[hub], 3)
         status["what_if"] = any(self.shocks.values())
+        status["pricing"] = self.pricing
         return status
 
     def set_shocks(self, changes: dict) -> dict:
@@ -493,22 +505,31 @@ class Service:
                                                 self.prices, self.params),
                     "flip_risk": self.flip_risk(),
                     "diversion": div,
-                    "cargo": self.cargo(ship), "contract": self.contract(ship)}
+                    "cargo": self.cargo(ship), "contract": self.contract(ship),
+                    **({"value_of_waiting": self.value_of_waiting()} if self.advanced else {})}
 
     def _diversion(self, r: dict, heading_to: str | None) -> dict | None:
         return diversion(ORIGIN, (r.get("lat"), r.get("lon")), heading_to, self.today,
                          self.route_states, self.prices, self.params)
 
-    def spread_volatility(self) -> float | None:
-        """Std dev of the month-on-month change in JKM - TTF ($/MMBtu), last 36 months of real data."""
+    def spread_changes(self) -> list[float]:
+        """Month-on-month changes in JKM - TTF ($/MMBtu), last 36 months of real (non-estimated) data."""
         mp = self.monthly_prices
         if mp is None:
-            return None
+            return []
         months = [m for m in mp.months() if m <= month_key(self.today) and not mp.rows[m]["jkm"].estimate][-37:]
         spread = {m: mp.rows[m]["jkm"].price - mp.rows[m]["ttf"].price for m in months}
-        changes = [spread[b] - spread[a] for a, b in zip(months, months[1:])
-                   if (int(b[:4]) * 12 + int(b[5:])) - (int(a[:4]) * 12 + int(a[5:])) == 1]
+        return [spread[b] - spread[a] for a, b in zip(months, months[1:])
+                if (int(b[:4]) * 12 + int(b[5:])) - (int(a[:4]) * 12 + int(a[5:])) == 1]
+
+    def spread_volatility(self) -> float | None:
+        """Std dev of the month-on-month change in JKM - TTF ($/MMBtu), last 36 months of real data."""
+        changes = self.spread_changes()
         return statistics.stdev(changes) if len(changes) >= 6 else None
+
+    def value_of_waiting(self) -> dict | None:
+        """Advanced pricing: Monte Carlo chance of a flip by arrival, and whether waiting before choosing pays."""
+        return value_of_waiting(self._options(), self.spread_changes(), self.params)
 
     def flip_risk(self) -> dict | None:
         """Chance the other destination ends up paying more by the time the cargo arrives,
@@ -828,7 +849,8 @@ class Service:
         """Computed live from the history CSVs when they exist, else a prebuilt data/events/<id>.json."""
         if not event_id.replace("_", "").isalnum():
             return None
-        built = build_event(event_id, self.data_dir, self.params)
+        built = build_event(event_id, self.data_dir, self.params,
+                            basis="futures" if self.advanced else "realised")
         if built is not None:
             return built
         p = self.data_dir / "events" / f"{event_id}.json"

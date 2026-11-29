@@ -29,6 +29,11 @@ The work splits by language. The contract between the two halves is the JSON in 
   - or FastAPI: `pip install fastapi uvicorn`, then `AIS_DB=... uvicorn backend.app:app --reload --port 8000`
 - History events: computed live by the API from `data/prices_monthly.csv` and `data/doe_flows_monthly.csv`; `python -m engine.events build` also writes `data/events/<id>.json`. Blank templates for every data file are in `data/templates/`.
 - Tests: `python -m pytest tests`
+- Advanced pricing (off by default; with it off every number is unchanged): add `PRICING=advanced` in front of the API command. It
+  - blends neighbouring futures months by arrival day (a ship arriving 30 Dec is priced partly on January) when live curves are loaded;
+  - runs history mode on the futures prices known when each cargo loaded (no hindsight; `basis` in the event JSON). If that finds no clean switch (2026 does not), the event falls back to the standard view with a `basis_note`;
+  - adds `value_of_waiting` to `/api/recommendations`: a Monte Carlo (5,000 paths built from 3 years of real JKM-TTF moves) of the chance the other destination wins by arrival, and whether waiting 7/14/30 days before choosing pays. Code: `engine/uncertainty.py`.
+  - The LNG discount to TTF was already in the standard model (`Params.regas_fee` = $0.58, sourced).
 
 Deadline: submissions close **14:30 Sunday 29 November**; feature freeze 11:30 Sunday.
 
