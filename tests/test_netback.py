@@ -40,10 +40,26 @@ def test_restricted_suez_adds_war_risk_cover_each_way():
 
 
 def test_restricted_hormuz_cover_paid_once_per_round_trip():
-    o_open = next(o for o in evaluate("qatar", DAY, {}, flat()) if o.route == "Direct")
-    o_res = next(o for o in evaluate("qatar", DAY, {"hormuz": "restricted"}, flat()) if o.route == "Direct")
-    extra = o_res.voyage_cost_usd - o_open.voyage_cost_usd
-    assert abs(extra - 0.075 * R.HULL_VALUE_USD) < 1
+    out_wait, out_fees, _ = R.passage(("hormuz",), {"hormuz": "restricted"}, 31_000)
+    in_wait, in_fees, how = R.passage(("hormuz",), {"hormuz": "restricted"}, 31_000, home=True)
+    assert abs(out_fees - 0.075 * R.HULL_VALUE_USD) < 1 and in_fees == 0   # one policy, in and out
+    assert how == ["hormuz: war-risk cover and queue (already paid)"]
+    assert out_wait == 1.0 and in_wait == 4.0      # 1 day laden leaving, 4 days empty queueing to enter
+
+
+def test_open_hormuz_has_peacetime_cover_once_per_round_trip():
+    out_wait, out_fees, _ = R.passage(("hormuz",), {}, 31_000)
+    in_wait, in_fees, _ = R.passage(("hormuz",), {}, 31_000, home=True)
+    assert abs(out_fees - 0.002 * R.HULL_VALUE_USD) < 1 and in_fees == 0
+    assert out_wait == in_wait == 0.0
+    # open Panama and Suez are unchanged: toll and normal wait only
+    assert R.passage(("panama", "suez"), {}, 31_000) == (3.0, 1_100_000, [])
+
+
+def test_hormuz_states_get_dearer():
+    cost = {st: next(o for o in evaluate("qatar", DAY, {"hormuz": st}, flat()) if o.route == "Direct").voyage_cost_usd
+            for st in (R.OPEN, R.PARTIAL, R.RESTRICTED)}
+    assert cost[R.OPEN] < cost[R.PARTIAL] < cost[R.RESTRICTED], cost
 
 
 def test_every_chokepoint_state_has_a_note():
