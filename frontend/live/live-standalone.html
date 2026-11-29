@@ -216,13 +216,19 @@ ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .zonebox .muted { padding: 2px 4px; font-size: 13px; }
 
 /* selected ship: a box beside it on the map (app.js pinBox places it and draws the line) */
-.shipcallout { position: absolute; left: 16px; top: 16px; z-index: 1100; width: 400px; max-height: calc(100% - 64px); overflow: auto;
+.shipcallout { position: absolute; left: 16px; top: 16px; z-index: 1100; width: 580px; max-width: calc(100% - 24px); max-height: calc(100% - 24px); overflow: auto;
   box-sizing: border-box; padding: 14px 16px 10px; background: rgba(14,31,41,.97); border: 1px solid var(--line);
   border-left: 4px solid var(--disagree); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.55); }
 .shipcallout[hidden] { display: none; }
 .shipcallout:has(.verdict.agree) { border-left-color: var(--agree); }
 .shipcallout:has(.verdict.undecided) { border-left-color: var(--undecided); }
 .shipcallout:has(.verdict.outside) { border-left-color: var(--outside); }
+/* squarer: two columns, the ship and its choices on the left, the Why card on the right */
+.shipcallout:not(.docked) { display: grid; grid-template-columns: 1.15fr 1fr; column-gap: 16px; align-content: start; }
+.shipcallout[hidden] { display: none !important; }
+.shipcallout:not(.docked) > * { grid-column: 1; min-width: 0; }
+.shipcallout:not(.docked) > .shiphead, .shipcallout:not(.docked) > details.more { grid-column: 1 / -1; }
+.shipcallout:not(.docked) > .why { grid-column: 2; grid-row: 2 / span 20; margin-top: 6px; align-self: start; }
 .shipcallout.docked { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; max-height: 60%; }
 /* the explanations and caveats under the Why card and Three choices: small and grey to keep the box compact */
 .shipcallout .why-sub, .shipcallout .why-foot, .shipcallout .choices .fine { font-size: 12px; line-height: 1.4; color: var(--faint); }
@@ -444,8 +450,28 @@ body.mode-2022 .panel > .sec:not(.historyside), body.mode-2022 .mapkey { display
 .h-pin.count span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font: 700 15px var(--f-display); letter-spacing: .04em; padding: 1px 7px; border-radius: 5px; background: rgba(10,24,33,.85); }
 .h-pin.count.eu span { color: var(--eu); } .h-pin.count.as span { color: var(--as); } .h-pin.count.oth span { color: #b4c3c9; }
 .h-pin.count span:empty { display: none; }
-.h-pin.callout .h-call { position: absolute; left: -10px; top: 20px; width: 230px; font: 600 14px var(--f-body); color: var(--ink); background: rgba(40,8,10,.92); border: 1px solid var(--disagree); border-radius: 8px; padding: 7px 10px; opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; }
-.h-pin.callout.on .h-call { opacity: 1; transform: none; }
+/* story cards (history.js): one at a time, under the month box. Accent colour by kind. */
+.h-card { --acc: #ffb547; position: absolute; left: 16px; top: 190px; width: min(540px, 52%); max-width: calc(100% - 32px); box-sizing: border-box;
+  background: rgba(10,24,33,.94); border: 1px solid var(--line); border-left: 4px solid var(--acc); border-radius: 10px;
+  padding: 10px 14px 6px; overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+.h-card.model { --acc: var(--agree); } .h-card.guide { --acc: var(--muted); }
+.h-card.in { animation: hcard .35s ease-out; }
+@keyframes hcard { from { opacity: 0; transform: translateY(8px); } }
+.hc-head { display: flex; align-items: baseline; gap: 10px; }
+.hc-tag { font: 700 12px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--acc); }
+.hc-when { font: 500 12px var(--f-mono); color: var(--muted); }
+.h-card h3 { margin: 2px 0 4px; font: 700 22px/1.15 var(--f-display); letter-spacing: .02em; color: var(--ink); }
+.hc-body, .hc-cargo { margin: 0 0 6px; font-size: 14.5px; line-height: 1.42; color: var(--ink); }
+.hc-cargo { color: var(--muted); } .hc-cargo b { color: var(--ink); font-weight: 600; }
+.hc-src { font-size: 12px; color: var(--muted); } .hc-src a { color: var(--muted); white-space: nowrap; }
+.hc-skip { margin-left: auto; visibility: hidden; font: 600 13px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 3px 9px; cursor: pointer; }
+.h-card.reading .hc-skip { visibility: visible; }
+.hc-skip:hover { border-color: var(--ink); }
+.hc-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.06); }
+.hc-bar i { display: block; height: 100%; width: 0; background: var(--acc); }
+.h-ev { fill: #ffb547; stroke: var(--bg); stroke-width: 1.5; }
+@media (max-height: 820px) { .h-card { width: min(580px, 56%); padding-top: 7px; } .h-card h3 { font-size: 19px; } .hc-body, .hc-cargo { font-size: 13.5px; margin-bottom: 4px; } }
+@media (max-width: 700px) { .h-card { left: 8px; width: auto; right: 8px; max-width: none; } .h-card h3 { font-size: 18px; } .hc-body, .hc-cargo { font-size: 13px; } }
 .historyside h2 { margin-top: 0; }
 .h-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 14px; }
 .h-stat { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
@@ -786,6 +812,11 @@ body[data-pricing="advanced"] .std-only { display: none; }
 .contractsec .ct-fwd td { padding: 2px 4px; border-top: 1px solid var(--line); }
 .contractsec .ct-fwd .r { text-align: right; }
 .contractsec .ct-fwd .nw { white-space: nowrap; } .contractsec .ct-fwdrows { margin-bottom: 6px; }
+.xclause { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(10,24,33,.55); }
+.xclause h3 { margin: 0 0 6px; font: 600 13px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.xclause h3 small { font: 400 12px var(--f-body); letter-spacing: 0; text-transform: none; color: var(--faint); margin-left: 6px; }
+.xclause p { margin: 0 0 4px; font-size: 13px; }
+.xclause .fine { font-size: 12px; line-height: 1.4; color: var(--faint); }
 </style>
 </head>
 <body>
@@ -1617,7 +1648,10 @@ const Globe = (() => {
       hovered = on ? id : (hovered === id ? null : hovered);
       [prev, id].forEach(r => r && styleRoute(r));
     },
-    flyTo(lat, lon, alt = view.alt) {
+    // shiftPx: land with the point that many pixels right of centre (negative: left), to leave room
+    // beside it (app.js: the open ship's box). Degrees per pixel measured at the default height.
+    flyTo(lat, lon, alt = view.alt, shiftPx = 0) {
+      if (shiftPx) lon -= shiftPx * alt * 48 / ((host && host.clientHeight) || 800) / Math.max(0.3, Math.cos(lat * D2R));
       // go the short way round
       let dl = ((lon - view.lon) % 360 + 540) % 360 - 180;
       const dist = Math.hypot(lat - view.lat, dl);
@@ -1915,10 +1949,13 @@ const Flat = (() => {
       const c = map.getCenter().lng, p = map.latLngToContainerPoint([lat, lon + 360 * Math.round((c - lon) / 360)]), sz = map.getSize();
       return { x: p.x, y: p.y, on: p.x >= 0 && p.y >= 0 && p.x <= sz.x && p.y <= sz.y };
     },
-    flyTo(lat, lon, close) {
+    // shiftPx: land with the point that many pixels right of centre (negative: left), as Globe.flyTo
+    flyTo(lat, lon, close, shiftPx = 0) {
       const z = Math.max(map.getZoom(), close ? 6.5 : 4);
       const cur = map.getCenter().lng;
-      map.flyTo([lat, lon + 360 * Math.round((cur - lon) / 360)], z, { duration: 0.8 });
+      let at = L.latLng(lat, lon + 360 * Math.round((cur - lon) / 360));
+      if (shiftPx) at = map.unproject(map.project(at, z).subtract([shiftPx, 0]), z);
+      map.flyTo(at, z, { duration: 0.8 });
     },
     setPlaces(list, onClick) {
       placeLayer.clearLayers();
@@ -2128,7 +2165,7 @@ const API = (() => {
 
    - Ships (GET /api/ships) are coloured by what the model thinks of where each one is heading.
      Only likely LNG carriers are shown, as small LNG-carrier icons pointing the way they're heading.
-     Routes are light grey with a label in a gap every so often (EUROPE/USA, JKM/USA · PANAMA);
+     Routes are light grey with a label in a gap every so often (EUROPE/USA, ASIA/USA · PANAMA);
      chokepoint labels are boxed in their state's colour. Panama and Hormuz ships are the
      "chokepoint watch".
    - Chokepoint buttons cycle open -> restricted -> closed (POST /api/routes); everything redraws.
@@ -2208,8 +2245,8 @@ const API = (() => {
     if (st === 'partial') return { ...base, color: C.routeOpen, dashed: 'long' };   // lighter dash than restricted
     return { ...base, color: C.routeOpen };         // open: a lighter shade
   }
-  // "EUROPE/USA", "JKM/USA · PANAMA": where the route goes / where it starts, plus the way if there's a choice.
-  const routeLabel = r => `${r.dest === 'Europe' ? 'EUROPE' : r.dest === 'Asia' ? 'JKM' : r.dest === 'South Asia' ? 'S.ASIA' : String(r.dest).toUpperCase()}/${r.origin === 'us_gulf' ? 'USA' : 'QATAR'}`
+  // "EUROPE/USA", "ASIA/USA · PANAMA": where the route goes / where it starts, plus the way if there's a choice.
+  const routeLabel = r => `${r.dest === 'Europe' ? 'EUROPE' : r.dest === 'Asia' ? 'ASIA' : r.dest === 'South Asia' ? 'S.ASIA' : String(r.dest).toUpperCase()}/${r.origin === 'us_gulf' ? 'USA' : 'QATAR'}`
     + (r.route !== 'Direct' && lines.filter(x => x.origin === r.origin && x.dest === r.dest).length > 1 ? ' · ' + String(r.route).toUpperCase() : '');
 
   function drawRoutes() {
@@ -2524,6 +2561,10 @@ const API = (() => {
     const out = [];
     const choices = threeChoices(s);
     if (choices) out.push(choices);
+    const sc = recs.switch_clause;
+    if (sc) out.push(`<div class="xclause"><h3>Switch clause on this cargo <small>what the freedom to switch is worth</small></h3>
+      <p>If this cargo's contract let it switch from <b class="${destCls(sc.fixed)}">${esc(sc.fixed)}</b> to <b class="${destCls(sc.switch_to)}">${esc(sc.switch_to)}</b>, that right is worth about <b>${money(sc.calm_usd)}</b> today${sc.with_crises_usd > sc.calm_usd * 1.05 ? `, or <b>${money(sc.with_crises_usd)}</b> if prices swing like 2022` : ''}.</p>
+      <p class="fine">${sc.use_now_usd > 0 ? `Using it now would add ${money(sc.use_now_usd)}; the rest` : `Switching now wouldn't pay; the value`} is the chance the price gap moves its way in the ${Math.round(sc.days_left)} days before it arrives. Priced on this ship's own cargo and position, from real past moves in the gap. Estimate.</p></div>`);
     const d = recs.diversion;
     if (!choices && d && d.divert && d.gain_usd != null)
       out.push(`<p class="xline"><b>Turn now?</b> Switching to <b class="${destCls(d.best_dest)}">${esc(d.best_dest)}</b>${d.best_route && d.best_route !== 'Direct' ? ' via ' + esc(d.best_route) : ''} from here: <b class="pos">+${money(d.gain_usd)}</b> <span class="muted">(remaining voyage only; estimate)</span></p>`);
@@ -2682,10 +2723,49 @@ const API = (() => {
 
   /* ---------- selected ship: the box beside it on the map ---------- */
   // The ship panel (#shipSec) floats over the map next to the open ship, joined to it by a line, and
-  // follows it as the globe turns or the map pans. It sits on the side the ship is NOT heading, so
-  // its best and current routes stay in view; the side is chosen once per ship so the box doesn't
-  // jump about, and swaps only if there's no room. On a narrow screen it docks at the bottom.
+  // follows it as the globe turns or the map pans. Each frame it tries the four sides of the ship
+  // (right, left, below, above), sliding along each to dodge things, and takes the spot that:
+  //   1. stays on the map and clear of the map's own controls (the "What if…" bar and its card,
+  //      zoom buttons, key, data-source badge) and of the ship itself;
+  //   2. is away from where the ship is heading, so its routes stay in view;
+  //   3. is close to the ship, and on the same side as last frame, so it doesn't jump about.
+  // On a narrow screen it docks at the bottom of the map instead.
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const AVOID = '.crisis, .crisis-card, .gzoom, .leaflet-control-zoom, #mapkey, .stage > .source';
+  const overlap = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+  function obstacles(st) {
+    return [...stage.querySelectorAll(AVOID)].filter(el => !el.hidden && el.offsetWidth && getComputedStyle(el).visibility !== 'hidden')
+      .map(el => { const r = el.getBoundingClientRect(), m = 8;
+        return { l: r.left - st.left - m, t: r.top - st.top - m, r: r.right - st.left + m, b: r.bottom - st.top + m }; });
+  }
+  function placeBox(x, y, W, H, st, obs, heading) {
+    const pad = 12, SW = st.width, SH = st.height;
+    const hd = ((heading ?? 90) % 360 + 360) % 360 * Math.PI / 180;
+    const dx = Math.sin(hd), dy = -Math.cos(hd);              // screen direction the ship is heading
+    // spots along the free axis: centred on the ship, and just past each obstacle
+    const along = (c, size, lo, hi, edges) => [c - size / 2, c - size * 0.25, c - size * 0.75, ...edges.flatMap(([a, b]) => [b, a - size])]
+      .map(v => clamp(v, lo, hi - size));
+    const cands = [];
+    const ys = along(y, H, pad, SH - pad, obs.map(o => [o.t, o.b]));
+    const xs = along(x, W, pad, SW - pad, obs.map(o => [o.l, o.r]));
+    [60, 32].forEach(gap => {                       // a little closer to the ship when space is tight
+      ys.forEach(t => { cands.push({ side: 'right', l: x + gap, t }); cands.push({ side: 'left', l: x - gap - W, t }); });
+      xs.forEach(l => { cands.push({ side: 'below', l, t: y + gap + 18 }); cands.push({ side: 'above', l, t: y - gap - H }); });   // below: clear of its name
+    });
+    let best = null;
+    for (const c of cands) {
+      c.l = clamp(c.l, pad, SW - W - pad); c.t = clamp(c.t, pad, SH - H - pad);      // always fully on the map
+      const r = { l: c.l, t: c.t, r: c.l + W, b: c.t + H };
+      const hit = obs.reduce((a, o) => a + overlap(r, o), 0);                          // area over controls
+      const onShip = x > r.l - 24 && x < r.r + 24 && y > r.t - 24 && y < r.b + 40;   // the ship and its name
+      const toward = { right: dx, left: -dx, below: dy, above: -dy }[c.side];       // 1 = right where it's going
+      const cx = clamp(x, r.l, r.r), cy = clamp(y, r.t, r.b);
+      const score = hit * 50 + (onShip ? 1e8 : 0) + Math.max(0, toward) * 4000
+        + Math.max(0, Math.hypot(x - cx, y - cy) - 80) * 3 - (c.side === pinSide ? 3000 : 0);
+      if (!best || score < best.score) best = { ...c, score };
+    }
+    return best;
+  }
   function pinBox() {
     const box = document.getElementById('shipSec');
     const s = ships.find(x => x.mmsi === selected);
@@ -2697,15 +2777,15 @@ const API = (() => {
     const view = active(), host = document.getElementById(view === Flat ? 'map' : 'globe');
     const hr = host.getBoundingClientRect(), p = view.project(s.lat, s.lon);
     const x = p.x + hr.left - st.left, y = p.y + hr.top - st.top;
-    const W = box.offsetWidth, H = box.offsetHeight, gap = 70, pad = 16, padBottom = 48;   // clear of the data-source badge
-    if (pinSide == null) pinSide = ((s.heading ?? 90) % 360 + 360) % 360 < 180 ? 'left' : 'right';
-    const fitsR = x + gap + W <= st.width - pad, fitsL = x - gap - W >= pad;
-    const right = pinSide === 'right' ? (fitsR || !fitsL) : (!fitsL && fitsR);
-    const bx = clamp(right ? x + gap : x - gap - W, pad, st.width - W - pad);
-    const by = clamp(y - H * 0.35, pad, st.height - H - padBottom);
-    box.style.left = bx + 'px'; box.style.top = by + 'px';
-    // the line: from the ship to the box's near edge; hidden when the ship is off screen or under the box
-    const ex = right ? bx : bx + W, ey = clamp(y, by + 18, by + H - 18);
+    const W = box.offsetWidth, H = box.offsetHeight;
+    if (p.on) {                                    // ship behind the globe or off the map: the box stays put
+      const c = placeBox(x, y, W, H, st, obstacles(st), s.heading);
+      pinSide = c.side;
+      box.style.left = c.l + 'px'; box.style.top = c.t + 'px';
+    }
+    // the line: from the ship to the nearest point of the box; hidden when the ship is off screen or under the box
+    const bx = box.offsetLeft, by = box.offsetTop;
+    const ex = clamp(x, bx + 10, bx + W - 10), ey = clamp(y, by + 10, by + H - 10);
     const under = x > bx - 6 && x < bx + W + 6 && y > by - 6 && y < by + H + 6;
     leader.style.display = p.on && !under ? '' : 'none';
     leader.style.color = C[verdict(s).key];
@@ -2739,8 +2819,14 @@ const API = (() => {
     if (s) {
       // Other ships close by (a canal queue): zoom in further so they separate on screen.
       const near = ships.some(o => o.mmsi !== s.mmsi && Math.abs(o.lat - s.lat) < 1 && Math.abs(o.lon - s.lon) < 1);
-      if (active() === Flat) Flat.flyTo(s.lat, s.lon, near);
-      else Globe.flyTo(s.lat, s.lon, near ? 0.18 : undefined);
+      // Land the ship off-centre, on the side it's heading, so its box fits on the other side
+      // without covering the start of its routes (pinBox then places the box).
+      const hx = s.heading == null ? 0 : Math.sin(s.heading * Math.PI / 180);   // +1 heading east (right)
+      const room = Math.max(0, Math.min(320, stage.clientWidth / 2 - 80));
+      const shift = Math.abs(hx) > 0.3 && stage.clientWidth >= 760 ? Math.sign(hx) * room : 0;
+      if (shift) pinSide = shift > 0 ? 'left' : 'right';
+      if (active() === Flat) Flat.flyTo(s.lat, s.lon, near, shift);
+      else Globe.flyTo(s.lat, s.lon, near ? 0.18 : undefined, shift);
       await loadRecs();
       renderShipPanel();
     }
@@ -2804,7 +2890,8 @@ const API = (() => {
   });
 
   /* ---------- price strip: GET /api/prices ---------- */
-  const HUBS = [['hh', 'Henry Hub', 'us'], ['ttf', 'TTF', 'eu'], ['jkm', 'JKM', 'as'], ['egypt', 'Egypt', 'eg'], ['wim', 'S. Asia', 'sa']];
+  // say where each price is from: judges won't know the hub names
+  const HUBS = [['hh', 'US gas · Henry Hub', 'us'], ['ttf', 'Europe · TTF', 'eu'], ['jkm', 'Asia · JKM', 'as'], ['egypt', 'Egypt', 'eg'], ['wim', 'S. Asia', 'sa']];
   const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
 
   function renderPrices(p) {
@@ -2974,17 +3061,53 @@ const API = (() => {
   const nhBasis = nh => nh.basis === 'futures' ? 'the futures prices known when each ship loaded' : 'the prices known when each ship loaded';
   const usd = v => `$${v.toFixed(2)}`;
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  // Each history view. events: shown on the map while that month plays (only well-documented ones).
+  const pct = v => Math.round((v || 0) * 100);
+  // Each history view.
+  // story: "what happened" cards, shown in a fixed card on the map as the replay reaches each date.
+  //   Every card has a source. cargo can be a function of P(month) so numbers come from the data.
+  //   The model's own cards (switch, flip-back, missing data) are built from the data in buildStory().
   // wrong: the route whose cargoes missed out when the other market paid more (drawn red).
+  const SRC = {
+    ec2021: ['European Commission', 'https://commission.europa.eu/news-and-media/news/quarterly-market-reports-highlight-unprecedented-gas-and-power-prices-eu-q4-2021-2022-04-08_en'],
+    ukraine: ['Wikipedia', 'https://en.wikipedia.org/wiki/Russian_invasion_of_Ukraine'],
+    nordstream: ['Wikipedia', 'https://en.wikipedia.org/wiki/2022_Nord_Stream_pipeline_sabotage'],
+    strikes: ['CS Monitor', 'https://www.csmonitor.com/layout/set/amphtml/USA/2026/0228/Israel-and-US-launch-strikes-on-Iran-pushing-Middle-East-into-new-conflict'],
+    hormuzWiki: ['Wikipedia', 'https://en.wikipedia.org/wiki/2026_Strait_of_Hormuz_campaign'],
+    hormuzNow: ['hormuz.now', 'https://hormuz.now/timeline'],
+    panama: ['Pipeline & Gas Journal', 'https://pgjonline.com/news/2026/march/panama-canal-at-capacity-as-iran-war-drives-surge-in-lng-traffic'],
+    redsea: ["Lloyd's List Intelligence", 'https://www.lloydslistintelligence.com/resources/blog/red-sea-brief---26-november-2026'],
+    qatar: ['The National', 'https://www.thenationalnews.com/business/energy/2026/03/04/qatarenergy-declares-force-majeure-after-iran-attacks-halt-supply'],
+    panamaReuters: ['Reuters via BOE Report', 'https://boereport.com/2026/03/20/panama-canal-operating-at-top-capacity-as-iran-war-triggers-more-lng-vessel-traffic-chief-says/'],
+    ceasefire: ['Al Jazeera', 'https://aljazeera.com/news/2026/4/8/us-iran-ceasefire-deal-what-are-the-terms-and-whats-next'],
+    blockade: ['PBS', 'https://www.pbs.org/newshour/world/u-s-military-is-poised-to-blockade-iranian-ports-while-tehran-threatens-ports-in-the-mideast'],
+    tolls: ['Euronews', 'https://www.euronews.com/2026/05/18/iran-sets-up-hormuz-transit-authority-to-charge-ships-for-passage'],
+    // where the numbers on the cards come from (the same files the replay uses)
+    doe: ['US DOE', 'https://www.energy.gov/sites/default/files/2026-11/3.%20U.S.%20LNG%20Exports%20and%20Re-Exports%20Details%20%28Jan%202016%20-%20Sep%202026%29.xlsx'],
+    worldbank: ['World Bank', 'https://www.worldbank.org/en/research/commodity-markets'],
+    yahoo: ['Yahoo Finance', 'https://finance.yahoo.com/quote/TTF=F'],
+    jkm: ['Investing.com (JKM)', 'https://www.investing.com/'],
+  };
   const CFG = {
     '2022': {
-      events: {
-        '2022-02': { at: [67, -58], text: 'Russia invades Ukraine. The model switches to Europe.' },
-        '2022-06': { at: [22, -128], text: 'Fire shuts Freeport LNG (8 Jun), one of the biggest US export plants.' },
-      },
+      data: [SRC.doe, SRC.worldbank, SRC.jkm],
+      story: [
+        { date: '2021-12-21', title: "Europe's gas storage runs low",
+          body: 'Europe went into winter with its gas storage only 53% full by the end of December, the lowest in a decade. On 21 Dec the European gas price (TTF) hit a record €183/MWh.',
+          cargo: P => `In December Europe pays ${usd(P('2021-12').ttf)} and Asia ${usd(P('2021-12').jkm)} per MMBtu. ${pct(P('2021-12').flows.Europe)}% of US cargoes go to Europe, up from ${pct(P('2021-11').flows.Europe)}% in November.`,
+          src: [SRC.ec2021], data: true },
+        { date: '2022-02-24', title: 'Russia invades Ukraine',
+          body: 'Russia invades Ukraine on 24 Feb. Europe, which relied on Russian pipeline gas, starts racing to replace it with LNG shipped in from elsewhere.',
+          cargo: (P, ms) => { const k = ms.filter(m => m.month >= '2022-03' && m.month <= '2022-12' && m.model_best === 'Europe').length;
+            return `Europe pays more than Asia in ${k} of the next 10 months, so US cargoes should be heading there.`; },
+          src: [SRC.ukraine], data: true },
+        { date: '2022-09-26', title: 'The Nord Stream pipelines are blown up',
+          body: 'Explosions under the Baltic Sea rupture the Nord Stream pipelines from Russia to Germany. Russia had already stopped sending gas through them.',
+          cargo: P => `Europe has to keep buying LNG through the winter. In September ${pct(P('2022-09').flows.Europe)}% of US cargoes go to Europe.`,
+          src: [SRC.nordstream], data: true },
+      ],
       target: 'Europe', other: 'Asia', wrong: 'as',
       hook: ', the month Russia invaded Ukraine',
-      switchMonth: '2022-02', switchText: 'The model switches to Europe.',
+      switchMonth: '2022-02',
       earlyHook: ', before Russia invaded Ukraine (Feb 2022), on the futures prices known at the time',
       after: p => `For the next months Europe paid far more, yet about ${p}% of US cargoes kept going elsewhere, mostly on long-term contracts and earlier deals.`,
       read: 'from Feb 2022, whenever Europe paid more (blue in the top row), every US cargo should have gone to Europe. The <b class="red">red</b> slices went to Asia anyway, and the bottom row is the extra profit they missed.',
@@ -2993,14 +3116,48 @@ const API = (() => {
       othTag: 'Other places<br><small>mostly Latin America · no price in the model</small>',
     },
     '2026': {
-      events: {
-        '2026-03': { at: [67, -58], text: "Iran closes the Strait of Hormuz (28 Feb). Qatar's LNG is cut off and Asian prices nearly double." },
-        '2026-04': { at: [22, -128], text: 'The model switches to Asia. Panama is at capacity: one LNG slot a day, waits of up to 11 days.' },
-        '2026-07': { at: [67, -58], text: 'The Hormuz truce collapses (8 Jul) and the blockade returns.' },
-      },
+      data: [SRC.doe, SRC.yahoo, SRC.jkm],
+      story: [
+        { date: '2026-02-28', title: 'The US and Israel strike Iran',
+          body: 'Iran hits back and effectively closes the Strait of Hormuz to shipping.',
+          cargo: P => `Qatar's LNG is cut off, and the Asian price nearly doubles: ${usd(P('2026-02').jkm)} in February, ${usd(P('2026-03').jkm)} in March.`,
+          src: [SRC.strikes, SRC.qatar], data: true },
+        { date: '2026-03-20', title: 'The Panama Canal hits capacity',
+          body: 'The canal is full, at 36 to 38 ships a day, and makes room for about one LNG carrier a day.',
+          cargo: P => { const m = P('2026-03');
+            return m.model_best === 'Europe' && m.jkm > m.ttf
+              ? "The trip to Asia gets dearer, so March still says Europe, though Asia's price is higher."
+              : 'The trip from the US Gulf to Asia gets longer and dearer.'; },
+          src: [SRC.panamaReuters, SRC.panama], data: true },
+        { date: '2026-04-08', title: 'A ceasefire, then a blockade',
+          body: "A two-week ceasefire on 8 Apr. From 13 Apr the US blockades Iran's ports.",
+          src: [SRC.ceasefire, SRC.blockade] },
+        { date: '2026-05-18', title: 'Iran charges ships to pass',
+          body: 'Iran sets up an authority that vets ships and charges a fee for a permit to cross the strait.',
+          src: [SRC.tolls] },
+        // Switched off to keep the 2026 replay short for the demo. Remove `off: true` to bring one back,
+        // but check its facts and dates first: these were not re-checked on 29 Nov.
+        { off: true, date: '2026-03-03', title: 'Qatar stops deliveries',
+          body: "QatarEnergy declares force majeure on its LNG contracts: with the strait shut, it can't deliver what it promised.",
+          src: [SRC.hormuzWiki] },
+        { off: true, date: '2026-06-18', title: 'The strait reopens',
+          body: 'A deal is signed on 17 Jun. The next day the US lifts its blockade and shipping authorities declare the Strait of Hormuz open, though mine warnings remain.',
+          src: [SRC.hormuzNow] },
+        { off: true, date: '2026-07-08', title: 'The truce collapses',
+          body: 'The truce breaks down on 8 Jul, and on 14 Jul the US reinstates its blockade. By Oct–Nov only about 3 ships a day pass through, against about 100 normally.',
+          src: [SRC.hormuzNow] },
+        // the source below is a March article; check the August figure before switching this one on
+        { off: true, date: '2026-08-15', when: 'Aug 2026', title: 'Panama slots sell for up to $5.3m',
+          body: 'Ships without a canal booking bid for slots at auction, paying up to $5.3m for one passage.',
+          src: [SRC.panama] },
+        { off: true, date: '2026-10-17', title: 'An LNG tanker is fired on off Yemen',
+          body: 'An LNG tanker is fired on off Yemen. The Red Sea route to Suez, restricted since Houthi attacks began in Nov 2023, stays dangerous.',
+          src: [SRC.redsea] },
+      ],
       target: 'Asia', other: 'Europe', wrong: 'eu',
       hook: ', after Iran closed the Strait of Hormuz',
-      switchMonth: '2026-04', switchText: 'The model switches to Asia.',
+      switchMonth: '2026-04',
+      brief: true,   // demo length: no opening, flip-back or no-data cards, and a shorter switch card
       after: p => `For months Asia paid far more, yet about ${p}% of US cargoes kept going to Europe: contracts and earlier deals, and a longer, dearer trip to Asia with the Panama Canal at capacity.`,
       read: 'from Apr 2026, whenever Asia paid more (orange in the top row), every US cargo should have gone to Asia. The <b class="red">red</b> slices went to Europe anyway, and the bottom row is the extra profit they missed.',
       never: 'Many cargoes are sold months ahead under contracts, and ships are booked before prices move. With Panama at capacity the trip to Asia also got longer and dearer, which the model counts. So only part of the fleet can switch, and that lag is what our tool shows.',
@@ -3008,19 +3165,96 @@ const API = (() => {
       othTag: 'Other places<br><small>Egypt, Latin America · no price in the model</small>',
     },
   };
-  let year = '2022', C = CFG[year], EVENTS = C.events, HOOK = C.hook, READ = C.read;
-  // The notes and story assume the standard model's switch month. Advanced pricing (no hindsight,
-  // PRICING=advanced) can switch in a different month: keep the history notes, but put "the model
-  // switches" in the month it really did, and don't tie it to an event it didn't coincide with.
+  let year = '2022', C = CFG[year], HOOK = C.hook, READ = C.read;
+  // The side-panel text assumes the standard model's switch month. Advanced pricing (no hindsight)
+  // can switch in a different month: say so where it really did. (The model's card in the replay is
+  // always built from ev.gap_opened, so it is right either way.)
   function fitStory() {
-    EVENTS = C.events; HOOK = C.hook; READ = C.read;
-    if (!ev || !ev.gap_opened || !C.switchMonth || ev.gap_opened === C.switchMonth) return;
-    EVENTS = {};
-    for (const [m, e] of Object.entries(C.events)) EVENTS[m] = { ...e, text: e.text.replace(C.switchText, '').trim() };
-    const basis = ev.basis === 'futures' ? ' (on the futures prices known at the time)' : '';
-    EVENTS[ev.gap_opened] = { at: C.events[C.switchMonth].at, text: `The model switches to ${C.target}${basis}.` };
-    HOOK = ev.gap_opened < C.switchMonth && C.earlyHook ? C.earlyHook : '';
-    READ = C.read.replace(label(C.switchMonth), label(ev.gap_opened));
+    HOOK = C.hook; READ = C.read;
+    if (ev && ev.gap_opened && C.switchMonth && ev.gap_opened !== C.switchMonth) {
+      HOOK = ev.gap_opened < C.switchMonth && C.earlyHook ? C.earlyHook : '';
+      READ = C.read.replace(label(C.switchMonth), label(ev.gap_opened));
+    }
+    buildStory();
+  }
+
+  /* ---------- the story cards ---------- */
+  // Each card has a time t on the replay's clock (months since the first month, days as fractions).
+  // When playback reaches a card it slows to a crawl for as long as the card takes to read.
+  let story = [], nextCard = 0, hold = 0, holdTotal = 0, shownCard = null;
+  const HOLD_CRAWL = 0.05;                     // playback speed while a card is being read
+  // false: cards appear as the replay passes their date and stay up until the next one, at full speed
+  // (the demo needs the replay at its usual ~30 s). true: playback slows on each card until it's read.
+  const HOLD_CARDS = false;
+  const strip = h => String(h).replace(/<[^>]+>/g, '');
+  const readMs = c => { const words = strip(`${c.title} ${c.body} ${c.cargo || ''}`).split(/\s+/).length;
+    return Math.min(16000, Math.max(4500, words / 4.5 * 1000 + 1000)); };   // ~270 words a minute, plus a second to look
+  function buildStory() {
+    story = []; nextCard = 0; hold = 0; shownCard = null;
+    if (!ev || !ev.months || !ev.months.length) return;
+    const ms = ev.months, idx = mo => ms.findIndex(m => m.month === mo);
+    const P = mo => ms[idx(mo)] || {};
+    // 1. how to read it, with the opening month's numbers
+    const m0 = ms[0];
+    if (!C.brief) story.push({ t: 0, kind: 'guide', data: C.data, when: label(m0.month), title: 'How to read the replay',
+      body: `Each moving dot is about ${PER} US LNG cargoes leaving the Gulf. The top row of the chart says which market paid more. A <b class="red">red</b> dot is a cargo that went to ${C.other} while ${C.target} paid more.`,
+      cargo: m0.flows ? `In ${label(m0.month)} Europe pays ${usd(m0.ttf)} and Asia ${usd(m0.jkm)} per MMBtu, and ${pct(m0.flows.Europe)}% of US cargoes go to Europe.` : '' });
+    // 2. what happened (sourced)
+    (C.story || []).filter(s => !s.off).forEach(s => {
+      const i = idx(s.date.slice(0, 7)); if (i < 0) return;
+      const d = +s.date.slice(8), days = new Date(+s.date.slice(0, 4), +s.date.slice(5, 7), 0).getDate();
+      let cargo = s.cargo;
+      try { if (typeof cargo === 'function') cargo = cargo(P, ms); } catch { cargo = ''; }
+      story.push({ ...s, cargo, data: s.data ? C.data : null, t: i + (d - 1) / days, kind: 'world', when: s.when || `${d} ${MON[+s.date.slice(5, 7) - 1]} ${s.date.slice(0, 4)}` });
+    });
+    // 3. the model's turns, worked out from the data
+    const g = idx(ev.gap_opened);
+    if (g >= 0) {
+      const m = ms[g], gap = Math.abs(m.gap_eu_asia || 0), still = m.flows ? pct(m.flows[C.other]) : null;
+      if (C.brief) story.push({ t: g + 0.75, kind: 'model', data: C.data, when: label(m.month), title: `The model switches to ${C.target}`,
+        body: `A cargo now earns ${usd(gap)}/MMBtu more in ${C.target}, after shipping.`,
+        cargo: still != null ? `Yet ${still}% still go to ${C.other}, sold months ahead: the <b class="red">red</b> dots.` : '' });
+      else story.push({ t: g + 0.75, kind: 'model', data: C.data, when: label(m.month), title: `The model switches to ${C.target}`,
+        body: `After shipping costs, a cargo now earns ${usd(gap)}/MMBtu more in ${C.target}${ev.basis === 'futures' ? ', on the futures prices known when it loaded' : ''}. So every US cargo should go there.`,
+        cargo: still != null ? `But ${still}% of US cargoes still go to ${C.other}: sold months ahead, or ships already booked. From here, those are the <b class="red">red</b> dots.` : '' });
+      for (let i = g + 1; i < ms.length && !C.brief; i++) {
+        const m = ms[i];
+        if (m.model_best && m.model_best !== C.target && ms[i - 1].model_best === C.target)
+          story.push({ t: i + 0.5, kind: 'model', data: C.data, when: label(m.month), title: `${C.other} pays more, for now`,
+            body: `In ${label(m.month)} ${C.other} pays more after shipping (TTF ${usd(m.ttf)}, JKM ${usd(m.jkm)}), so the model picks ${C.other} and no cargo counts as missed this month.` });
+      }
+    }
+    const nd = ms.findIndex(m => !m.flows);
+    if (nd >= 0 && !C.brief) {
+      const lastNd = ms.length - 1 - [...ms].reverse().findIndex(m => !m.flows);
+      story.push({ t: nd + 0.15, kind: 'model', data: C.data, when: label(ms[nd].month), title: 'No export data yet',
+        body: `The US government hasn't yet published where cargoes went in ${label(ms[nd].month)}${lastNd > nd ? ` to ${label(ms[lastNd].month)}` : ''}, so ${lastNd > nd ? 'these months show' : 'this month shows'} prices only.` });
+    }
+    story.sort((a, b) => a.t - b.t);
+  }
+  const TAG = { guide: 'Start here', world: 'What happened', model: 'The model' };
+  function renderCard(c) {
+    const el = document.getElementById('hCard'); if (!el) return;
+    if (!c) { el.hidden = true; return; }
+    el.hidden = false;
+    el.className = `h-card ${c.kind}`;
+    const links = l => l.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(', ');
+    const parts = [(c.src || []).length ? `Source: ${links(c.src)}` : '', (c.data || []).length ? `Data: ${links(c.data)}` : ''].filter(Boolean);
+    const src = parts.length ? ` <span class="hc-src">${parts.join(' · ')}</span>` : '';
+    el.innerHTML = `
+      <div class="hc-head"><span class="hc-tag">${TAG[c.kind]}</span><span class="hc-when">${esc(c.when)}</span>
+        <button type="button" class="hc-skip">Continue ›</button></div>
+      <h3>${esc(c.title)}</h3>
+      <p class="hc-body">${c.body}${c.cargo ? '' : src}</p>
+      ${c.cargo ? `<p class="hc-cargo">${c.kind === 'world' ? '<b>For US cargoes:</b> ' : ''}${c.cargo}${src}</p>` : ''}
+      <span class="hc-bar"><i></i></span>`;
+    el.querySelector('.hc-skip').addEventListener('click', () => { hold = 0; update(); });
+    // restart the fade-in
+    el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
+  }
+  function placeCard() {
+    const el = document.getElementById('hCard'), top = root.querySelector('.h-when');
+    if (el && top) el.style.top = `${top.offsetTop + top.offsetHeight + 12}px`;
   }
   const cache = {};
   const PER = 2;                 // cargoes per dot
@@ -3078,7 +3312,7 @@ const API = (() => {
     unmount(); mount(); update();
   }).observe(stage, { attributes: true, attributeFilter: ['data-view'] });
   function useYear(y) {
-    year = y; C = CFG[y]; EVENTS = C.events;
+    year = y; C = CFG[y];
     const c = cache[y] || {};
     ev = c.ev || null; dots = c.dots || []; mxCache = 0;
     fitStory();
@@ -3165,7 +3399,6 @@ const API = (() => {
     // a cargo count on each route, updated every month
     layers.counts = {};
     [['eu', 0.55], ['as', 0.5], ['oth', 0.62]].forEach(([k, f]) => { layers.counts[k] = pin(along(routes[k], f), 'count ' + k, '<span></span>'); });
-    layers.callouts = Object.entries(EVENTS).map(([month, e]) => ({ month, m: pin(e.at, 'callout', `<div class="h-call">${esc(label(month))}: ${esc(e.text)}</div>`) }));
 
     canvas = document.createElement('canvas');
     canvas.className = 'h-canvas';
@@ -3207,7 +3440,6 @@ const API = (() => {
     layers.oth = pin(OTH, 'oth', `<i></i><div class="h-tag">${C.othTag}</div>`);
     layers.counts = {};
     [['eu', 0.55], ['as', 0.5], ['oth', 0.62]].forEach(([k, f]) => { layers.counts[k] = pin(along(routes[k], f), 'count ' + k, '<span></span>'); });
-    layers.callouts = Object.entries(EVENTS).map(([month, e]) => ({ month, m: pin(e.at, 'callout', `<div class="h-call">${esc(label(month))}: ${esc(e.text)}</div>`) }));
     layers.pins = pins;
     globeOn = true;
     Globe.onFrame(() => {
@@ -3259,9 +3491,9 @@ const API = (() => {
   const n = () => ev.months.length;
   const monthAt = tt => Math.min(n() - 1, Math.max(0, Math.floor(tt)));
   const gapIdx = () => ev.months.findIndex(m => m.month === ev.gap_opened);
-  function restart() { t = 0; play(); }
+  function restart() { t = 0; nextCard = 0; hold = 0; play(); }
   function play() {
-    if (t >= n() - 0.001) t = 0;
+    if (t >= n() - 0.001) { t = 0; nextCard = 0; hold = 0; }
     playing = true; last = null;
     cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
     update();
@@ -3270,15 +3502,33 @@ const API = (() => {
   function tick(now) {
     if (!playing) return;
     if (last != null) {
-      const g = gapIdx(), slow = g >= 0 && t > g - 0.4 && t < g + 1.3;   // slow down as the gap opens
-      t += (now - last) / 1000 / SEC_PER_MONTH * (slow ? 0.45 : 1) * speed;
+      const dt = now - last;
+      if (hold > 0) {
+        // a card is up: crawl (the dots still drift) until it has had time to be read
+        hold = Math.max(0, hold - dt);
+        // ...but never onto the next card (it would cut this one short) or into the next month
+        const stop = Math.min(nextCard < story.length ? story[nextCard].t : n(), Math.floor(t) + 1) - 0.002;
+        t = Math.max(t, Math.min(stop, t + dt / 1000 / SEC_PER_MONTH * HOLD_CRAWL));
+      } else {
+        const g = gapIdx(), slow = g >= 0 && t > g - 0.4 && t < g + 1.3;   // slow down as the gap opens
+        t += dt / 1000 / SEC_PER_MONTH * (slow ? 0.45 : 1) * speed;
+      }
     }
     last = now;
+    // reaching the next card: stop exactly on it and hold
+    if (HOLD_CARDS && nextCard < story.length && t >= story[nextCard].t) {
+      t = story[nextCard].t; hold = holdTotal = readMs(story[nextCard]); nextCard++;
+    }
     if (t >= n()) { t = n(); playing = false; update(); return; }
     update();
     raf = requestAnimationFrame(tick);
   }
-  function seek(tt) { t = Math.max(0, Math.min(n(), tt)); update(); }
+  function seek(tt) {
+    t = Math.max(0, Math.min(n(), tt));
+    // after a drag, the card for this point shows without holding; the next one holds as usual
+    hold = 0; nextCard = story.findIndex(c => c.t > t + 1e-6); if (nextCard < 0) nextCard = story.length;
+    update();
+  }
 
   /* ---------- drawing each frame ---------- */
   function update() {
@@ -3298,6 +3548,15 @@ const API = (() => {
     const cur = document.getElementById('hCursor');
     if (cur) { const x = cx(Math.min(t, n() - 0.0001)); cur.setAttribute('x1', x); cur.setAttribute('x2', x); }
     const btn = document.getElementById('hPlay'); if (btn) btn.textContent = playing ? '❚❚ Pause' : (t >= n() ? '↻ Replay' : '▶ Play');
+    // the story card: the last one reached stays up until the next
+    let cur2 = null; for (const c of story) { if (c.t <= t + 1e-6) cur2 = c; else break; }
+    if (cur2 !== shownCard) { shownCard = cur2; renderCard(cur2); }
+    const card = document.getElementById('hCard');
+    if (card) {
+      const reading = hold > 0 && playing;
+      card.classList.toggle('reading', reading);
+      const bar = card.querySelector('.hc-bar i'); if (bar) bar.style.width = reading ? `${100 * hold / holdTotal}%` : '0';
+    }
     draw();
   }
 
@@ -3362,7 +3621,7 @@ const API = (() => {
     });
   }
 
-  // Things that change once a month: prices on the pins, the model's pick, callouts, the strip, the top card.
+  // Things that change once a month: prices on the pins, the model's pick, the strip, the top card.
   function renderMonth(i) {
     const m = ev.months[i], pick = m.model_best;
     const tag = (pinMarker, html, picked) => {
@@ -3378,7 +3637,6 @@ const API = (() => {
       const c = Math.round(flow(k, i));
       el.querySelector('span').textContent = c ? `${c} cargo${c === 1 ? '' : 'es'}` : '';
     });
-    layers.callouts.forEach(c => { const el = c.m.getElement(); if (el) el.classList.toggle('on', c.month === m.month); });
     renderTop(i);
   }
 
@@ -3395,6 +3653,7 @@ const API = (() => {
           ${lot && lot.no_hindsight ? `<span class="h-nh" title="Each month, follow the market that paid more on ${nhBasis(lot.no_hindsight)}, scored on what cargoes really earned">Without hindsight: <b>${nhv(lot.no_hindsight)}</b></span>` : ''}
         </div>
       </div>
+      <div class="h-card" id="hCard" hidden aria-live="polite"></div>
       <div class="h-strip">
         <div class="h-ctrl">
           <button type="button" class="h-play" id="hPlay"></button>
@@ -3407,6 +3666,7 @@ const API = (() => {
         <p class="h-read"><b>Why is it never 100%?</b> ${C.never}</p>
         </details>
       </div>`;
+    shownCard = null;
     document.getElementById('hPlay').addEventListener('click', () => (playing ? pause() : play()));
     root.querySelector('.h-speed').addEventListener('click', e => {
       const b = e.target.closest('button[data-speed]'); if (!b) return;
@@ -3429,6 +3689,7 @@ const API = (() => {
           <span class="h-line1">Model says <b class="${pick === 'Europe' ? 'eu' : 'as'}">${esc(pick || '—')}</b>${m.gap_eu_asia != null ? ` · a cargo earned <b>${usd(Math.abs(m.gap_eu_asia))}/MMBtu ${m.gap_eu_asia >= 0 ? 'more' : 'less'}</b> in Europe` : ''}</span>
           <span class="h-line2">${share != null ? `US cargoes: ${share}% to Europe, ${shareAs}% to Asia` : 'No cargo data yet for this month'}${m.cargoes ? ` · ${m.cargoes} cargoes this month` : ''}</span>`;
     document.getElementById('hChart').innerHTML = chart(i);
+    placeCard();
   }
 
   /* ---------- the strip chart: three plain rows, one column per month ---------- */
@@ -3475,6 +3736,10 @@ const API = (() => {
     if (g >= 0) svg += `<line class="h-mark" x1="${x(g)}" x2="${x(g)}" y1="0" y2="${ROW.lost[1]}"/>`;
     // months
     ms.forEach((m, i) => { if ((i % 3 === 0 || i === n() - 1 || i === g) && Math.abs(i - g) !== 1) svg += `<text class="h-ax${i === g ? ' mk' : ''}" x="${x(i) + w / 2}" y="${H - 8}" text-anchor="middle">${MON[+m.month.slice(5) - 1]} ${m.month.slice(2, 4)}</text>`; });
+    story.filter(c => c.kind === 'world').forEach(c => {
+      const X = cx(c.t), Y = (ROW.pick[1] + ROW.went[0]) / 2;
+      svg += `<path class="h-ev${c.t > t + 1e-6 ? ' future' : ''}" d="M${X} ${Y - 5}L${X + 5} ${Y}L${X} ${Y + 5}L${X - 5} ${Y}Z"><title>${esc(c.when)}: ${esc(c.title)}</title></path>`;
+    });
     svg += `<line class="h-cursor" id="hCursor" x1="${cx(t)}" x2="${cx(t)}" y1="0" y2="${ROW.lost[1] + 4}"/>`;
     return `<svg class="h-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Month by month: which market paid more, where US LNG cargoes went, and the profit missed">${svg}</svg>`;
   }
@@ -3508,6 +3773,22 @@ const API = (() => {
 /* A 10-second intro for judges, shown when the page opens (add ?intro=0 to skip it), and again
    from the "About" button in the top bar. Every number on it has a source. */
 (() => {
+  // "Why it matters" numbers come from the 2022 replay the API is running (standard or advanced
+  // pricing), so the intro always matches what the 2022 view will show.
+  async function fill2022() {
+    for (let i = 0; i < 20 && typeof API !== 'undefined' && !API.base && !API.fellBack; i++)
+      await new Promise(r => setTimeout(r, 250));
+    try {
+      const e = await API.event('2022');
+      const L = e.why && e.why.left_on_table;
+      if (!L || !L.usd) return;
+      const box = document.getElementById('introWhy');
+      const set = (k, v) => { const n = box.querySelector(`[data-k="${k}"]`); if (n) n.textContent = v; };
+      set('usd', `$${(L.usd / 1e9).toFixed(1)}bn`);
+      if (L.avg_share_elsewhere != null) set('share', `about ${Math.round(L.avg_share_elsewhere * 100)}%`);
+      set('basis', ` across ${L.cargoes_elsewhere} cargoes${e.basis === 'futures' ? ', using only the futures prices traders could see when each cargo loaded' : ''}`);
+    } catch (err) { /* keep the generic wording */ }
+  }
   const el = document.createElement('div');
   el.className = 'intro';
   el.setAttribute('role', 'dialog');
@@ -3522,7 +3803,7 @@ const API = (() => {
         <li><b>The stakes.</b> The US is the world's biggest exporter of liquefied natural gas (LNG): <b>26% of all LNG shipped worldwide in 2025</b>, about 15 billion cubic feet a day.<a class="src" href="https://www.eia.gov/todayinenergy/detail.php?id=67864" target="_blank" rel="noopener">EIA</a></li>
         <li><b>The problem.</b> Each cargo should go wherever pays most. Many don't: they're sold months ahead, or the ship's charterer sends them home. Prices and ships fall out of sync.</li>
         <li><b>What we built.</b> We track real LNG tankers live, price every route for each one (gas, shipping, canals, war-risk insurance), and show which ships are heading the wrong way and what it costs.</li>
-        <li><b>Why it matters.</b> In the 2022 energy crisis Europe paid far more, yet about a quarter of US cargoes still went elsewhere. Our estimate: <b class="std-only">$9.3bn of profit missed</b><b class="adv-only">about $8.4bn of profit missed</b><span class="adv-only">, using only the futures prices traders could see when each cargo loaded</span>.</li>
+        <li id="introWhy"><b>Why it matters.</b> In February 2022 Russia invaded Ukraine and cut pipeline gas to Europe, so European gas prices soared above Asia's. Yet <span data-k="share">about a quarter</span> of US cargoes still went elsewhere. Our estimate: <b><span data-k="usd">billions</span> of profit missed</b><span data-k="basis"></span>.</li>
       </ol>
       <div class="intro-go">
         <button type="button" class="intro-btn" data-go="live">See the live ships</button>
@@ -3556,6 +3837,7 @@ const API = (() => {
       </details>
     </div>`;
   document.body.appendChild(el);
+  fill2022();
 
   const open = () => { el.hidden = false; el.querySelector('.intro-btn').focus(); };
   const close = () => { el.hidden = true; };

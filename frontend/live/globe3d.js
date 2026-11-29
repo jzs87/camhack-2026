@@ -721,7 +721,10 @@ const Globe = (() => {
       hovered = on ? id : (hovered === id ? null : hovered);
       [prev, id].forEach(r => r && styleRoute(r));
     },
-    flyTo(lat, lon, alt = view.alt) {
+    // shiftPx: land with the point that many pixels right of centre (negative: left), to leave room
+    // beside it (app.js: the open ship's box). Degrees per pixel measured at the default height.
+    flyTo(lat, lon, alt = view.alt, shiftPx = 0) {
+      if (shiftPx) lon -= shiftPx * alt * 48 / ((host && host.clientHeight) || 800) / Math.max(0.3, Math.cos(lat * D2R));
       // go the short way round
       let dl = ((lon - view.lon) % 360 + 540) % 360 - 180;
       const dist = Math.hypot(lat - view.lat, dl);

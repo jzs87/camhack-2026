@@ -154,6 +154,34 @@ def forward_prices(rows: list[dict], gap, cargo_mmbtu: float, recent: int = 36) 
     return out
 
 
+def ship_clause(rows: list[dict], fixed: str, gap_now: float, days: float, cargo_mmbtu: float,
+                recent: int = 36) -> dict | None:
+    """Value of a switch clause on one ship's cargo, right now.
+
+    fixed:   the market the cargo is heading to (its contract destination)
+    gap_now: other market minus `fixed`, $/MMBtu, for this ship from where it is now (remaining voyage)
+    days:    days until it arrives, i.e. how long the price gap can still move before the cargo is sold
+    The clause is worth max(0, gap) if used today, plus the chance the gap moves its way before arrival:
+    every real 1-month move of the gap, scaled to the days left (square root of time), calm (last
+    `recent` months) and since 2021 (with the 2022 shock)."""
+    if fixed not in OTHER:
+        return None
+    hist = [r["known"]["Europe"] - r["known"]["Asia"] for r in rows]
+    if fixed == "Europe":
+        hist = [-g for g in hist]                    # we want the other market minus the fixed one
+    if len(hist) < recent + 1:
+        return None
+    k = max(days, 1.0) / 30.44
+    def val(series):
+        moves = [b - a for a, b in zip(series, series[1:])]
+        return sum(max(0.0, gap_now + d * k ** 0.5) for d in moves) / len(moves)
+    usd = lambda v: round(v * cargo_mmbtu)
+    return {"fixed": fixed, "switch_to": OTHER[fixed], "days_left": round(days, 1),
+            "gap_mmbtu": round(gap_now, 3), "use_now_usd": usd(max(0.0, gap_now)),
+            "calm_usd": usd(val(hist[-(recent + 1):])), "with_crises_usd": usd(val(hist)),
+            "cargo_mmbtu": round(cargo_mmbtu), "estimated": True}
+
+
 def price_contracts(data_dir: Path = DATA, params: Params | None = None, today_gap: float | None = None) -> dict | None:
     """Both contract directions, plus today's value of the right from the live model (if given)."""
     params = params or Params()

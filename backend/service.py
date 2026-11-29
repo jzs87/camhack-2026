@@ -542,7 +542,35 @@ class Service:
                     "flip_risk": self.flip_risk(),
                     "diversion": div,
                     "cargo": self.cargo(ship), "contract": self.contract(ship),
+                    "switch_clause": self._switch_clause(ship, heading, div),
                     **({"value_of_waiting": self.value_of_waiting()} if self.advanced else {})}
+
+    def _switch_clause(self, ship: dict | None, heading: str | None, div: dict | None) -> dict | None:
+        """What a clause letting this cargo switch between Europe and Asia is worth now, on this
+        ship's own cargo, position and days left (engine/contract.ship_clause)."""
+        try:
+            if not ship or heading not in ("Europe", "Asia") or not self._in_model(ship):
+                return None
+            other = "Asia" if heading == "Europe" else "Europe"
+            if div and div.get("options"):            # at sea: remaining voyage from its position
+                by = {}
+                for o in div["options"]:
+                    by.setdefault(o["dest"], o)       # options are sorted best first
+                if heading not in by or other not in by:
+                    return None
+                gap, days = by[other]["netback"] - by[heading]["netback"], by[heading]["days"]
+            else:                                     # at the terminal: the full voyage
+                by = best_by_dest(self._options())
+                if heading not in by or other not in by:
+                    return None
+                gap, days = by[other].netback - by[heading].netback, by[heading].days
+            if getattr(self, "_contract_rows", None) is None:
+                from engine.contract import monthly_rows
+                self._contract_rows = monthly_rows(self.data_dir, self.params)
+            from engine.contract import ship_clause
+            return ship_clause(self._contract_rows, heading, gap, days, self.params.cargo_mmbtu)
+        except Exception:                             # never break the ship card over this extra
+            return None
 
     def _diversion(self, r: dict, heading_to: str | None) -> dict | None:
         return diversion(ORIGIN, (r.get("lat"), r.get("lon")), heading_to, self.today,
