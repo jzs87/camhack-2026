@@ -24,7 +24,7 @@
   bar.className = 'crisis';
   bar.hidden = true;
   bar.innerHTML = `<span class="cr-k">What if…</span>${SCENARIOS.map(s =>
-    `<button type="button" data-id="${s.id}">${s.label}</button>`).join('')}<button type="button" class="cr-reset" hidden>Reset</button>`;
+    `<button type="button" data-id="${s.id}">${s.label}</button>`).join('')}<button type="button" class="cr-show" hidden>Show result</button><button type="button" class="cr-reset" hidden>Reset</button>`;
   stage.appendChild(bar);
 
   const card = document.createElement('div');
@@ -97,7 +97,7 @@
     const flipped = Object.keys(a.best).filter(k => b.best[k] && a.best[k] && b.best[k] !== a.best[k]);
     const bw = b.sync.wrong_way.length, aw = a.sync.wrong_way.length;
     const pickChanged = b.sync.pick !== a.sync.pick;
-    card.hidden = false;
+    card.hidden = false; showBtn.hidden = true;
     card.innerHTML = `
       <button type="button" class="cr-x" aria-label="Close">×</button>
       <p class="cr-kicker">What if</p>
@@ -115,8 +115,21 @@
       <p class="cr-foot">Compared with today. Estimates: ships keep their real positions, only prices and routes change. Press Reset to go back.</p>`;
     roll(card.querySelector('#crWrong'), bw, aw, v => String(Math.round(v)));
     roll(card.querySelector('#crGain'), b.sync.wrong_way_gain_usd || 0, a.sync.wrong_way_gain_usd || 0, money);
-    card.querySelector('.cr-x').addEventListener('click', () => { card.hidden = true; });
+    card.querySelector('.cr-x').addEventListener('click', () => fold(true));
+    // the card and an open ship box would fight over the top of the map: close the ship
+    if (!document.getElementById('shipSec').hidden) window.LiveApp.closeShip?.();
   }
+
+  // Fold the result card away into a "Show result" button (and back), so it never sits on the ship box.
+  const showBtn = bar.querySelector('.cr-show');
+  function fold(away) {
+    card.hidden = away;
+    showBtn.hidden = !away || !active;
+  }
+  // a ship box opened while the result is up: fold the card away
+  new MutationObserver(() => {
+    if (!document.getElementById('shipSec').hidden && !card.hidden) fold(true);
+  }).observe(document.getElementById('shipSec'), { attributes: true, attributeFilter: ['hidden'] });
 
   async function reset() {
     if (running) return;
@@ -126,7 +139,7 @@
       await post('/api/routes', { reset: true }).catch(() =>
         original && post('/api/routes', { panama: original.panama, suez: original.suez, hormuz: original.hormuz }));
       await window.LiveApp.refresh();
-      active = null; baseline = null; card.hidden = true;
+      active = null; baseline = null; fold(true);
     } finally {
       running = false; bar.classList.remove('busy');
       bar.querySelectorAll('button[data-id]').forEach(b => b.classList.remove('on'));
@@ -137,6 +150,7 @@
   bar.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.classList.contains('cr-reset')) reset();
+    else if (b === showBtn) { window.LiveApp.closeShip?.(); fold(false); }
     else run(SCENARIOS.find(s => s.id === b.dataset.id));
   });
 

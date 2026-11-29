@@ -562,6 +562,7 @@ details.cnote { font-size: 13px; color: var(--muted); line-height: 1.4; }
 .crisis .cr-k { font: 700 13px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--disagree); padding: 0 4px; }
 .crisis button { font: 600 13px var(--f-display); letter-spacing: .06em; text-transform: uppercase; color: var(--ink); background: rgba(255,59,48,.1); border: 1px solid rgba(255,59,48,.55); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
 .crisis button:hover, .crisis button.on { background: var(--disagree); color: #fff; }
+.crisis button.cr-show { background: rgba(255,59,48,.25); }
 .crisis button.cr-reset { background: transparent; border-color: var(--line); color: var(--muted); }
 .crisis.busy button { opacity: .5; cursor: progress; }
 .crisis-card { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 1200; width: min(560px, calc(100% - 32px)); background: var(--panel); border: 1px solid var(--disagree); border-radius: 12px; padding: 16px 18px 12px; box-shadow: 0 16px 50px rgba(0,0,0,.55); animation: crIn .35s ease-out; }
