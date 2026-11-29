@@ -502,7 +502,7 @@
       const n = notes[c.id] && notes[c.id].state === st ? notes[c.id] : null;
       return `<div class="chokewrap"><button type="button" class="choke ${st}" data-id="${c.id}" ${busy ? 'disabled' : ''}
         title="Click to make it ${STATE_LABEL[NEXT_STATE[st]]}" aria-label="${esc(c.name)}: ${STATE_LABEL[st]}. Click to make it ${STATE_LABEL[NEXT_STATE[st]]}.">
-        <span>${esc(c.name)}</span><span class="state ${st}">${STATE_LABEL[st]}</span></button>
+        <span class="cname">${esc(c.name)}</span><span class="state ${st}">${STATE_LABEL[st]}</span></button>
         ${n && n.note ? `<details class="cnote"><summary>What does this mean?</summary>${esc(n.note)}${n.source ? ` <a href="${esc(n.source)}" target="_blank" rel="noopener">source</a>` : ''}</details>` : ''}</div>`;
     }).join('');
   }

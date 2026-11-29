@@ -118,6 +118,7 @@ a.px:hover .v { text-decoration: underline; text-decoration-thickness: 1px; text
 .gzoom button:hover { background: var(--panel-2); }
 .gzoom button:focus-visible { outline: 2px solid var(--eu); outline-offset: -2px; }
 .chokes .choke { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border: 2px solid var(--zc, var(--line)); border-radius: 6px; font: 600 16px var(--f-body); color: var(--ink); background: transparent; width: 100%; cursor: pointer; text-align: left; }
+.chokes .choke .cname { font-family: var(--f-display); letter-spacing: .05em; text-transform: uppercase; }  /* matches the labels on the globe and map */
 .chokes .choke:hover:not(:disabled) { background: var(--panel-2); border-color: var(--faint); }
 .chokes .choke:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; }
 .chokes .choke:disabled { cursor: progress; opacity: .6; }
@@ -2426,7 +2427,7 @@ const API = (() => {
       const n = notes[c.id] && notes[c.id].state === st ? notes[c.id] : null;
       return `<div class="chokewrap"><button type="button" class="choke ${st}" data-id="${c.id}" ${busy ? 'disabled' : ''}
         title="Click to make it ${STATE_LABEL[NEXT_STATE[st]]}" aria-label="${esc(c.name)}: ${STATE_LABEL[st]}. Click to make it ${STATE_LABEL[NEXT_STATE[st]]}.">
-        <span>${esc(c.name)}</span><span class="state ${st}">${STATE_LABEL[st]}</span></button>
+        <span class="cname">${esc(c.name)}</span><span class="state ${st}">${STATE_LABEL[st]}</span></button>
         ${n && n.note ? `<details class="cnote"><summary>What does this mean?</summary>${esc(n.note)}${n.source ? ` <a href="${esc(n.source)}" target="_blank" rel="noopener">source</a>` : ''}</details>` : ''}</div>`;
     }).join('');
   }
