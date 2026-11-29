@@ -513,15 +513,15 @@ const Globe = (() => {
     },
     // The open ship: its best route bright green, the route it's on dashed red with "CURRENT ROUTE"
     // labels between the usual ones; other routes fade (emphasize).
-    focus(bestId, curId, colors) {
+    focus(bestId, curId, colors, custom) {
       this.emphasize(bestId || curId || null);
       focusLines.forEach(l => scene.remove(l));
       focusLines = [];
       routeLabels.filter(l => l.focus).forEach(l => l.el.remove());
       routeLabels = routeLabels.filter(l => !l.focus);
       const draw = (id, style) => {
-        const o = routes[id]; if (!o) return null;
-        const pts = routePoints(o.style.waypoints);
+        const wp = custom && custom[id] ? custom[id] : routes[id] && routes[id].style.waypoints; if (!wp) return null;
+        const pts = routePoints(wp);
         focusLines.push(makeLine(pts, { color: 0x05121a, width: style.width + 3, opacity: 0.6 }, 4));
         focusLines.push(makeLine(pts, style, 5));
         return pts;

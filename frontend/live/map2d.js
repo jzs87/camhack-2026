@@ -241,12 +241,12 @@ const Flat = (() => {
       declutter();
     },
     // The open ship: best route bright green, current route dashed red with "CURRENT ROUTE" labels.
-    focus(bestId, curId, colors) {
+    focus(bestId, curId, colors, custom) {
       this.emphasize(bestId || curId || null);
       focusLayer.clearLayers();
       routeLabels = routeLabels.filter(l => !l.focus);
       const draw = (id, style) => {
-        const o = lines[id]; if (!o) return null;
+        const o = custom && custom[id] ? { wp: custom[id] } : lines[id]; if (!o) return null;
         L.polyline(o.wp, { color: '#05121a', weight: style.weight + 3, opacity: 0.6, interactive: false }).addTo(focusLayer);
         L.polyline(o.wp, { ...style, interactive: false }).addTo(focusLayer);
         return o.wp;
