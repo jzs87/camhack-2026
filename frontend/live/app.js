@@ -7,8 +7,8 @@
      chokepoint labels are boxed in their state's colour. Panama and Hormuz ships are the
      "chokepoint watch".
    - Chokepoint buttons cycle open -> restricted -> closed (POST /api/routes); everything redraws.
-   - Clicking a ship opens its panel: netbacks best first (GET /api/recommendations), with the
-     best route picked out on the map.
+   - Clicking a ship opens its box beside it on the map: netbacks best first (GET /api/recommendations),
+     with the best route picked out on the map.
    Next step (see build plan): the "why" card from API.explain(). */
 (() => {
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -33,6 +33,9 @@
   const routeState = (r, st) => r.chokepoints.reduce((w, c) => STATE_RANK[st[c]] > STATE_RANK[w] ? st[c] : w, 'open');
 
   let lines = [], states = {}, ships = [], selected = null, recs = null, why = null, busy = false;
+  // the open ship's box on the map: its line to the ship, which side it sits on, the redraw loop
+  const stage = document.querySelector('.stage'), leader = document.getElementById('calloutLine');
+  let pinSide = null, pinRaf = 0;
 
   /* ---------- views ---------- */
   let globeOk = false;                    // set once the globe has started (it needs WebGL)
@@ -333,25 +336,18 @@
       out.push(`<p class="xline"><b>Turn now?</b> Switching to <b class="${destCls(d.best_dest)}">${esc(d.best_dest)}</b>${d.best_route && d.best_route !== 'Direct' ? ' via ' + esc(d.best_route) : ''} from here: <b class="pos">+${money(d.gain_usd)}</b> <span class="muted">(remaining voyage only; estimate)</span></p>`);
     return out.length ? `<div class="extras">${out.join('')}</div>` : '';
   }
-  // Who controls the cargo, and what that means for whether it follows prices.
-  function charterBox(s) {
-    if (!s.contract)
-      return '<div class="charter unknown"><p>Charter: unknown. No public source names who controls this cargo.</p>'
-        + '<p class="charter-so">So we can\'t say whether a contract explains its route, or whether it could still be turned round.</p></div>';
-    const who = s.contract.charterer.split(' (')[0], kind = s.contract.kind || 'buyer';
+  // Who controls the cargo, in one line: a buyer's contract can decide the route regardless of price.
+  // The full charter (who, since when, source) is under "More about this ship".
+  function charterLine(s) {
+    if (!s.contract) return '<p class="charter-line unknown">Charter: unknown</p>';
+    const who = s.contract.charterer.split(' (')[0].replace(/ & Co\.?$/, ''), kind = s.contract.kind || 'buyer';
     const so = {
-      buyer: `A contract, not the price, can decide this route, which is why a ship like this can sail against the prices. Turning it round would need ${who.replace(/ & Co\.?$/, '')} to agree.`,
-      seller: `The exporter decides where its cargoes go, mostly to customers it has already signed. It can resell a cargo, but contracts come first.`,
-      trader: `A trader makes money from price gaps, so this is the kind of ship most likely to follow prices and be turned round.`,
+      buyer: 'A contract, not price, may decide this route.',
+      seller: 'The exporter sends cargoes to its own customers first.',
+      trader: 'A trader: the kind most likely to follow prices.',
     }[kind] || '';
-    return `<div class="charter"><p>On charter to <b>${esc(who)}</b>${esc(CHARTER_KIND[kind] || CHARTER_KIND.buyer)}</p>`
-      + `<p class="charter-so"><b>Why it matters:</b> ${esc(so)}</p></div>`;
+    return `<p class="charter-line"><b>On charter to ${esc(who)} (${esc(kind)}).</b> ${esc(so)}</p>`;
   }
-  const CHARTER_KIND = {
-    buyer: ', who chooses where the cargo goes, often to its own buyers.',
-    seller: ', the US exporter itself, which sends cargoes to its own customers.',
-    trader: ', a trading house, which usually sends the cargo wherever pays most.',
-  };
   function flipLine(s) {
     const f = recs && recs.mmsi === s.mmsi ? recs.flip_risk : null;
     return f && f.probability != null
@@ -370,7 +366,7 @@
   function renderShipPanel() {
     const sec = document.getElementById('shipSec');
     const s = ships.find(x => x.mmsi === selected);
-    if (!s) { sec.hidden = true; views().forEach(v => v.focus(null, null, {})); return; }
+    if (!s) { sec.hidden = true; leader.style.display = 'none'; views().forEach(v => v.focus(null, null, {})); return; }
     sec.hidden = false;
     const v = verdict(s);
     // Qatari cargoes near Hormuz are outside the US model: the backend's netbacks for them are
@@ -423,7 +419,7 @@
         <div><dt>Heading for</dt><dd class="${destCls(s.guessed_dest)}">${esc(s.guessed_dest || 'unknown')}</dd></div>
         <div><dt>Model's pick</dt><dd class="${destCls(s.best_dest)}">${esc(s.best_dest || '—')}</dd></div>
       </dl>
-      ${charterBox(s)}
+      ${charterLine(s)}
       ${extras(s)}
       ${whyCard(s, why, money)}
       <details class="more"><summary>More about this ship</summary>
@@ -465,7 +461,47 @@
       if (best && best.dest === 'Europe') bestId = 'med';
     }
     views().forEach(x => x.focus(bestId, curId, { best: C.bestRoute, current: C.disagree }, custom));
+    startPin();
   }
+
+  /* ---------- selected ship: the box beside it on the map ---------- */
+  // The ship panel (#shipSec) floats over the map next to the open ship, joined to it by a line, and
+  // follows it as the globe turns or the map pans. It sits on the side the ship is NOT heading, so
+  // its best and current routes stay in view; the side is chosen once per ship so the box doesn't
+  // jump about, and swaps only if there's no room. On a narrow screen it docks at the bottom.
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  function pinBox() {
+    const box = document.getElementById('shipSec');
+    const s = ships.find(x => x.mmsi === selected);
+    if (!s || box.hidden) { leader.style.display = 'none'; return; }
+    const st = stage.getBoundingClientRect();
+    const docked = st.width < 760;
+    box.classList.toggle('docked', docked);
+    if (docked) { box.style.left = box.style.top = ''; leader.style.display = 'none'; return; }
+    const view = active(), host = document.getElementById(view === Flat ? 'map' : 'globe');
+    const hr = host.getBoundingClientRect(), p = view.project(s.lat, s.lon);
+    const x = p.x + hr.left - st.left, y = p.y + hr.top - st.top;
+    const W = box.offsetWidth, H = box.offsetHeight, gap = 70, pad = 16, padBottom = 48;   // clear of the data-source badge
+    if (pinSide == null) pinSide = ((s.heading ?? 90) % 360 + 360) % 360 < 180 ? 'left' : 'right';
+    const fitsR = x + gap + W <= st.width - pad, fitsL = x - gap - W >= pad;
+    const right = pinSide === 'right' ? (fitsR || !fitsL) : (!fitsL && fitsR);
+    const bx = clamp(right ? x + gap : x - gap - W, pad, st.width - W - pad);
+    const by = clamp(y - H * 0.35, pad, st.height - H - padBottom);
+    box.style.left = bx + 'px'; box.style.top = by + 'px';
+    // the line: from the ship to the box's near edge; hidden when the ship is off screen or under the box
+    const ex = right ? bx : bx + W, ey = clamp(y, by + 18, by + H - 18);
+    const under = x > bx - 6 && x < bx + W + 6 && y > by - 6 && y < by + H + 6;
+    leader.style.display = p.on && !under ? '' : 'none';
+    leader.style.color = C[verdict(s).key];
+    const [ln, dot] = leader.children;
+    ln.setAttribute('x1', x); ln.setAttribute('y1', y); ln.setAttribute('x2', ex); ln.setAttribute('y2', ey);
+    dot.setAttribute('cx', x); dot.setAttribute('cy', y);
+  }
+  function pinLoop() {
+    pinBox();
+    pinRaf = selected != null ? requestAnimationFrame(pinLoop) : 0;
+  }
+  const startPin = () => { if (!pinRaf) pinRaf = requestAnimationFrame(pinLoop); };
 
   // The open ship's profit table (GET /api/recommendations) and "why" card (GET /api/explain).
   async function loadRecs() {
@@ -479,6 +515,7 @@
   }
 
   async function select(mmsi) {
+    if ((mmsi ?? null) !== selected) pinSide = null;   // a new ship picks its own side
     selected = mmsi ?? null;
     recs = null; why = null;
     drawShips(); renderShipList(); renderShipPanel();
@@ -488,7 +525,6 @@
       const near = ships.some(o => o.mmsi !== s.mmsi && Math.abs(o.lat - s.lat) < 1 && Math.abs(o.lon - s.lon) < 1);
       if (active() === Flat) Flat.flyTo(s.lat, s.lon, near);
       else Globe.flyTo(s.lat, s.lon, near ? 0.18 : undefined);
-      document.getElementById('shipSec').scrollIntoView({ block: 'nearest' });
       await loadRecs();
       renderShipPanel();
     }

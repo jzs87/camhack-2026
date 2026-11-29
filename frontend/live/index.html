@@ -51,10 +51,12 @@
         </div>
       </div>
       <div id="map" aria-label="Flat map of US Gulf LNG terminals, destinations and shipping routes"></div>
+      <!-- the open ship's details, in a box beside it on the map (app.js pinBox) -->
+      <svg class="callout-line" id="calloutLine" aria-hidden="true" style="display:none"><line/><circle r="6"/></svg>
+      <section class="shipcallout" id="shipSec" hidden aria-live="polite" aria-label="Selected ship"></section>
     </div>
     <aside class="panel">
       <section class="sec historyside" id="historySide" hidden></section>
-      <section class="sec shipsec" id="shipSec" hidden aria-live="polite"></section>
       <section class="sec syncsec" id="syncSec" hidden></section>
       <section class="sec">
         <h2>Chokepoints <small>click to change</small></h2>
