@@ -211,8 +211,9 @@ ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .shipcallout:has(.verdict.undecided) { border-left-color: var(--undecided); }
 .shipcallout:has(.verdict.outside) { border-left-color: var(--outside); }
 .shipcallout.docked { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; max-height: 60%; }
-/* kept short in the box: the longer explanations stay a click away or under "More about this ship" */
-.shipcallout .why-sub, .shipcallout .why-foot, .shipcallout .choices .fine { display: none; }
+/* the explanations and caveats under the Why card and Three choices: small and grey to keep the box compact */
+.shipcallout .why-sub, .shipcallout .why-foot, .shipcallout .choices .fine { font-size: 12px; line-height: 1.4; color: var(--faint); }
+.shipcallout .why-sub { margin: 0 0 8px; }
 .shipcallout .verdict { margin-top: 6px; }
 .shipcallout .facts { margin-bottom: 8px; }
 .shipcallout .why { margin: 10px 0 8px; }
