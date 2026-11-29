@@ -200,6 +200,9 @@ def predict(sightings: dict, now: datetime | None = None, exclude_mmsi: set | No
         if p is None:
             continue
         p.update(mmsi=int(mmsi) if mmsi.isdigit() else None, name=info.get("name") or rows[0].get("shipName"),
+                 imo=next((r.get("imo") for r in rows if r.get("imo")), None),
+                 flag=next((r.get("flag") for r in rows if r.get("flag")), None),
+                 length_m=info.get("length_m"), gt=info.get("gt"),
                  why_lng=info.get("why"), position="predicted", estimated=True,
                  source="Global Fishing Watch (satellite and shore AIS, ~4 days delayed); position now predicted")
         out.append(p)
