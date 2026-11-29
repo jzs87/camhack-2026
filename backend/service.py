@@ -161,6 +161,7 @@ class Service:
         self.tonnage = load_tonnage(self.data_dir / "ship_tonnage.csv")
         status = R.load_status_table(self.data_dir / "route_status.csv")
         self.route_states = R.states_on(self.today, status, base=LIVE_DEFAULT_STATES)
+        self.default_route_states = dict(self.route_states)   # today's states, for {"reset": true}
         mp = self.data_dir / "prices_monthly.csv"
         self.monthly_prices = MonthlyPrices.from_csv(mp) if mp.exists() else None
 
@@ -201,6 +202,8 @@ class Service:
             h["usd_used"] = round(used.spot_usd[hub], 3)
         status["what_if"] = any(self.shocks.values())
         status["pricing"] = self.pricing
+        # a chokepoint changed by a what-if (or by hand): lets a reloaded page offer Reset
+        status["routes_what_if"] = self.route_states != self.default_route_states
         return status
 
     def set_shocks(self, changes: dict) -> dict:
@@ -583,7 +586,10 @@ class Service:
                 for c, n in R.state_notes(self.route_states).items()}
 
     def set_route_states(self, changes: dict) -> dict:
-        merged = {**self.route_states, **(changes or {})}
+        """POST /api/routes: {"panama": "closed", ...}; {"reset": true} goes back to today's states first."""
+        changes = dict(changes or {})
+        start = self.default_route_states if changes.pop("reset", False) else self.route_states
+        merged = {**start, **changes}
         self.route_states = R.normalise_states(merged)   # raises ValueError on bad input
         return dict(self.route_states)
 
