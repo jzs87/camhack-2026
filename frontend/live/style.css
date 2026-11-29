@@ -10,10 +10,10 @@
   --muted: #9bb2ba;
   --faint: #62808b;
   --eu: #5cc6e3;
-  --as: #f0b247;
-  --eg: #e3a6ff;             /* Egypt (tender market) */
-  --sa: #ff9f7a;             /* South Asia (tender market) */
-  --us: #b39cf0;
+  --as: #5b74ff;             /* Asia: royal blue (destinations stay clear of the chokepoint greens/ambers/reds) */
+  --eg: #f07bd8;             /* Egypt (tender market): pink-magenta */
+  --sa: #d4c2ff;             /* South Asia (tender market): pale lavender, lighter than Asia */
+  --us: #c79a6b;             /* US export terminals: bronze */
   --closed: #ff4f6d;
   --restricted: #ffb020;
   --partial: #c8e04a;        /* partly restricted: between open green and restricted amber */
@@ -285,7 +285,7 @@ table.routes { width: 100%; border-collapse: collapse; font-size: 14px; }
 /* tender-market rows in the profit table: shown for comparison, not the pick */
 .nb tr.tender td { opacity: .6; }
 .nb tr.tender.mine td { opacity: 1; }
-.nb .ttag { font: 600 9.5px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--restricted); border: 1px solid var(--restricted); border-radius: 3px; padding: 0 3px; margin-left: 4px; vertical-align: 1px; }
+.nb .ttag { font: 600 9.5px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--faint); border-radius: 3px; padding: 0 3px; margin-left: 4px; vertical-align: 1px; }  /* neutral: amber means Restricted */
 .lbl.term { font-size: 12px; color: var(--us); border-color: transparent; background: transparent; text-shadow: 0 0 3px #000, 0 0 3px #000; padding: 0 4px; }
 /* chokepoint labels: a box in the state's colour */
 .lbl.choke { border-width: 2px; background: rgba(10,24,33,.92); padding: 3px 9px; }
@@ -403,7 +403,7 @@ body.mode-2022 .panel > .sec:not(.historyside), body.mode-2022 .mapkey { display
 .h-pin i { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 3px solid var(--ink); box-sizing: border-box; }
 .h-pin.oth i { border-color: #8a9ea6; } .h-pin.oth .h-tag { left: 14px; top: -10px; color: var(--muted); } .h-pin.eu i { border-color: var(--eu); } .h-pin.as i { border-color: var(--as); } .h-pin.gulf i { border-color: var(--us); background: var(--us); }
 .h-pin.picked i { box-shadow: 0 0 0 6px rgba(92,198,227,.25), 0 0 18px 6px rgba(92,198,227,.55); animation: hpulse 1.6s ease-in-out infinite; }
-.h-pin.as.picked i { box-shadow: 0 0 0 6px rgba(240,178,71,.25), 0 0 18px 6px rgba(240,178,71,.55); }
+.h-pin.as.picked i { box-shadow: 0 0 0 6px rgba(91,116,255,.25), 0 0 18px 6px rgba(91,116,255,.55); }
 @keyframes hpulse { 50% { transform: scale(1.35); } }
 .h-tag { position: absolute; left: 14px; top: -22px; white-space: nowrap; font: 600 13px var(--f-body); color: var(--ink); background: rgba(10,24,33,.85); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; line-height: 1.25; }
 .h-tag b { font: 700 17px var(--f-display); letter-spacing: .03em; }
@@ -445,7 +445,7 @@ body.mode-2022 #err, body.mode-2022 .leaflet-control-zoom { display: none; }
 .sy-who summary { cursor: pointer; font: 600 14px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
 .sy-who p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.45; }
 
-.tag-charter { font: 600 11px var(--f-display); letter-spacing: .08em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; background: rgba(240,178,71,.15); color: var(--as); border: 1px solid rgba(240,178,71,.5); margin-left: 6px; }
+.tag-charter { font: 600 11px var(--f-display); letter-spacing: .08em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; background: rgba(91,116,255,.15); color: var(--as); border: 1px solid rgba(91,116,255,.5); margin-left: 6px; }
 
 .sy-flip { margin: 0 0 10px; font-size: 13.5px; color: var(--muted); }
 .sy-flip b { color: var(--ink); }
@@ -495,7 +495,7 @@ body.mode-2022 #err, body.mode-2022 .leaflet-control-zoom { display: none; }
 .cnote[open] > summary { color: var(--ink); }
 details.cnote { font-size: 13px; color: var(--muted); line-height: 1.4; }
 .moresec > summary { color: var(--muted); }
-.charter { margin: 4px 0 8px; font-size: 14px; color: var(--ink); padding: 6px 10px; border-left: 3px solid var(--as); background: rgba(240,178,71,.08); border-radius: 0 6px 6px 0; }
+.charter { margin: 4px 0 8px; font-size: 14px; color: var(--ink); padding: 6px 10px; border-left: 3px solid var(--as); background: rgba(91,116,255,.08); border-radius: 0 6px 6px 0; }
 .h-how > summary { font-size: 13px; }
 .h-how .h-read { margin-top: 4px; }
 .h-more > summary { font-size: 13px; color: var(--muted); }
@@ -713,3 +713,15 @@ h2.g-right { color: var(--agree); } h2.g-wrong { color: var(--disagree); }
 .howprice p { margin: 4px 0 0; font-size: 12px; }
 body:not([data-pricing="advanced"]) .adv-only { display: none; }
 body[data-pricing="advanced"] .std-only { display: none; }
+/* price strip with the tender markets: tighter, and the two derived prices smaller */
+.prices { gap: 10px; }
+.px { gap: 5px; }
+.px .v { font-size: 16px; }
+.px.eg .v, .px.sa .v { font-size: 14px; color: var(--muted); }
+.px.eg .k, .px.sa .k { font-size: 11px; }
+.px.eg .est, .px.sa .est { font-size: 9px; padding: 0 3px; }
+.prices .unit { display: none; }
+@media (max-width: 1560px) {
+  .prices .when { display: none; }   /* the time is still in each price's tooltip */
+  .viewtoggle button, .modetoggle button { padding: 5px 10px; }
+}
