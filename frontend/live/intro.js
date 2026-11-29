@@ -41,7 +41,7 @@
               <li>Contract terms are private. We name a charterer only where a public article does.</li>
               <li>Only Europe (TTF) and Asia (JKM) have public prices. Cargoes to other places are shown but not counted.</li>
               <li class="std-only">The 2022 replay uses each month's actual average prices, which no trader knew in advance.</li>
-              <li class="adv-only">The replays use the futures prices known when each cargo loaded, so no hindsight, but monthly averages, not each cargo's real price.</li>
+              <li class="adv-only">The replays use the futures prices known when each cargo loaded, so no hindsight, but monthly figures, not each cargo's real price.</li>
               <li>Every money figure is an estimate.</li>
             </ul>
           </div>

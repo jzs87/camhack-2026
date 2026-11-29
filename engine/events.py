@@ -419,7 +419,8 @@ def build_event(event_id: str, data_dir: Path = DATA, params: Params | None = No
         "basis": "futures" if no_hindsight_basis else "realised",
         "method": ("Model run monthly on the futures prices known when each cargo loaded (no hindsight). "
                    if no_hindsight_basis else
-                   "Model run monthly on average prices; arrival prices are realised averages (perfect foresight). ")
+                   "Model run monthly on monthly prices (Henry Hub and TTF averages, JKM month-end futures); "
+                   "arrival prices are the realised arrival-month prices (perfect foresight). ")
                   + "Lag split by a stated rule; all figures are estimates.",
         "sources": list(spec.sources),
     }
