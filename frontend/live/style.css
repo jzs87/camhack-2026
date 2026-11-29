@@ -230,6 +230,14 @@ ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .callout-line circle { fill: none; stroke: currentColor; stroke-width: 2; }
 body.mode-2022 .shipcallout, body.mode-2022 .callout-line { display: none; }
 .shiphead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.shiphead .headbtns { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.hidebtn { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 6px; height: 30px; padding: 0 10px;
+  font: 600 12px var(--f-display); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; }
+.hidebtn:hover { color: var(--ink); border-color: var(--faint); }
+.hidebtn:focus-visible, .x:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; }
+/* hidden: just the title bar (ship name, Show, close); the ship and its routes stay on the map */
+.shipcallout.collapsed { display: block; width: auto; max-width: min(420px, calc(100% - 24px)); padding-bottom: 14px; overflow: visible; }
+.shipcallout.collapsed > :not(.shiphead) { display: none !important; }
 .shiphead h2 { display: flex; align-items: center; gap: 10px; margin: 0; font: 700 20px var(--f-display); letter-spacing: .05em; color: var(--ink); text-transform: uppercase; }
 .shiphead .sdot { width: 12px; height: 12px; }
 .x { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 6px; width: 30px; height: 30px; font-size: 20px; line-height: 1; cursor: pointer; }
