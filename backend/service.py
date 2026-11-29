@@ -56,10 +56,11 @@ LIVE_DEFAULT_SOURCES = [
 ]
 # Second recorder's areas (backend/ais_lng_test.py REGION_GROUPS["voyage"]). A laden LNG ship in
 # one of them with no useful AIS destination is heading this way:
-VOYAGE_REGIONS = ("florida", "yucatan", "gibraltar", "channel", "cape", "biscay", "iberia", "azores")
+VOYAGE_REGIONS = ("florida", "yucatan", "gibraltar", "channel", "cape", "biscay", "iberia", "azores",
+                  "bermuda", "antilles", "madeira", "canaries", "cape_verde")
 # iberia/azores sit on both the Med (Europe) and Suez (Asia) tracks: only the AIS destination decides.
 REGION_HEADING = {"florida": "Europe", "yucatan": "Asia", "gibraltar": "Europe", "channel": "Europe",
-                  "biscay": "Europe"}
+                  "biscay": "Europe", "bermuda": "Europe", "madeira": "Europe"}
 LADEN_DRAUGHT_M = 10.5
 DECISION_LAG_DAYS = 45           # cargoes are usually sold 1-3 months before loading
 DECISION_LAG_CHECKS = (30, 60)   # also reported in the signal, so the card shows the range
@@ -387,7 +388,7 @@ class Service:
                 "position": r.get("position", "reported"),
                 "last_seen": r.get("last_seen"),
                 "est_track": r.get("est_track"),
-                "region": region,   # us_gulf | panama | florida | yucatan | gibraltar | channel | cape | biscay | iberia | azores
+                "region": region,   # us_gulf | panama | florida | yucatan | gibraltar | channel | cape | biscay | iberia | azores | bermuda | antilles | madeira | canaries | cape_verde
             })
         out.sort(key=lambda s: (not s["likely_lng"], not s["disagrees"], s["name"] or ""))
         return out

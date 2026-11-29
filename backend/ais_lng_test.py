@@ -16,6 +16,7 @@ Run:
     python ais_lng_test.py --report       # summarise what has been recorded
     python -m backend.ais_lng_test --regions voyage --db ais_voyage.sqlite
     python -m backend.ais_lng_test --regions ocean --db ais_ocean.sqlite
+    python -m backend.ais_lng_test --regions voyage,ocean,islands --db ais_voyage.sqlite   # one connection
                                           # second recorder: ships mid-voyage
 
 Optional: put lng_carriers.txt next to this script, one ship name or MMSI
@@ -58,9 +59,16 @@ REGIONS = {
     "biscay": [[43.3, -6.5], [48.5, -1.0]],         # Ushant, Montoir (France), Bilbao (Spain)
     "iberia": [[36.0, -10.5], [43.3, -8.0]],        # Portugal coast, Sines: to the Med and Suez
     "azores": [[36.5, -31.5], [40.0, -24.5]],       # mid-Atlantic islands, on the Med/Suez track
+    # Atlantic islands near the routes out of the US Gulf (added to the Voyage recorder: --regions voyage,ocean,islands)
+    "bermuda": [[31.0, -66.5], [33.5, -63.0]],      # US Gulf -> NW Europe, past Bermuda
+    "antilles": [[14.0, -63.0], [19.0, -60.0]],     # Lesser Antilles: out of the Caribbean to the Cape or Brazil
+    "madeira": [[32.0, -18.0], [33.5, -15.5]],      # on the way to Gibraltar
+    "canaries": [[27.0, -19.0], [29.8, -13.0]],     # down the African coast to the Cape
+    "cape_verde": [[14.5, -26.0], [17.5, -22.0]],   # Atlantic -> Cape of Good Hope
 }
 REGION_GROUPS = {"voyage": ["florida", "yucatan", "gibraltar", "channel", "cape"],
                  "ocean": ["biscay", "iberia", "azores"],
+                 "islands": ["bermuda", "antilles", "madeira", "canaries", "cape_verde"],
                  "core": ["us_gulf", "hormuz", "panama"]}
 MIN_POS_INTERVAL_S = 30        # busy areas: keep at most one position per ship every 30 s
 SMALL_SHIP_M = 200             # don't store positions of ships known to be shorter than this
