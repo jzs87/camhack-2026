@@ -521,6 +521,23 @@ def test_gfw_is_lng_uses_size_speed_and_tonnage():
     assert is_lng(ident(274, 15.0, 81000), "GOLAR LNG", set())[0]
 
 
+def test_gross_tonnage_comes_only_from_the_sourced_table():
+    from engine.shipinfo import load_tonnage, ship_info
+    t = load_tonnage(DATA / "ship_tonnage.csv")
+    assert t[9759240]["gt"] == 128917 and t[9759240]["source"].startswith("https://")
+    eagle = {"mmsi": 374375000, "name": "MARVEL EAGLE", "imo": 9759240, "length": 299}
+    info = ship_info(eagle, {"gt": 7500}, t)
+    assert info["gt"] == 128917 and "vesselfinder" in info["gt_source"]
+    # spacing differences in the name still match
+    assert ship_info({"name": "GORDON WATERS KNUTSEN", "imo": 9946374}, None, t)["gt"] == 114100
+    # an IMO whose registry name differs (wrong IMO from the identity data): no tonnage shown
+    assert ship_info({"name": "SOME OTHER SHIP", "imo": 9759240}, None, t)["gt"] is None
+    # no table entry: no tonnage, even if GFW has an estimate
+    assert ship_info({"name": "X", "imo": 9000001}, {"gt": 90000}, t)["gt"] is None
+    # every row has a positive tonnage and a source link
+    assert all(v["gt"] > 0 and v["source"].startswith("https://") for v in t.values())
+
+
 def test_satellite_ships_are_priced_like_ais_ships(tmp_path, svc):
     import json
     from datetime import datetime, timezone
@@ -543,7 +560,7 @@ def test_satellite_ships_are_priced_like_ais_ships(tmp_path, svc):
     assert sat["best_dest"] in ("Europe", "Asia") and sat["cargo_m3"] == 174_000   # standard: GFW length is a model estimate
     assert sat["satellite"]["uncertainty_nm"] > 0
     assert sat["info"]["flag"] == "Marshall Islands" and sat["info"]["length_m"] == 295
-    assert sat["info"]["gt"] == 113000 and sat["info"]["speed_kn"]
+    assert sat["info"]["gt"] is None and sat["info"]["speed_kn"]     # GFW's tonnage estimate isn't shown
     ais = next(s for s in ships if s["mmsi"] == 1)
     assert ais["info"]["length_m"] and ais["info"]["sources"].startswith("AIS")
     rec = svc.recommendations(538000001)
