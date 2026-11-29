@@ -155,9 +155,12 @@
     const list = ships.map(s => {
       const v = verdict(s);
       const est = isEstimated(s);
+      const sel = s.mmsi === selected;
+      // Keep the map calm: an estimated ship's dotted track and its "seen 3d ago" note show only when it's
+      // open, and its name only when it's open, on hover, or heading the wrong way.
       return { mmsi: s.mmsi, name: s.name, lat: s.lat, lon: s.lon, heading: s.heading, trail: s.trail,
-               color: C[v.key], selected: s.mmsi === selected,
-               estimated: est, estTrack: est ? s.est_track : null, sub: isPredicted(s) ? `predicted · ${lastSeen(s).replace('last seen ', 'seen by satellite ')}`
+               color: C[v.key], selected: sel, quiet: est && !sel && v.key !== 'disagree',
+               estimated: est, estTrack: est && sel ? s.est_track : null, sub: !sel ? '' : isPredicted(s) ? `predicted · ${lastSeen(s).replace('last seen ', 'seen by satellite ')}`
                  : est ? `estimated · ${movedText(s)} since ${lastSeen(s).replace('last seen ', 'seen ')}` : '',
                title: `${s.name} · ${v.label}${isPredicted(s) ? ` · predicted position, ${lastSeen(s).replace('last seen', 'seen by satellite')}, give or take ${s.satellite ? s.satellite.uncertainty_nm : '?'} nm`
                  : est ? ' · estimated position, ' + lastSeen(s) : ''}` };
@@ -178,7 +181,7 @@
       <span class="sname">${esc(s.name)}</span>
       <span class="sdest">${s.guessed_dest ? '→ <b class="' + destCls(s.guessed_dest) + '">' + esc(s.guessed_dest) + '</b>' : '<span class="muted">no destination</span>'}</span>
       <span class="spick">${s.best_dest ? 'model: <b class="' + destCls(s.best_dest) + '">' + esc(s.best_dest) + '</b>' : '<span class="muted">outside model</span>'}</span>
-      <span class="stags"><span class="tag-area">${esc(where(s))}</span>${s.contract ? `<span class="tag-charter" title="${esc(s.contract.charterer)}">charter: ${esc(s.contract.charterer.split(' (')[0].replace(/ & Co\.?$/, ''))}</span>` : '<span class="tag-charter unknown" title="No public source names a charterer">charter: unknown</span>'}${isPredicted(s) ? '<span class="tag-est" title="Seen by satellite about 4 days ago (Global Fishing Watch); position now predicted along its route">predicted</span>' : isEstimated(s) ? '<span class="tag-est">estimated</span>' : ''}${
+      <span class="stags"><span class="tag-area">${esc(where(s))}</span>${s.contract ? `<span class="tag-charter" title="${esc(s.contract.charterer)}">charter: ${esc(s.contract.charterer.split(' (')[0].replace(/ & Co\.?$/, ''))}</span>` : ''}${isPredicted(s) ? '' : isEstimated(s) ? '<span class="tag-est">estimated</span>' : ''}${
         s.divert_gain_usd ? `<span class="tag-div">turn → ${esc(s.best_dest)}: +${money(s.divert_gain_usd)}</span>` : ''}</span>
     </button></li>`;
   }

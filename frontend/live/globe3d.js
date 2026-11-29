@@ -458,7 +458,7 @@ const Globe = (() => {
         b.addEventListener('click', e => { e.stopPropagation(); onClick && onClick(sh.mmsi); });
         el.appendChild(b);
         const nm = document.createElement('span');
-        nm.className = 'ship-name' + (sh.selected ? ' sel' : '');
+        nm.className = 'ship-name' + (sh.selected ? ' sel' : '') + (sh.quiet ? ' quiet' : '');
         nm.textContent = sh.name;
         if (sh.sub) { const sm = document.createElement('small'); sm.textContent = sh.sub; nm.appendChild(sm); }
         el.appendChild(nm);
@@ -476,8 +476,8 @@ const Globe = (() => {
         const hd = (sh.heading || 0) * D2R;
         const ahead = toVec(sh.lat + 0.5 * Math.cos(hd), sh.lon + 0.5 * Math.sin(hd) / Math.max(0.2, Math.cos(sh.lat * D2R)), 1.003);
         return { el, v: toVec(sh.lat, sh.lon, 1.003), ahead, turn: 'hull', rot: b, name: nm,
-                 nameW: Math.max(sh.name.length * (sh.selected ? 8.5 : 7.2), (sh.sub || '').length * 5.6) + 6,
-                 nameH: sh.sub ? 28 : 16, selected: sh.selected };
+                 nameW: sh.quiet ? 0 : Math.max(sh.name.length * (sh.selected ? 8.5 : 7.2), (sh.sub || '').length * 5.6) + 6,
+                 nameH: sh.quiet ? 0 : sh.sub ? 28 : 16, selected: sh.selected };
       });
     },
     // The open ship: its best route bright green, the route it's on dashed red with "CURRENT ROUTE"

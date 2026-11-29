@@ -171,9 +171,13 @@ ul.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .tag-est { color: var(--ink); border: 1px dashed var(--muted); }
 .tag-div { color: var(--bg); background: var(--agree); }
 /* estimated position: hollow, faded hull and a second label line */
-.g-ship.est .hull .h { fill: rgba(10,24,33,.6); stroke: var(--c); stroke-width: 1.6; stroke-dasharray: 2 1.5; }
+.g-ship.est .hull .h { fill: var(--c); fill-opacity: .35; stroke: var(--c); stroke-width: 1.2; }
 .g-ship.est .hull .t, .g-ship.est .hull .b { opacity: .35; }
-.g-ship.est { opacity: .8; }
+.g-ship.est { opacity: .75; transform-origin: center; }
+.g-ship.est:hover, .g-ship.est.sel { opacity: 1; }
+/* estimated and predicted ships stay unlabelled until hovered or opened (app.js drawShips: quiet) */
+.ship-name.quiet { display: none; }
+.g-lbl:hover .ship-name.quiet, .leaflet-marker-icon:hover .ship-name.quiet { display: block; }
 .ship-name small { display: block; font: 500 10px var(--f-body); letter-spacing: 0; text-transform: none; color: var(--muted); text-align: center; }
 .facts .wide { grid-column: 1 / -1; }
 .facts .wide dd { font-weight: 400; font-size: 13px; color: var(--muted); }
@@ -1253,7 +1257,7 @@ const Globe = (() => {
         b.addEventListener('click', e => { e.stopPropagation(); onClick && onClick(sh.mmsi); });
         el.appendChild(b);
         const nm = document.createElement('span');
-        nm.className = 'ship-name' + (sh.selected ? ' sel' : '');
+        nm.className = 'ship-name' + (sh.selected ? ' sel' : '') + (sh.quiet ? ' quiet' : '');
         nm.textContent = sh.name;
         if (sh.sub) { const sm = document.createElement('small'); sm.textContent = sh.sub; nm.appendChild(sm); }
         el.appendChild(nm);
@@ -1271,8 +1275,8 @@ const Globe = (() => {
         const hd = (sh.heading || 0) * D2R;
         const ahead = toVec(sh.lat + 0.5 * Math.cos(hd), sh.lon + 0.5 * Math.sin(hd) / Math.max(0.2, Math.cos(sh.lat * D2R)), 1.003);
         return { el, v: toVec(sh.lat, sh.lon, 1.003), ahead, turn: 'hull', rot: b, name: nm,
-                 nameW: Math.max(sh.name.length * (sh.selected ? 8.5 : 7.2), (sh.sub || '').length * 5.6) + 6,
-                 nameH: sh.sub ? 28 : 16, selected: sh.selected };
+                 nameW: sh.quiet ? 0 : Math.max(sh.name.length * (sh.selected ? 8.5 : 7.2), (sh.sub || '').length * 5.6) + 6,
+                 nameH: sh.quiet ? 0 : sh.sub ? 28 : 16, selected: sh.selected };
       });
     },
     // The open ship: its best route bright green, the route it's on dashed red with "CURRENT ROUTE"
@@ -1551,13 +1555,13 @@ const Flat = (() => {
         }
         const icon = L.divIcon({
           className: '', iconSize: [0, 0],
-          html: `<button type="button" class="g-ship${sh.selected ? ' sel' : ''}${sh.estimated ? ' est' : ''}" style="--c:${sh.color};--hd:${sh.heading || 0}deg" aria-label="${esc(sh.title || sh.name)}" title="${esc(sh.title || sh.name)}">${HULL}</button><span class="ship-name${sh.selected ? ' sel' : ''}">${esc(sh.name)}${sh.sub ? '<small>' + esc(sh.sub) + '</small>' : ''}</span>`,
+          html: `<button type="button" class="g-ship${sh.selected ? ' sel' : ''}${sh.estimated ? ' est' : ''}" style="--c:${sh.color};--hd:${sh.heading || 0}deg" aria-label="${esc(sh.title || sh.name)}" title="${esc(sh.title || sh.name)}">${HULL}</button><span class="ship-name${sh.selected ? ' sel' : ''}${sh.quiet ? ' quiet' : ''}">${esc(sh.name)}${sh.sub ? '<small>' + esc(sh.sub) + '</small>' : ''}</span>`,
         });
         const m = L.marker([sh.lat, sh.lon + off], { icon, keyboard: false, zIndexOffset: sh.selected ? 1000 : 0,
                                                      ...(sh.selected ? { pane: 'selship' } : {}) }).addTo(shipLayer);
         m.on('click', () => onClick && onClick(sh.mmsi));
-        shipMarkers.push({ m, selected: sh.selected, nameW: Math.max(sh.name.length * (sh.selected ? 8.5 : 7.2), (sh.sub || '').length * 5.6) + 6,
-                           nameH: sh.sub ? 28 : 16 });
+        shipMarkers.push({ m, selected: sh.selected, nameW: sh.quiet ? 0 : Math.max(sh.name.length * (sh.selected ? 8.5 : 7.2), (sh.sub || '').length * 5.6) + 6,
+                           nameH: sh.quiet ? 0 : sh.sub ? 28 : 16 });
       }));
       declutter();
     },
@@ -1952,9 +1956,12 @@ const API = (() => {
     const list = ships.map(s => {
       const v = verdict(s);
       const est = isEstimated(s);
+      const sel = s.mmsi === selected;
+      // Keep the map calm: an estimated ship's dotted track and its "seen 3d ago" note show only when it's
+      // open, and its name only when it's open, on hover, or heading the wrong way.
       return { mmsi: s.mmsi, name: s.name, lat: s.lat, lon: s.lon, heading: s.heading, trail: s.trail,
-               color: C[v.key], selected: s.mmsi === selected,
-               estimated: est, estTrack: est ? s.est_track : null, sub: isPredicted(s) ? `predicted · ${lastSeen(s).replace('last seen ', 'seen by satellite ')}`
+               color: C[v.key], selected: sel, quiet: est && !sel && v.key !== 'disagree',
+               estimated: est, estTrack: est && sel ? s.est_track : null, sub: !sel ? '' : isPredicted(s) ? `predicted · ${lastSeen(s).replace('last seen ', 'seen by satellite ')}`
                  : est ? `estimated · ${movedText(s)} since ${lastSeen(s).replace('last seen ', 'seen ')}` : '',
                title: `${s.name} · ${v.label}${isPredicted(s) ? ` · predicted position, ${lastSeen(s).replace('last seen', 'seen by satellite')}, give or take ${s.satellite ? s.satellite.uncertainty_nm : '?'} nm`
                  : est ? ' · estimated position, ' + lastSeen(s) : ''}` };
@@ -1975,7 +1982,7 @@ const API = (() => {
       <span class="sname">${esc(s.name)}</span>
       <span class="sdest">${s.guessed_dest ? '→ <b class="' + destCls(s.guessed_dest) + '">' + esc(s.guessed_dest) + '</b>' : '<span class="muted">no destination</span>'}</span>
       <span class="spick">${s.best_dest ? 'model: <b class="' + destCls(s.best_dest) + '">' + esc(s.best_dest) + '</b>' : '<span class="muted">outside model</span>'}</span>
-      <span class="stags"><span class="tag-area">${esc(where(s))}</span>${s.contract ? `<span class="tag-charter" title="${esc(s.contract.charterer)}">charter: ${esc(s.contract.charterer.split(' (')[0].replace(/ & Co\.?$/, ''))}</span>` : '<span class="tag-charter unknown" title="No public source names a charterer">charter: unknown</span>'}${isPredicted(s) ? '<span class="tag-est" title="Seen by satellite about 4 days ago (Global Fishing Watch); position now predicted along its route">predicted</span>' : isEstimated(s) ? '<span class="tag-est">estimated</span>' : ''}${
+      <span class="stags"><span class="tag-area">${esc(where(s))}</span>${s.contract ? `<span class="tag-charter" title="${esc(s.contract.charterer)}">charter: ${esc(s.contract.charterer.split(' (')[0].replace(/ & Co\.?$/, ''))}</span>` : ''}${isPredicted(s) ? '' : isEstimated(s) ? '<span class="tag-est">estimated</span>' : ''}${
         s.divert_gain_usd ? `<span class="tag-div">turn → ${esc(s.best_dest)}: +${money(s.divert_gain_usd)}</span>` : ''}</span>
     </button></li>`;
   }
