@@ -273,7 +273,7 @@
       </div>
       ${w && w.miss < -3e6 ? `<p class="g-res">Most out of sync: a cargo you sent to <b>${w.dest}</b> in ${fmt(w.when)} looked like ${money(w.est)} when it left and made ${money(w.got)} on arrival.</p>` : ''}
       <p class="g-res">${mine >= (theirs || 0) ? 'You beat the real market.' : 'The real market beat you.'} The market flipped <b>${g.flips} times</b> while ships were at sea. Real cargoes are slower still: most are tied to contracts, and decisions are a month old. Flexibility has a price: our tool shows how much each cargo is worth moving. <b>Our live map shows that gap for real ships today.</b></p>
-      <p class="g-hint">"In sync" = the market you chose paid more on the day the ship arrived. Simplified economics from our model; monthly average prices. Contract share and the $10m break fee are illustrative. Estimates.</p>
+      <p class="g-hint">"In sync" = the market you chose paid more on the day the ship arrived. Simplified economics from our model; monthly prices. Contract share and the $10m break fee are illustrative. Estimates.</p>
       <div class="intro-go"><button type="button" class="intro-btn" data-act="start">Play again</button><button type="button" class="intro-btn alt" data-act="live">See today's ships</button></div>`;
     beep(mine >= (theirs || 0) ? 784 : 220, 500, 'triangle');
   }

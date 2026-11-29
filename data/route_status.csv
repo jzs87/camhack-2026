@@ -1,6 +1,6 @@
 chokepoint,state,start_date,end_date,note,source_url
 suez,restricted,2023-11-19,,"Houthi attacks on Red Sea shipping from Nov 2023 (Galaxy Leader seized 19 Nov 2023). Still restricted in Nov 2026: Suez tonnage ~28% and Bab el-Mandeb ~38% below pre-crisis; LNG tanker fired on off Yemen 17 Oct 2026; Houthis threatening Saudi ports (Lloyd's List, 26 Nov 2026)",https://www.lloydslistintelligence.com/resources/blog/red-sea-brief---26-november-2026
-hormuz,closed,2026-02-28,2026-04-12,"Iran closed the strait to foreign shipping after US-Israeli strikes; QatarEnergy declared force majeure on LNG contracts 3 Mar 2026",https://en.wikipedia.org/wiki/2026_Strait_of_Hormuz_campaign
+hormuz,closed,2026-02-28,2026-04-12,"Iran closed the strait to foreign shipping after US-Israeli strikes; QatarEnergy halted LNG output 2 Mar and declared force majeure 4 Mar 2026",https://en.wikipedia.org/wiki/2026_Strait_of_Hormuz_campaign
 hormuz,restricted,2026-04-13,2026-06-17,"Ceasefire 8 Apr; US blockade of Iranian ports from 13 Apr, mine clearance, Iranian permit/toll system from 5 May",https://hormuz.now/timeline
 hormuz,open,2026-06-18,2026-07-07,"MOU signed 17 Jun; CENTCOM lifted the blockade and JMIC issued a 'Strait of Hormuz Open' advisory 18 Jun (mine warnings remained)",https://hormuz.now/timeline
 hormuz,restricted,2026-07-08,,"Interim truce collapsed 8 Jul; blockade reinstated 14 Jul; 2.9-3.8 transits/day in Oct-Nov 2026 vs ~100 normally. Trackers disagree on the label: hormuz.now 'severely restricted', straits.live 'closed' (27-28 Nov 2026)",https://hormuz.now/timeline

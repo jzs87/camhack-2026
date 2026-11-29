@@ -542,7 +542,35 @@ class Service:
                     "flip_risk": self.flip_risk(),
                     "diversion": div,
                     "cargo": self.cargo(ship), "contract": self.contract(ship),
+                    "switch_clause": self._switch_clause(ship, heading, div),
                     **({"value_of_waiting": self.value_of_waiting()} if self.advanced else {})}
+
+    def _switch_clause(self, ship: dict | None, heading: str | None, div: dict | None) -> dict | None:
+        """What a clause letting this cargo switch between Europe and Asia is worth now, on this
+        ship's own cargo, position and days left (engine/contract.ship_clause)."""
+        try:
+            if not ship or heading not in ("Europe", "Asia") or not self._in_model(ship):
+                return None
+            other = "Asia" if heading == "Europe" else "Europe"
+            if div and div.get("options"):            # at sea: remaining voyage from its position
+                by = {}
+                for o in div["options"]:
+                    by.setdefault(o["dest"], o)       # options are sorted best first
+                if heading not in by or other not in by:
+                    return None
+                gap, days = by[other]["netback"] - by[heading]["netback"], by[heading]["days"]
+            else:                                     # at the terminal: the full voyage
+                by = best_by_dest(self._options())
+                if heading not in by or other not in by:
+                    return None
+                gap, days = by[other].netback - by[heading].netback, by[heading].days
+            if getattr(self, "_contract_rows", None) is None:
+                from engine.contract import monthly_rows
+                self._contract_rows = monthly_rows(self.data_dir, self.params)
+            from engine.contract import ship_clause
+            return ship_clause(self._contract_rows, heading, gap, days, self.params.cargo_mmbtu)
+        except Exception:                             # never break the ship card over this extra
+            return None
 
     def _diversion(self, r: dict, heading_to: str | None) -> dict | None:
         return diversion(ORIGIN, (r.get("lat"), r.get("lon")), heading_to, self.today,
@@ -888,6 +916,35 @@ class Service:
             from engine.backtest import run
             self._backtest = run(self.data_dir, self.params)
         return self._backtest
+
+    # ---------- /api/contract ----------
+
+    def contract_pricing(self) -> dict | None:
+        """What the right to divert a cargo is worth (engine/contract.py), from the 2021-on monthly
+        netbacks (cached), plus today's value from the live model with the current chokepoints."""
+        if getattr(self, "_contract", None) is None:
+            from engine.contract import monthly_rows, price_contracts
+            self._contract = price_contracts(self.data_dir, self.params) or {}
+            self._contract_rows = monthly_rows(self.data_dir, self.params) if self._contract else []
+        if not self._contract:
+            return None
+        out = dict(self._contract)
+        by = best_by_dest(self._options())
+        eu, asia = by.get("Europe"), by.get("Asia")
+        if eu and asia:
+            gap = eu.netback - asia.netback
+            from engine.contract import HORIZONS, forward_prices
+            ahead = []                 # the gap the full model expects for a cargo loading h months out
+            for h in HORIZONS:
+                b = best_by_dest(evaluate(ORIGIN, self.today + timedelta(days=round(30.44 * h)),
+                                          self.route_states, self.prices, self.params))
+                e, a = b.get("Europe"), b.get("Asia")
+                ahead.append(e.netback - a.netback if e and a else gap)
+            out["forward"] = forward_prices(self._contract_rows, ahead, self._params.cargo_mmbtu)
+            out["today"] = {"gap_mmbtu": round(gap, 3),
+                            "fixed_asia_usd": round(max(0.0, gap) * self._params.cargo_mmbtu),
+                            "fixed_europe_usd": round(max(0.0, -gap) * self._params.cargo_mmbtu)}
+        return out
 
     # ---------- /api/events/{id} ----------
 

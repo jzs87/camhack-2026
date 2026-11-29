@@ -6,5 +6,8 @@ VENTURE IBERIA   # Venture Global LNG carrier, MMSI 538011693
 CELSIUS CANBERRA # Celsius Shipping LNG carrier
 CELSIUS GALWAY   # Celsius Shipping LNG carrier
 ENERGOS MARIA    # Energos Infrastructure LNG carrier
-# Left out on purpose: FRONT SIENA (Frontline oil tanker), ZARYA (sanctioned Russian Arctic LNG 2
+FLEX AURORA      # Flex LNG, 174,000 m3, 297 x 46 m, IMO 9857365 (checked 29 Nov 2026)
+HARMONIC BREEZE  # MOL / INPEX, 174,000 m3, 295 x 46 m, IMO 9970686 (checked 29 Nov 2026)
+# Left out on purpose: FRONT SIENA (Frontline oil tanker), NORDIC FREEDOM, MINERVA SYMPHONY and
+# ZENITH SPIRIT (Suezmax crude tankers), ZARYA (sanctioned Russian Arctic LNG 2
 # carrier, not a US cargo), ATARAKTOS (not confirmed yet).

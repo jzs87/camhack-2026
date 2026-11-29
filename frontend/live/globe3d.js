@@ -489,6 +489,7 @@ const Globe = (() => {
         b.type = 'button';
         b.className = `g-ship${sh.selected ? ' sel' : ''}${sh.estimated ? ' est' : ''}`;
         b.style.setProperty('--c', sh.color);
+        if (sh.size) b.style.setProperty('--sz', sh.size);
         b.title = sh.title || sh.name;
         b.setAttribute('aria-label', sh.title || sh.name);
         b.innerHTML = HULL;

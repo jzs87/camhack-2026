@@ -234,7 +234,7 @@ const Flat = (() => {
         }
         const icon = L.divIcon({
           className: '', iconSize: [0, 0],
-          html: `<button type="button" class="g-ship${sh.selected ? ' sel' : ''}${sh.estimated ? ' est' : ''}" style="--c:${sh.color};--hd:${sh.heading || 0}deg;--fx:${Math.sin((sh.heading || 0) * Math.PI / 180) > 0 ? -1 : 1}" aria-label="${esc(sh.title || sh.name)}" title="${esc(sh.title || sh.name)}">${HULL}</button><span class="ship-name${sh.selected ? ' sel' : ''}${sh.quiet ? ' quiet' : ''}">${esc(sh.name)}${sh.sub ? '<small>' + esc(sh.sub) + '</small>' : ''}</span>`,
+          html: `<button type="button" class="g-ship${sh.selected ? ' sel' : ''}${sh.estimated ? ' est' : ''}" style="--c:${sh.color};--sz:${sh.size || 1};--hd:${sh.heading || 0}deg;--fx:${Math.sin((sh.heading || 0) * Math.PI / 180) > 0 ? -1 : 1}" aria-label="${esc(sh.title || sh.name)}" title="${esc(sh.title || sh.name)}">${HULL}</button><span class="ship-name${sh.selected ? ' sel' : ''}${sh.quiet ? ' quiet' : ''}">${esc(sh.name)}${sh.sub ? '<small>' + esc(sh.sub) + '</small>' : ''}</span>`,
         });
         const m = L.marker([sh.lat, sh.lon + off], { icon, keyboard: false, zIndexOffset: sh.selected ? 1000 : 0,
                                                      ...(sh.selected ? { pane: 'selship' } : {}) }).addTo(shipLayer);
@@ -274,6 +274,12 @@ const Flat = (() => {
     emphasize(id) {
       emphasized = id || null;
       Object.keys(lines).forEach(styleRoute);
+    },
+    // screen position of a point, on the copy of the world nearest the centre (app.js pins the open
+    // ship's box beside it); on = inside the map
+    project(lat, lon) {
+      const c = map.getCenter().lng, p = map.latLngToContainerPoint([lat, lon + 360 * Math.round((c - lon) / 360)]), sz = map.getSize();
+      return { x: p.x, y: p.y, on: p.x >= 0 && p.y >= 0 && p.x <= sz.x && p.y <= sz.y };
     },
     flyTo(lat, lon, close) {
       const z = Math.max(map.getZoom(), close ? 6.5 : 4);
