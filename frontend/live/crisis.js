@@ -1,7 +1,8 @@
 /* "What if" crisis buttons on the live map. One click shocks prices and/or closes a chokepoint
    on the backend (POST /api/prices, POST /api/routes), the model re-runs, and a card shows what
    changed: the better market, ships now heading the wrong way, and the profit at stake.
-   Shock sizes are illustrative, and the card says so. Needs the live API (hidden on example data).
+   Shock sizes are illustrative, and the card says so. Needs the live API or the saved snapshot
+   (hidden on example data).
    Remove this file's <script> tag in index.html to take the feature out. */
 (() => {
   const SCENARIOS = [
@@ -89,11 +90,9 @@
     : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}m` : `$${Math.round(v / 1e3)}k`;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  async function post(path, body) {
-    const res = await fetch(`${API.base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (!res.ok) throw new Error(`${res.status} for ${path}`);
-    return res.json();
-  }
+  // to the live API, or (public demo with the laptop off) to the saved snapshot, which ran every
+  // scenario below through the model when it was taken (mock/make_snapshot.py SHOCKS: keep in step)
+  const post = (path, body) => API.post(path, body);
 
   async function snapshot() {
     const [sync, ships] = await Promise.all([API.sync(), API.ships()]);
@@ -158,7 +157,7 @@
       <p class="cr-flip">${flipped.length
         ? `<b>${flipped.length} ${flipped.length === 1 ? 'ship' : 'ships'} changed best destination</b> (${esc(b.best[flipped[0]])} → ${esc(a.best[flipped[0]])}): ${flipped.slice(0, 4).map(k => esc(a.names[k])).join(', ')}${flipped.length > 4 ? ` and ${flipped.length - 4} more` : ''}.`
         : 'No ship changed its best destination: the shock moved the money, not the answer.'}</p>
-      <p class="cr-foot">Compared with today. Estimates: ships keep their real positions, only prices and routes change. Press Reset to go back.</p>
+      <p class="cr-foot">Compared with ${API.isSnapshot ? 'the saved snapshot' : 'today'}. Estimates: ships keep their real positions, only prices and routes change. Press Reset to go back.</p>
       </div>`;
     roll(card.querySelector('#crWrong'), bw, aw, v => String(Math.round(v)));
     roll(card.querySelector('#crGain'), b.sync.wrong_way_gain_usd || 0, a.sync.wrong_way_gain_usd || 0, money);
@@ -202,9 +201,9 @@
     else run(SCENARIOS.find(s => s.id === b.dataset.id));
   });
 
-  // only on the live API (the example files can't re-run the model)
+  // only on the live API or the saved snapshot (the example files can't re-run the model)
   const wait = setInterval(() => {
-    if (!window.LiveApp || !API.base) return;
+    if (!window.LiveApp || !API.canWhatIf) return;
     clearInterval(wait);
     bar.hidden = false;
     // A what-if left running (page reloaded or closed mid-scenario) stays on the server for everyone:

@@ -19,3 +19,7 @@ Regenerate from the backend after it changes (run from the repo root):
 ```
 python3 -m mock.make_mocks
 ```
+
+## The saved snapshot (snapshot/)
+
+`python3 -m mock.make_snapshot` saves the live API's answers on the real recorded ships into `snapshot/` (see the docstring for the layout). The page uses it when the backend can't be reached, so the public demo works with the laptop off. Unlike the files here, those ships are real.
