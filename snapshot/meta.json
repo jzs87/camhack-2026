@@ -1,0 +1,1 @@
+{"taken_at":"2026-12-01T13:06:40+00:00","ships":49,"satellite_ships":14,"default_states":{"panama":"restricted","suez":"restricted","hormuz":"restricted"},"prices_live":true,"pricing":"advanced","shocks":{"none":{},"russia":{"ttf":150},"cold":{"jkm":80},"hormuz":{"ttf":40,"jkm":60}}}

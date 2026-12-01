@@ -4,7 +4,7 @@
   // "Why it matters" numbers come from the 2022 replay the API is running (standard or advanced
   // pricing), so the intro always matches what the 2022 view will show.
   async function fill2022() {
-    for (let i = 0; i < 20 && typeof API !== 'undefined' && !API.base && !API.fellBack; i++)
+    for (let i = 0; i < 20 && typeof API !== 'undefined' && !API.base && !API.fellBack && !API.isSnapshot; i++)
       await new Promise(r => setTimeout(r, 250));
     try {
       const e = await API.event('2022');

@@ -6,6 +6,18 @@ Step 1 of the live UI: dark map with the US Gulf export terminals, Ras Laffan, t
 
 Open `live-standalone.html` (double-click it, or drag it into Chrome). No Terminal or server needed. It tries the backend in `config.js` first and falls back to the example files built into it. It needs an internet connection for the map tiles. It's generated, so after changing the page or the mocks run `python3 frontend/live/build_standalone.py` from the repo root.
 
+## Public demo with the laptop off: the saved snapshot
+
+When the backend in `config.js` doesn't answer (laptop or tunnel off), the page reads `snapshot/` instead: real ships and real prices at the moment it was saved, and every API answer the page can ask for, including each chokepoint setting and each "What if…" scenario. Ship boxes (profit table, why bars, switch clause), the sync card, chokepoint notes, contract pricing, satellite ships and the 2022/2026 views all work. The badge says "Saved snapshot · <time>". `?api=snapshot` forces it; `?api=mock` still shows the made-up EXAMPLE ships.
+
+Refresh it on the Mac (recorders running), from the repo root, then commit `snapshot/` and push to main:
+
+```
+cd ~/Documents/camhack-2026 && AIS_DB="$HOME/Documents/CamHack 2026/ais_lng.sqlite" AIS_DB_EXTRA="$HOME/Documents/CamHack 2026/ais_voyage.sqlite:$HOME/Documents/CamHack 2026/ais_ocean.sqlite:$HOME/Documents/CamHack 2026/ais_asia.sqlite" python3 -m mock.make_snapshot
+```
+
+It takes about 25 minutes (every ship priced under 256 chokepoint and price-shock combinations).
+
 ## Run it with a server
 
 Browsers block `fetch` from `file://`, so serve the repo root:

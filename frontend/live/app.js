@@ -834,7 +834,7 @@
       ${wrong ? `<p class="sy-wrong"><b>${wrong} ${pl(wrong, 'ship is', 'ships are')} sailing to the lower-paying market.</b> Turning ${pl(wrong, 'it', 'them')} round would earn about <b>${money(s.wrong_way_gain_usd)}</b> more.</p>` : `<p class="sy-wrong ok">Every ship with a destination is heading where the money is.</p>`}
       <ul class="sy-facts">
         ${lag && lag.months != null ? `<li><b>Ships react about ${lag.months} ${pl(lag.months, 'month', 'months')} late.</b> Over ${lag.n_months} months of history, cargo flows matched the price signal best ${lag.months} ${pl(lag.months, 'month', 'months')} later.</li>` : ''}
-        ${off ? `<li><b>The official figures are ${off.months_behind} months old.</b> The latest US government month is ${offMonth}: ${pct(off.share.europe)} of US LNG went to Europe, ${pct(off.share.asia)} to Asia. This map is live.</li>` : ''}
+        ${off ? `<li><b>The official figures are ${off.months_behind} months old.</b> The latest US government month is ${offMonth}: ${pct(off.share.europe)} of US LNG went to Europe, ${pct(off.share.asia)} to Asia. ${API.isSnapshot ? `This map was saved on ${new Date(API.snapshotTakenAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}; the live version updates it in real time.` : 'This map is live.'}</li>` : ''}
       </ul>
       ${lag && lag.eu_share_when_eu != null ? `<div class="sy-proof">
         <h3>Does it work?</h3>
@@ -885,8 +885,9 @@
     .then(() => {
       src.textContent = API.source;
       src.classList.toggle('live', API.isLive);
-      src.classList.toggle('warn', API.fellBack);
-      if (API.fellBack) src.title = 'The backend did not answer, so this page is showing the example files. Venue Wi-Fi often blocks laptop-to-laptop traffic: try a shared phone hotspot.';
+      src.classList.toggle('warn', API.fellBack && !API.isSnapshot);
+      if (API.isSnapshot) src.title = 'The live version runs on a laptop that reads ship positions (AIS) and futures prices in real time. It is off right now, so this page shows a saved snapshot: the real ships and prices at that moment, with every model answer saved, including the chokepoint buttons and the What if… scenarios.';
+      else if (API.fellBack) src.title = 'The backend did not answer, so this page is showing the example files. Venue Wi-Fi often blocks laptop-to-laptop traffic: try a shared phone hotspot.';
       loadPrices();
       if (API.isLive) {
         setInterval(loadPrices, 60000);        // the backend refreshes its quotes every 5 minutes
