@@ -757,9 +757,16 @@
   // open -> partly restricted -> restricted -> closed -> open, from the side panel or the labels on the globe and map
   async function cycleChoke(id) {
     if (busy) return;
+    const next = NEXT_STATE[states[id] || 'open'];
+    // crisis.js: closing Hormuz (or Panama) here runs the same "What if…" scenario as the top bar,
+    // so both buttons always show one world; it redraws everything itself
+    if (window.Crisis) {
+      try { if (await window.Crisis.onChoke(id, next)) return; }
+      catch (err) { showError(`Couldn't change ${id}: ${err.message}`); return; }
+    }
     busy = true; renderChokes(); drawPlaces();
     try {
-      states = await API.setRoutes({ [id]: NEXT_STATE[states[id] || 'open'] });
+      states = await API.setRoutes({ [id]: next });
       drawRoutes(); drawPlaces(); renderRoutes(); renderShipList();
       loadNotes();
       // the backend re-runs the model: fetch ships and the open ship's netbacks again

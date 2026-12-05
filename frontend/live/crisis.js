@@ -110,7 +110,8 @@
     requestAnimationFrame(step);
   }
 
-  async function run(sc) {
+  // keepRoutes: started from a chokepoint button, so the other chokepoints stay as the user set them
+  async function run(sc, { keepRoutes = false } = {}) {
     if (running) return;
     running = true; bar.classList.add('busy');
     try {
@@ -120,7 +121,10 @@
       // one crisis at a time: clear the last one's shocks and chokepoints first
       await post('/api/prices', { reset: true, ...sc.shocks });
       // start from today's chokepoints (the server's reset), not whatever a reloaded page found
-      await post('/api/routes', { reset: true, ...sc.routes }).catch(() =>
+      // (but a chokepoint the previous scenario closed goes back to how it was before it)
+      if (keepRoutes) await post('/api/routes', {
+        ...Object.fromEntries(Object.keys(active ? active.routes : {}).map(k => [k, original[k]])), ...sc.routes });
+      else await post('/api/routes', { reset: true, ...sc.routes }).catch(() =>
         post('/api/routes', { ...Object.fromEntries(['panama', 'suez', 'hormuz'].map(k => [k, original[k]])), ...sc.routes }));
       await window.LiveApp.refresh();
       const after = await snapshot();
@@ -193,6 +197,36 @@
       bar.querySelector('.cr-reset').hidden = true;
     }
   }
+
+  /* The chokepoint buttons and the "What if…" bar describe the same world, so they must agree.
+     Closing a chokepoint by hand IS that chokepoint's scenario (Hormuz shut also lifts TTF and JKM,
+     since Qatar's LNG is stuck), and opening a chokepoint that the running scenario closed ends
+     the scenario, prices included. app.js asks here before it changes a chokepoint itself;
+     true = handled. */
+  async function onChoke(id, next) {
+    if (running) return true;
+    if (next === 'closed') {
+      const sc = SCENARIOS.find(s => Object.keys(s.routes).length === 1 && s.routes[id] === 'closed');
+      if (sc && active !== sc) { await run(sc, { keepRoutes: true }); return true; }
+      return false;
+    }
+    if (active && active.routes[id] === 'closed') {
+      running = true; bar.classList.add('busy');
+      try {
+        await post('/api/prices', { reset: true });
+        await post('/api/routes', { [id]: next });
+        await window.LiveApp.refresh();
+        active = null; baseline = null; fold(true);
+      } finally {
+        running = false; bar.classList.remove('busy');
+        bar.querySelectorAll('button[data-id]').forEach(b => b.classList.remove('on'));
+        bar.querySelector('.cr-reset').hidden = !(await API.prices().then(st => st.what_if || st.routes_what_if).catch(() => false));
+      }
+      return true;
+    }
+    return false;
+  }
+  window.Crisis = { onChoke: (id, next) => bar.hidden ? Promise.resolve(false) : onChoke(id, next) };
 
   bar.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
