@@ -2072,17 +2072,67 @@ const PLACES = {
      index.html?api=http://192.168.1.20:8000  -> teammate's backend on the same Wi-Fi
      index.html?api=http://localhost:8000     -> backend on this laptop
      index.html?api=mock                      -> example files, whatever config.js says
-   If the chosen backend doesn't answer, everything falls back to the example files.
+     index.html?api=snapshot                  -> the saved snapshot, whatever config.js says
+   If the chosen backend doesn't answer, everything falls back to the saved snapshot in snapshot/
+   (real ships and prices, every API answer saved by `python3 -m mock.make_snapshot`), or to the
+   example files if there is no snapshot.
 
    Every function returns the same JSON shape either way (contract: build plan,
    "Teammate handover: the JSON contract"). */
 const API = (() => {
   const cfg = window.LNG_CONFIG || {};
   const param = new URLSearchParams(location.search).get('api');
-  const wanted = param === 'mock' ? null : (param || cfg.API_BASE || '').replace(/\/$/, '') || null;
-  let base = null;          // set by ready(): the backend if it answered, else null (mock files)
+  const wanted = param === 'mock' || param === 'snapshot' ? null : (param || cfg.API_BASE || '').replace(/\/$/, '') || null;
+  let base = null;          // set by ready(): the backend if it answered, else null (snapshot or mock files)
   let fellBack = false;
   const MOCK = window.MOCK_BASE || '../../mock/';   // preview builds override this
+  const SNAP = window.SNAPSHOT_BASE || '../../snapshot/';
+  let snap = null;          // snapshot/meta.json once ready() found the saved snapshot
+
+  /* Saved snapshot: GET answers come from snapshot/, and the POSTs (chokepoint buttons, "What if…"
+     price shocks) just change which saved answer is read. Every chokepoint setting and every
+     crisis.js shock was run through the real model when the snapshot was taken. */
+  const snapState = { routes: null, shock: 'none' };
+  const snapCache = new Map();
+  function snapGet(file) {
+    if (!snapCache.has(file)) snapCache.set(file, getJson(SNAP + file).catch(e => { snapCache.delete(file); throw e; }));
+    return snapCache.get(file).then(v => JSON.parse(JSON.stringify(v)));
+  }
+  const snapKey = () => `${snapState.shock}/${snapState.routes.panama}-${snapState.routes.suez}-${snapState.routes.hormuz}`;
+  const snapStateFile = () => snapGet(`states/${snapKey()}.json`);
+  function shockId(shocks) {
+    const want = Object.entries(shocks).filter(([, v]) => v);
+    for (const [id, sh] of Object.entries(snap.shocks || {})) {
+      const have = Object.entries(sh);
+      if (have.length === want.length && want.every(([k, v]) => sh[k] === v)) return id;
+    }
+    return null;
+  }
+  async function snapShip(mmsi) {
+    const d = await snapGet(`ship/${snapState.shock}/${mmsi}.json`);
+    const i = d.i[`${snapState.routes.panama}-${snapState.routes.suez}-${snapState.routes.hormuz}`];
+    if (i == null) throw new Error(`no saved answer for ship ${mmsi}`);
+    return d.v[i];
+  }
+  const takenAt = () => {
+    const d = new Date(snap.taken_at);
+    return isNaN(d) ? snap.taken_at : d.toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  };
+  async function snapPost(path, body) {
+    body = { ...(body || {}) };
+    const reset = body.reset; delete body.reset;
+    if (path === '/api/routes') {
+      snapState.routes = { ...(reset ? snap.default_states : snapState.routes), ...body };
+      return { ...snapState.routes };
+    }
+    if (path === '/api/prices') {
+      const id = shockId(reset ? body : { ...(snap.shocks[snapState.shock] || {}), ...body });
+      if (!id) throw new Error('the saved snapshot only has the "What if…" price shocks');
+      snapState.shock = id;
+      return api.prices();
+    }
+    throw new Error(`POST ${path} isn't in the saved snapshot`);
+  }
 
   // In mock mode, POST /api/routes just keeps the state in memory, and ships and netbacks come
   // from mock/by_state/<panama>-<suez>-<hormuz>/ (real model output for every combination).
@@ -2124,36 +2174,71 @@ const API = (() => {
     } catch { return false; } finally { clearTimeout(t); }
   }
 
-  return {
+  const api = {
     async ready() {
       if (wanted && await probe(wanted)) base = wanted;
       else fellBack = !!wanted;
+      if (!base && param !== 'mock') {
+        try {
+          snap = await getJson(`${SNAP}meta.json`);
+          snapState.routes = { ...snap.default_states };
+        } catch { snap = null; }
+      }
       return this;
     },
     get source() {
       if (base) return `Live API · ${base}`;
+      if (snap) return `Saved snapshot · ${takenAt()} · the live version uses real-time prices and AIS`;
       return fellBack ? `Example data · couldn't reach ${wanted}` : 'Example data (mock/)';
     },
     get isLive() { return !!base; },
+    get isSnapshot() { return !base && !!snap; },
+    get snapshotTakenAt() { return snap ? snap.taken_at : null; },
+    get canWhatIf() { return !!base || !!snap; },
     get base() { return base; },
     get fellBack() { return fellBack; },
 
-    prices: () => base ? getJson(`${base}/api/prices`) : getJson(`${MOCK}prices.json`),
-    contract: () => base ? getJson(`${base}/api/contract`) : getJson(`${MOCK}contract.json`),
+    // POST /api/routes or /api/prices: to the backend, or to the saved snapshot's state
+    async post(path, body) {
+      if (!base && snap) return snapPost(path, body);
+      if (!base) throw new Error('needs the live API');
+      const res = await fetch(`${base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!res.ok) throw new Error(`${res.status} for ${path}`);
+      return res.json();
+    },
 
-    ships: () => base ? getJson(`${base}/api/ships`) : mockStateful('ships.json', () => getJson(`${MOCK}ships.json`)),
+    async prices() {
+      if (base) return getJson(`${base}/api/prices`);
+      if (!snap) return getJson(`${MOCK}prices.json`);
+      const p = (await snapStateFile()).prices;
+      // saved quotes, not live ones: the top bar says "snapshot · <date>"
+      p.live = false;
+      p.snapshot = `the snapshot saved ${snap.taken_at.slice(0, 10)} ${snap.taken_at.slice(11, 16)} UTC`;
+      return p;
+    },
+    contract: () => base ? getJson(`${base}/api/contract`) : snap ? snapGet('contract.json') : getJson(`${MOCK}contract.json`),
+
+    async ships() {
+      if (base) return getJson(`${base}/api/ships`);
+      if (!snap) return mockStateful('ships.json', () => getJson(`${MOCK}ships.json`));
+      const [list, st] = await Promise.all([snapGet('ships.json'), snapStateFile()]);
+      return list.map(s => ({ ...s, ...(st.ships[s.mmsi] || {}) }));
+    },
 
     // {panama: {state, note, source}, ...}: what each chokepoint's current state means, one line each
     routeNotes: () => base ? getJson(`${base}/api/route_notes`)
+      : snap ? snapStateFile().then(st => st.route_notes)
       : mockStateful('route_notes.json', () => getJson(`${MOCK}route_notes.json`)),
 
     // satellite sightings moved on to now (backend/gfw_sightings.py); none in the example files
-    predicted: () => base ? getJson(`${base}/api/predicted`).catch(() => []) : Promise.resolve([]),
+    predicted: () => base ? getJson(`${base}/api/predicted`).catch(() => [])
+      : snap ? snapGet('predicted.json').catch(() => []) : Promise.resolve([]),
 
-    routeLines: () => base ? getJson(`${base}/api/route_lines`) : getJson(`${MOCK}route_lines.json`),
+    routeLines: () => base ? getJson(`${base}/api/route_lines`) : getJson(`${snap ? SNAP : MOCK}route_lines.json`),
 
     async routes() {
       if (base) return getJson(`${base}/api/routes`);
+      if (snap) return { ...snapState.routes };
       if (!mockRoutes) mockRoutes = await getJson(`${MOCK}routes.json`);
       return { ...mockRoutes };
     },
@@ -2166,21 +2251,26 @@ const API = (() => {
         if (!res.ok) throw new Error(`${res.status} ${res.statusText} for POST /api/routes`);
         return res.json();
       }
+      if (snap) return snapPost('/api/routes', changes);
       mockRoutes = { ...(await this.routes()), ...changes };
       return { ...mockRoutes };
     },
 
     recommendations: mmsi => base ? getJson(`${base}/api/recommendations?mmsi=${mmsi}`)
+      : snap ? snapShip(mmsi).then(v => v[0])
       : mockStateful(`recommendations_${mmsi}.json`, () => mockPerShip('recommendations', mmsi)),
 
     explain: mmsi => base ? getJson(`${base}/api/explain?mmsi=${mmsi}`)
+      : snap ? snapShip(mmsi).then(v => v[1])
       : mockStateful(`explain_${mmsi}.json`, () => mockPerShip('explain', mmsi)),
 
     // the live "out of sync" meter: price signal vs where ships are heading, lag, official data age
-    sync: () => base ? getJson(`${base}/api/sync`) : getJson(`${MOCK}sync.json`),
+    sync: () => base ? getJson(`${base}/api/sync`) : snap ? snapStateFile().then(st => st.sync) : getJson(`${MOCK}sync.json`),
 
-    event: id => base ? getJson(`${base}/api/events/${id}`) : getJson(`${MOCK}event_${id}.json`),
+    event: id => base ? getJson(`${base}/api/events/${id}`)
+      : snap ? snapGet(`event_${id}.json`).catch(() => getJson(`${MOCK}event_${id}.json`)) : getJson(`${MOCK}event_${id}.json`),
   };
+  return api;
 })();
 </script>
 <script>
@@ -2943,9 +3033,16 @@ const API = (() => {
   // open -> partly restricted -> restricted -> closed -> open, from the side panel or the labels on the globe and map
   async function cycleChoke(id) {
     if (busy) return;
+    const next = NEXT_STATE[states[id] || 'open'];
+    // crisis.js: closing Hormuz (or Panama) here runs the same "What if…" scenario as the top bar,
+    // so both buttons always show one world; it redraws everything itself
+    if (window.Crisis) {
+      try { if (await window.Crisis.onChoke(id, next)) return; }
+      catch (err) { showError(`Couldn't change ${id}: ${err.message}`); return; }
+    }
     busy = true; renderChokes(); drawPlaces();
     try {
-      states = await API.setRoutes({ [id]: NEXT_STATE[states[id] || 'open'] });
+      states = await API.setRoutes({ [id]: next });
       drawRoutes(); drawPlaces(); renderRoutes(); renderShipList();
       loadNotes();
       // the backend re-runs the model: fetch ships and the open ship's netbacks again
@@ -3020,7 +3117,7 @@ const API = (() => {
       ${wrong ? `<p class="sy-wrong"><b>${wrong} ${pl(wrong, 'ship is', 'ships are')} sailing to the lower-paying market.</b> Turning ${pl(wrong, 'it', 'them')} round would earn about <b>${money(s.wrong_way_gain_usd)}</b> more.</p>` : `<p class="sy-wrong ok">Every ship with a destination is heading where the money is.</p>`}
       <ul class="sy-facts">
         ${lag && lag.months != null ? `<li><b>Ships react about ${lag.months} ${pl(lag.months, 'month', 'months')} late.</b> Over ${lag.n_months} months of history, cargo flows matched the price signal best ${lag.months} ${pl(lag.months, 'month', 'months')} later.</li>` : ''}
-        ${off ? `<li><b>The official figures are ${off.months_behind} months old.</b> The latest US government month is ${offMonth}: ${pct(off.share.europe)} of US LNG went to Europe, ${pct(off.share.asia)} to Asia. This map is live.</li>` : ''}
+        ${off ? `<li><b>The official figures are ${off.months_behind} months old.</b> The latest US government month is ${offMonth}: ${pct(off.share.europe)} of US LNG went to Europe, ${pct(off.share.asia)} to Asia. ${API.isSnapshot ? `This map was saved on ${new Date(API.snapshotTakenAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}; the live version updates it in real time.` : 'This map is live.'}</li>` : ''}
       </ul>
       ${lag && lag.eu_share_when_eu != null ? `<div class="sy-proof">
         <h3>Does it work?</h3>
@@ -3071,8 +3168,9 @@ const API = (() => {
     .then(() => {
       src.textContent = API.source;
       src.classList.toggle('live', API.isLive);
-      src.classList.toggle('warn', API.fellBack);
-      if (API.fellBack) src.title = 'The backend did not answer, so this page is showing the example files. Venue Wi-Fi often blocks laptop-to-laptop traffic: try a shared phone hotspot.';
+      src.classList.toggle('warn', API.fellBack && !API.isSnapshot);
+      if (API.isSnapshot) src.title = 'The live version runs on a laptop that reads ship positions (AIS) and futures prices in real time. It is off right now, so this page shows a saved snapshot: the real ships and prices at that moment, with every model answer saved, including the chokepoint buttons and the What if… scenarios.';
+      else if (API.fellBack) src.title = 'The backend did not answer, so this page is showing the example files. Venue Wi-Fi often blocks laptop-to-laptop traffic: try a shared phone hotspot.';
       loadPrices();
       if (API.isLive) {
         setInterval(loadPrices, 60000);        // the backend refreshes its quotes every 5 minutes
@@ -3858,7 +3956,7 @@ const API = (() => {
   // "Why it matters" numbers come from the 2022 replay the API is running (standard or advanced
   // pricing), so the intro always matches what the 2022 view will show.
   async function fill2022() {
-    for (let i = 0; i < 20 && typeof API !== 'undefined' && !API.base && !API.fellBack; i++)
+    for (let i = 0; i < 20 && typeof API !== 'undefined' && !API.base && !API.fellBack && !API.isSnapshot; i++)
       await new Promise(r => setTimeout(r, 250));
     try {
       const e = await API.event('2022');
@@ -3948,7 +4046,8 @@ const API = (() => {
 /* "What if" crisis buttons on the live map. One click shocks prices and/or closes a chokepoint
    on the backend (POST /api/prices, POST /api/routes), the model re-runs, and a card shows what
    changed: the better market, ships now heading the wrong way, and the profit at stake.
-   Shock sizes are illustrative, and the card says so. Needs the live API (hidden on example data).
+   Shock sizes are illustrative, and the card says so. Needs the live API or the saved snapshot
+   (hidden on example data).
    Remove this file's <script> tag in index.html to take the feature out. */
 (() => {
   const SCENARIOS = [
@@ -4036,11 +4135,9 @@ const API = (() => {
     : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}m` : `$${Math.round(v / 1e3)}k`;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  async function post(path, body) {
-    const res = await fetch(`${API.base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (!res.ok) throw new Error(`${res.status} for ${path}`);
-    return res.json();
-  }
+  // to the live API, or (public demo with the laptop off) to the saved snapshot, which ran every
+  // scenario below through the model when it was taken (mock/make_snapshot.py SHOCKS: keep in step)
+  const post = (path, body) => API.post(path, body);
 
   async function snapshot() {
     const [sync, ships] = await Promise.all([API.sync(), API.ships()]);
@@ -4058,7 +4155,8 @@ const API = (() => {
     requestAnimationFrame(step);
   }
 
-  async function run(sc) {
+  // keepRoutes: started from a chokepoint button, so the other chokepoints stay as the user set them
+  async function run(sc, { keepRoutes = false } = {}) {
     if (running) return;
     running = true; bar.classList.add('busy');
     try {
@@ -4068,7 +4166,10 @@ const API = (() => {
       // one crisis at a time: clear the last one's shocks and chokepoints first
       await post('/api/prices', { reset: true, ...sc.shocks });
       // start from today's chokepoints (the server's reset), not whatever a reloaded page found
-      await post('/api/routes', { reset: true, ...sc.routes }).catch(() =>
+      // (but a chokepoint the previous scenario closed goes back to how it was before it)
+      if (keepRoutes) await post('/api/routes', {
+        ...Object.fromEntries(Object.keys(active ? active.routes : {}).map(k => [k, original[k]])), ...sc.routes });
+      else await post('/api/routes', { reset: true, ...sc.routes }).catch(() =>
         post('/api/routes', { ...Object.fromEntries(['panama', 'suez', 'hormuz'].map(k => [k, original[k]])), ...sc.routes }));
       await window.LiveApp.refresh();
       const after = await snapshot();
@@ -4105,7 +4206,7 @@ const API = (() => {
       <p class="cr-flip">${flipped.length
         ? `<b>${flipped.length} ${flipped.length === 1 ? 'ship' : 'ships'} changed best destination</b> (${esc(b.best[flipped[0]])} → ${esc(a.best[flipped[0]])}): ${flipped.slice(0, 4).map(k => esc(a.names[k])).join(', ')}${flipped.length > 4 ? ` and ${flipped.length - 4} more` : ''}.`
         : 'No ship changed its best destination: the shock moved the money, not the answer.'}</p>
-      <p class="cr-foot">Compared with today. Estimates: ships keep their real positions, only prices and routes change. Press Reset to go back.</p>
+      <p class="cr-foot">Compared with ${API.isSnapshot ? 'the saved snapshot' : 'today'}. Estimates: ships keep their real positions, only prices and routes change. Press Reset to go back.</p>
       </div>`;
     roll(card.querySelector('#crWrong'), bw, aw, v => String(Math.round(v)));
     roll(card.querySelector('#crGain'), b.sync.wrong_way_gain_usd || 0, a.sync.wrong_way_gain_usd || 0, money);
@@ -4142,6 +4243,36 @@ const API = (() => {
     }
   }
 
+  /* The chokepoint buttons and the "What if…" bar describe the same world, so they must agree.
+     Closing a chokepoint by hand IS that chokepoint's scenario (Hormuz shut also lifts TTF and JKM,
+     since Qatar's LNG is stuck), and opening a chokepoint that the running scenario closed ends
+     the scenario, prices included. app.js asks here before it changes a chokepoint itself;
+     true = handled. */
+  async function onChoke(id, next) {
+    if (running) return true;
+    if (next === 'closed') {
+      const sc = SCENARIOS.find(s => Object.keys(s.routes).length === 1 && s.routes[id] === 'closed');
+      if (sc && active !== sc) { await run(sc, { keepRoutes: true }); return true; }
+      return false;
+    }
+    if (active && active.routes[id] === 'closed') {
+      running = true; bar.classList.add('busy');
+      try {
+        await post('/api/prices', { reset: true });
+        await post('/api/routes', { [id]: next });
+        await window.LiveApp.refresh();
+        active = null; baseline = null; fold(true);
+      } finally {
+        running = false; bar.classList.remove('busy');
+        bar.querySelectorAll('button[data-id]').forEach(b => b.classList.remove('on'));
+        bar.querySelector('.cr-reset').hidden = !(await API.prices().then(st => st.what_if || st.routes_what_if).catch(() => false));
+      }
+      return true;
+    }
+    return false;
+  }
+  window.Crisis = { onChoke: (id, next) => bar.hidden ? Promise.resolve(false) : onChoke(id, next) };
+
   bar.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.classList.contains('cr-reset')) reset();
@@ -4149,9 +4280,9 @@ const API = (() => {
     else run(SCENARIOS.find(s => s.id === b.dataset.id));
   });
 
-  // only on the live API (the example files can't re-run the model)
+  // only on the live API or the saved snapshot (the example files can't re-run the model)
   const wait = setInterval(() => {
-    if (!window.LiveApp || !API.base) return;
+    if (!window.LiveApp || !API.canWhatIf) return;
     clearInterval(wait);
     bar.hidden = false;
     // A what-if left running (page reloaded or closed mid-scenario) stays on the server for everyone:
