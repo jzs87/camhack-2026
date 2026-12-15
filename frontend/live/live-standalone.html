@@ -3830,7 +3830,11 @@ const API = (() => {
         <div class="h-count" aria-live="off">
           <span class="h-big" id="hBig">$0</span>
           <span class="h-cap">profit missed${lot ? ` <span class="muted">of ${bn(lot.usd)}, estimate</span>` : ''}</span>
-          ${lot && lot.no_hindsight ? `<span class="h-nh" title="Each month, follow the market that paid more on ${nhBasis(lot.no_hindsight)}, scored on what cargoes really earned">Without hindsight: <b>${nhv(lot.no_hindsight)}</b></span>` : ''}
+          ${lot && lot.no_hindsight ? (ev.basis === 'futures'
+            // advanced pricing: the big total is already free of hindsight (futures known at loading), so the
+            // second figure is the same picks valued at the prices cargoes really fetched on arrival
+            ? `<span class="h-nh" title="Same decisions, made on the futures prices known when each ship loaded, but valued at the prices cargoes really fetched on arrival">At actual arrival prices: <b>${nhv(lot.no_hindsight)}</b></span>`
+            : `<span class="h-nh" title="Each month, follow the market that paid more on ${nhBasis(lot.no_hindsight)}, scored on what cargoes really earned">Without hindsight: <b>${nhv(lot.no_hindsight)}</b></span>`) : ''}
         </div>
       </div>
       <div class="h-card" id="hCard" hidden aria-live="polite"></div>
@@ -3937,7 +3941,7 @@ const API = (() => {
         ${stat(`${Math.round((lot.avg_share_elsewhere || 0) * 100)}%`, `of US cargoes still went elsewhere, ${label(lot.from)} to ${label(lot.to)}`)}
       </div>` : ''}
       ${ev.basis_note ? `<p class="h-nhside">${esc(ev.basis_note)}</p>` : ''}
-      ${ev.basis === 'futures' ? `<p class="h-nhside"><b>No hindsight.</b> These figures use only the futures prices a trader could see when each cargo loaded, not the prices that turned out at arrival. Estimate.</p>` : ''}
+      ${ev.basis === 'futures' ? `<p class="h-nhside"><b>No hindsight.</b> These figures use only the futures prices a trader could see when each cargo loaded, not the prices that turned out at arrival.${lot && lot.no_hindsight ? ` Following the same picks but valuing each cargo at what it really fetched on arrival gives about ${nhv(lot.no_hindsight)} over ${label(lot.no_hindsight.from)} to ${label(lot.no_hindsight.to)}.` : ''} Estimate.</p>` : ''}
       ${lot && lot.no_hindsight && ev.basis !== 'futures' ? `<p class="h-nhside"><b>Without hindsight: about ${nhv(lot.no_hindsight)}.</b> The total above prices each cargo at its arrival month, which nobody knew when it loaded. Using only ${nhBasis(lot.no_hindsight)}, and counting the months that rule got wrong as losses, it's about ${nhv(lot.no_hindsight)} over the same months.${lot.no_hindsight.strict_usd != null ? ` If the Asian price is taken from the month before loading instead, it's ${nhv({ usd: lot.no_hindsight.strict_usd })}: being even a few weeks out of date changes the answer.` : ''} Estimate.</p>` : ''}
       <p class="h-story">${ev.gap_opened ? `The model switched to <b class="${C.target === 'Europe' ? 'eu' : 'as'}">${C.target}</b> in <b>${label(ev.gap_opened)}</b>${HOOK}.` : ''}
         ${lot ? ` ${C.after(Math.round(lot.avg_share_elsewhere * 100))}` : ''}</p>
